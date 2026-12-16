@@ -190,7 +190,8 @@ public static class AudioEngineRequests
         {
             Prompt = prompt,
             Genre = genre,
-            Duration = Double(args, "duration", 10d),
+            // Null when nothing was sent, so the family's own recipe picks the length (and the bridge caps a long one).
+            Duration = Number(args, "duration"),
             Seed = Seed(args),
             // Sentinel 0 = "model default" for shift/steps (the per-variant defaults live in the Engine's loaders).
             Shift = shift > 0 ? shift : null,

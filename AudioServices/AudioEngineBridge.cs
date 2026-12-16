@@ -332,7 +332,12 @@ public static class AudioEngineBridge
                 return AudioIo.TranscriptionResult(transcript.Text, transcript.Language, transcript.Words, transcript.Duration);
             }
             case AudioEngineService.Music:
-                return Audio(await Engine.Music.GenerateAsync(spec, AudioEngineRequests.Music(args), null, cancel).ConfigureAwait(false));
+            {
+                MusicRequest request = LimitedMusicRequest(providerId, binding, args, out MusicDuration duration);
+                JObject music = Audio(await Engine.Music.GenerateAsync(spec, request, null, cancel).ConfigureAwait(false));
+                duration.AddTo(music);
+                return music;
+            }
             case AudioEngineService.VoiceConversion:
                 return Audio(await Engine.VoiceConversion.ConvertAsync(spec, AudioEngineRequests.VoiceConversion(args), cancel).ConfigureAwait(false));
             case AudioEngineService.Separate:
@@ -646,7 +651,10 @@ public static class AudioEngineBridge
             await HartsyInstaller.EnsureOnFirstUseAsync(providerId, AudioIo.Str(args, "__model_id"), cancel).ConfigureAwait(false);
             using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
             ModelSpec spec = BuildSpec(providerId, binding, args);
-            return AudioIo.ScorePlan(await run(spec, AudioEngineRequests.Music(args), cancel).ConfigureAwait(false));
+            MusicRequest request = LimitedMusicRequest(providerId, binding, args, out MusicDuration duration);
+            JObject plan = AudioIo.ScorePlan(await run(spec, request, cancel).ConfigureAwait(false));
+            duration.AddTo(plan);
+            return plan;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -729,6 +737,18 @@ public static class AudioEngineBridge
         {
             yield return chunk;
         }
+    }
+
+    /// <summary>Builds the music request with its length capped at what the model can render, so a request past the limit is shortened
+    /// here, with a note for the user, instead of reaching the engine's refusal. One place for generation, score planning and the
+    /// budget question; <paramref name="args"/> is left alone, because the out-of-memory retry runs the dispatch a second time.</summary>
+    internal static MusicRequest LimitedMusicRequest(string providerId, AudioEngineBinding binding,
+        IReadOnlyDictionary<string, object> args, out MusicDuration duration)
+    {
+        MusicRequest request = AudioEngineRequests.Music(args);
+        string name = AudioProviderRegistry.GetById(providerId)?.Name ?? binding.EngineId;
+        duration = MusicDurationLimit.Apply(binding.EngineId, name, request.Duration, MusicDurationLimit.CeilingFor(providerId));
+        return request with { Duration = duration.Seconds };
     }
 
     /// <summary>Builds the Engine model token for a request: <c>engineId</c> or <c>engineId:variant</c>, where the
