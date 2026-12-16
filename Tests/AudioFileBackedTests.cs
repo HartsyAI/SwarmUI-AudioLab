@@ -229,6 +229,107 @@ public class AudioFileBackedTests
         }
     }
 
+    [Fact]
+    public void AdoptPlacedInstalls_StampsAnEngineFetchedInstall_ThatHasNoRegistrySpec()
+    {
+        string repoDir = Directory.CreateTempSubdirectory().FullName;
+        AudioProviderRegistry.Clear();
+        try
+        {
+            AudioProviderDefinitions.RegisterAll();
+            AudioProviderDefinition haru = AudioProviderRegistry.GetById("haru_s2s");
+            Assert.Empty(AudioWeightsRegistry.SpecsFor(haru.Id, "q8"));
+            // What the engine's own fetch leaves for Haru: the config, the tokenizer and the weights in one repo folder, no sidecar.
+            File.WriteAllText(Path.Combine(repoDir, "config.json"), "{}");
+            File.WriteAllText(Path.Combine(repoDir, "tokenizer.json"), "{}");
+            string weights = Path.Combine(repoDir, "model.safetensors");
+            File.WriteAllBytes(weights, new byte[1_100_000]);
+            AudioArtifactIndex.Admit([]);
+            string FindPrimary(AudioProviderDefinition p, AudioModelDefinition m) => AudioEngineBridge.PrimaryFileOf([repoDir], "model.safetensors");
+
+            // Before: only the registry was consulted, so a provider without specs was never adopted.
+            Assert.Equal(0, AudioArtifactIdentity.AdoptPlacedInstalls([haru], (_, _) => null));
+            Assert.False(File.Exists(Path.ChangeExtension(weights, ".swarm.json")));
+
+            Assert.Equal(1, AudioArtifactIdentity.AdoptPlacedInstalls([haru], FindPrimary));
+            JObject identity = JObject.Parse(File.ReadAllText(Path.ChangeExtension(weights, ".swarm.json")));
+            Assert.Equal("haru_s2s", identity["hartsy.provider_id"]?.ToString());
+            Assert.Equal("q8", identity["hartsy.model_id"]?.ToString());
+
+            File.WriteAllText(Path.ChangeExtension(weights, ".swarm.json"), "{\"hartsy.model_id\":\"kept\"}");
+            Assert.Equal(0, AudioArtifactIdentity.AdoptPlacedInstalls([haru], FindPrimary));
+            Assert.Contains("kept", File.ReadAllText(Path.ChangeExtension(weights, ".swarm.json")));
+        }
+        finally
+        {
+            AudioArtifactIndex.Admit([]);
+            AudioProviderRegistry.Clear();
+            Directory.Delete(repoDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AdoptPlacedInstalls_LeavesAFileUnstamped_WhenTwoModelRowsResolveToIt()
+    {
+        string repoDir = Directory.CreateTempSubdirectory().FullName;
+        AudioProviderRegistry.Clear();
+        try
+        {
+            AudioProviderDefinitions.RegisterAll();
+            AudioProviderDefinition whisper = AudioProviderRegistry.GetById("whisper_stt");
+            string shared = Path.Combine(repoDir, "model.safetensors");
+            File.WriteAllBytes(shared, new byte[1_100_000]);
+            AudioArtifactIndex.Admit([]);
+            string Shared(AudioProviderDefinition p, AudioModelDefinition m) => m.Id is "tiny" or "base" ? shared : null;
+
+            Assert.Equal(0, AudioArtifactIdentity.AdoptPlacedInstalls([whisper], Shared));
+            Assert.False(File.Exists(Path.ChangeExtension(shared, ".swarm.json")));
+        }
+        finally
+        {
+            AudioArtifactIndex.Admit([]);
+            AudioProviderRegistry.Clear();
+            Directory.Delete(repoDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void PrimaryFileOf_NamesTheFile_OnlyWhenItCanDoSoWithoutGuessing()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string one = Path.Combine(root, "one");
+            string two = Path.Combine(root, "two");
+            string small = Path.Combine(root, "small");
+            Directory.CreateDirectory(one);
+            Directory.CreateDirectory(two);
+            Directory.CreateDirectory(small);
+            File.WriteAllBytes(Path.Combine(one, "weights.safetensors"), new byte[1_100_000]);
+            File.WriteAllBytes(Path.Combine(one, "voices.json"), new byte[1_100_000]);
+            File.WriteAllBytes(Path.Combine(two, "a.safetensors"), new byte[1_100_000]);
+            File.WriteAllBytes(Path.Combine(two, "b.pth"), new byte[1_100_000]);
+            File.WriteAllBytes(Path.Combine(small, "stub.safetensors"), new byte[10]);
+            string file = Path.Combine(root, "single.th");
+            File.WriteAllBytes(file, [1]);
+
+            Assert.Equal(Path.Combine(one, "weights.safetensors"), AudioEngineBridge.PrimaryFileOf([one], null));
+            Assert.Equal(Path.Combine(two, "b.pth"), AudioEngineBridge.PrimaryFileOf([two], "b.pth"));
+            Assert.Null(AudioEngineBridge.PrimaryFileOf([two], null));
+            Assert.Null(AudioEngineBridge.PrimaryFileOf([two], "missing.safetensors"));
+            Assert.Null(AudioEngineBridge.PrimaryFileOf([small], null));
+            Assert.Null(AudioEngineBridge.PrimaryFileOf([Path.Combine(root, "absent")], null));
+            Assert.Null(AudioEngineBridge.PrimaryFileOf([], null));
+            Assert.Equal(file, AudioEngineBridge.PrimaryFileOf([file], null));
+            // A provider the engine does not manage, or a model with no known location, is never an install.
+            Assert.Null(AudioEngineBridge.FindEnginePrimaryFile("no_such_provider", "x"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>A scanned primary file with its identity sidecar, as an install leaves it.</summary>
     private static T2IModel ScannedFile(string dir, string name, string providerId, string modelId, string component)
     {

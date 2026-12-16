@@ -101,13 +101,31 @@ public static class AudioArtifactIdentity
     }
 
     /// <summary>Stamps weights a provider placed before it became file-backed, so an existing install stays selectable
-    /// instead of vanishing until it is reinstalled. Only the provider's own spec file in its own folder counts, and a
-    /// file that already has a sidecar or is already admitted is left alone, so no identity is ever overwritten.</summary>
+    /// instead of vanishing until it is reinstalled. Two kinds of install count: a registry provider's spec file in its
+    /// own folder, and an engine-managed model's primary file in the engine's own location for it
+    /// (<see cref="AudioEngineBridge.FindEnginePrimaryFile"/>). A file that already has a sidecar or is already admitted is
+    /// left alone, so no identity is ever overwritten, and an engine-managed file that more than one model row resolves to
+    /// is left unstamped, because a stamp names exactly one model.</summary>
+    /// <param name="enginePrimary">Resolves an engine-managed row to its primary file; the engine's own locations when omitted.</param>
     /// <returns>How many files were stamped; a caller rescans the Audio handler when any were.</returns>
-    public static int AdoptPlacedInstalls(IEnumerable<AudioProviderDefinition> fileBackedProviders)
+    public static int AdoptPlacedInstalls(IEnumerable<AudioProviderDefinition> fileBackedProviders,
+        Func<AudioProviderDefinition, AudioModelDefinition, string> enginePrimary = null)
     {
+        enginePrimary ??= (provider, model) => AudioEngineBridge.FindEnginePrimaryFile(provider.Id, model.Id);
+        List<AudioProviderDefinition> providers = [.. fileBackedProviders];
+        Dictionary<string, int> owners = new(StringComparer.OrdinalIgnoreCase);
+        foreach (AudioProviderDefinition provider in providers)
+        {
+            foreach (AudioModelDefinition model in provider.Models.Where(m => AudioWeightsRegistry.SpecsFor(provider.Id, m.Id).Length == 0))
+            {
+                if (enginePrimary(provider, model) is string primary)
+                {
+                    owners[primary] = owners.GetValueOrDefault(primary) + 1;
+                }
+            }
+        }
         int adopted = 0;
-        foreach (AudioProviderDefinition provider in fileBackedProviders)
+        foreach (AudioProviderDefinition provider in providers)
         {
             foreach (AudioModelDefinition model in provider.Models)
             {
@@ -116,9 +134,14 @@ public static class AudioArtifactIdentity
                     continue;
                 }
                 AudioWeightsRegistry.DownloadSpec[] specs = AudioWeightsRegistry.SpecsFor(provider.Id, model.Id);
-                string placed = specs.Length == 0 ? null : AudioWeights.FindPlacedFile(provider, specs[0]);
+                string placed = specs.Length > 0 ? AudioWeights.FindPlacedFile(provider, specs[0]) : enginePrimary(provider, model);
                 if (placed is null || File.Exists(Path.ChangeExtension(placed, ".swarm.json")))
                 {
+                    continue;
+                }
+                if (specs.Length == 0 && owners.GetValueOrDefault(placed) != 1)
+                {
+                    Logs.Debug($"[AudioLab] Not stamping '{placed}': {owners.GetValueOrDefault(placed)} models resolve to it.");
                     continue;
                 }
                 WriteSidecar(placed, provider.Id, model.Id, AudioEngineBridge.EngineIdFor(provider.Id));

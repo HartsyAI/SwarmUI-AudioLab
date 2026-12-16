@@ -24,6 +24,7 @@ public sealed class HaruProvider : IAudioProviderSource
         .WithModelClass(ProviderId, "Haru Speech-to-Speech")
         .AddFeatureFlag("haru_s2s_params")
         .AddModels(Models)
+        .WithFileBackedModels()
         .WithEngineGroup("main")
         .Build();
 
