@@ -2482,9 +2482,11 @@ const AudioDawScore = (() => {
                 budgetSeconds: plan.budget_seconds
             });
             showBudget(plan);
-            notice(plan.truncated
+            // plan.duration_note is set when the length was past what the model renders and was shortened.
+            notice((plan.truncated
                 ? 'Score drafted, but it hit its token ceiling'
-                : 'Score drafted', plan.truncated ? 'yellow' : 'green');
+                : 'Score drafted') + (plan.duration_note ? '. ' + plan.duration_note : ''),
+                plan.truncated || plan.duration_note ? 'yellow' : 'green');
         }
         catch (e) {
             console.error('[AudioDawScore] Draft failed:', e);

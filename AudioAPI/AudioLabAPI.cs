@@ -1155,8 +1155,12 @@ public static class AudioLabAPI
             {
                 ["genre"] = style,
                 ["prompt"] = lyrics,
-                ["duration"] = input["duration"]?.Value<double>() ?? 30d,
             };
+            // No length means the model's own default (the bridge also caps one past its limit).
+            if (input["duration"]?.Value<double>() is double duration)
+            {
+                args["duration"] = duration;
+            }
             if (input["seed"]?.Value<long>() is long seed && seed >= 0)
             {
                 args["seed"] = seed;

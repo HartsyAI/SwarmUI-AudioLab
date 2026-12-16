@@ -796,7 +796,8 @@ public class DynamicAudioBackend : AbstractT2IBackend
                         "ogg" => MediaType.AudioOgg,
                         _ => MediaType.AudioWav,
                     };
-                    ReportTruncation(result, takeOutput, user_input, provider.Id);
+                    RecordDurationCap(result, user_input);
+                    ReportTruncation(result, takeOutput, user_input);
                     RecordPlannedScore(result, user_input);
                     RecordSpeechTurns(result["turns"], user_input);
                     // A speech-to-speech reply: the words the model spoke, in the one place that persists and reaches API callers.
@@ -1933,7 +1934,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// is the channel a backend has and the STT path already uses it, so this starts working if the tab learns to
     /// display them. What does reach a caller today is the Info log and <c>meta.truncated</c> on the engine's own
     /// HTTP result; a UI user's only signal is that the song is shorter than Max Duration.</remarks>
-    private static void ReportTruncation(JObject result, Action<object> takeOutput, T2IParamInput input, string providerId)
+    private static void ReportTruncation(JObject result, Action<object> takeOutput, T2IParamInput input)
     {
         if (result["meta"]?["truncated"]?.ToString() != "true")
         {
@@ -1942,16 +1943,34 @@ public class DynamicAudioBackend : AbstractT2IBackend
         string message = "The song reached its token budget before it ended; raise Max Duration for a complete take.";
         // A budget below what was asked for means the prompt ate the context, so raising Max Duration would not
         // help — the lyrics or the score have to give.
-        double asked = RequestedDuration(input, providerId);
-        if (double.TryParse(result["meta"]?["budgetSeconds"]?.ToString(), System.Globalization.NumberStyles.Float,
+        // The bridge reports the length the engine rendered for (the cap, or the recipe default when none was sent).
+        double? asked = result["duration_asked"]?.Value<double?>() ?? RequestedDuration(input);
+        if (asked is double wanted
+            && double.TryParse(result["meta"]?["budgetSeconds"]?.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out double granted)
-            && granted < asked - 0.001)
+            && granted < wanted - 0.001)
         {
-            message = $"The prompt and score left room for only {granted:0.#}s of the {asked:0.#}s requested, and the "
+            message = $"The prompt and score left room for only {granted:0.#}s of the {wanted:0.#}s requested, and the "
                 + "song used all of it; shorten the lyrics or the score for a longer take.";
         }
         Logs.Info($"[AudioLab] {message}");
         takeOutput(new JObject { ["gen_progress"] = new JObject { ["current_status"] = message } });
+    }
+
+    /// <summary>Tells the user a take was shortened because the model cannot render the length they asked for.</summary>
+    /// <remarks>The Generate tab renders nothing for a status frame (measured against core: <c>gen_progress</c> is read only for
+    /// its percent and preview), and a successful take has no toast, so the note goes where core does show a result's text: the
+    /// <c>parser_warnings</c> entry of the metadata, which the metadata panel draws as its own red-tinted row, and the server log.
+    /// It is set before the audio is taken, because each output's metadata is captured as it is taken.</remarks>
+    private static void RecordDurationCap(JObject result, T2IParamInput input)
+    {
+        string note = result["duration_note"]?.ToString();
+        if (string.IsNullOrEmpty(note))
+        {
+            return;
+        }
+        Logs.Warning($"[AudioLab] {note}");
+        MusicDurationLimit.AddWarning(input.ExtraMeta, note);
     }
 
     /// <summary>Carries the score a planning model wrote back to the caller, as generation metadata.
@@ -1999,22 +2018,14 @@ public class DynamicAudioBackend : AbstractT2IBackend
         }
     }
 
-    /// <summary>The clip length a request asked for, resolved exactly as the request itself resolves it. Kept in
-    /// one place because a message ABOUT the duration that reads a different param than the one that was SENT is
-    /// worse than no message — a user on the core param was told the generic story while their real ceiling went
-    /// unnamed.</summary>
-    private static double RequestedDuration(T2IParamInput input, string providerId)
+    /// <summary>The clip length a request asked for, resolved exactly as the request itself resolves it, or null when
+    /// nothing was sent (the core toggle is off and the provider does not use Max Duration). Kept in one place because
+    /// a message ABOUT the duration that reads a different param than the one that was SENT is worse than no message -
+    /// a user on the core param was told the generic story while their real ceiling went unnamed.</summary>
+    private static double? RequestedDuration(T2IParamInput input)
         => input.TryGet(T2IParamTypes.Text2AudioDuration, out double coreDur) ? coreDur
             : input.TryGet(AudioLabParams.Duration, out double genDur) ? genDur
-            : DefaultDurationFor(providerId);
-
-    private static double DefaultDurationFor(string providerId) => providerId switch
-    {
-        "audiogen_sfx" => 10.0,
-        "stableaudio_music" => 11.0,
-        "controlfoley_sfx" => 8.0,
-        _ => 30.0,
-    };
+            : null;
 
     /// <summary>Gets the AudioModelDefinition for a selected model, preferring the artifact index over the
     /// last-segment split (which cannot tell a variant id from any other trailing path component).</summary>
@@ -2139,12 +2150,14 @@ public class DynamicAudioBackend : AbstractT2IBackend
             case AudioCategory.AudioGeneration:
                 args["prompt"] = input.Get(T2IParamTypes.Prompt, "");
                 // Prefer the CORE Swarm audio param (what Swarm users + the HartsyInference ACE-Step path use);
-                // fall back to AudioLab's own "Max Duration" for existing AudioLab-UI workflows, then a
-                // per-provider default — a flat 30s silently truncated on providers with a lower real ceiling
-                // (Stable Audio Open Small's DiT physically caps at 11.89s; anything past that is clamped
-                // inside StableAudioPipeline.Generate) or ran past what the model was tuned for (AudioGen was
-                // trained on 10s clips per Meta's release; quality degrades noticeably beyond that).
-                args["duration"] = RequestedDuration(input, provider.Id);
+                // fall back to AudioLab's own "Max Duration" for existing AudioLab-UI workflows. With neither, an
+                // engine family gets no length, so its recipe default applies; the bridge caps a length past the
+                // model's limit (Stable Audio Open Small's DiT physically caps at 11.89s, AudioGen was trained on
+                // 10s clips) and says so. A cloud provider gets 30s, as before.
+                if (MusicDurationLimit.ArgFor(RequestedDuration(input), provider.Id) is double duration)
+                {
+                    args["duration"] = duration;
+                }
                 // Shared AudioCraft sampling (audiocraft_sampling flag)
                 if (input.TryGet(AudioLabParams.GuidanceScale, out double genGuidance))
                     args["cfg_coef"] = genGuidance;
@@ -2504,20 +2517,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 {
                     args["controlfoley_reference_audio"] = cfReference;
                 }
-                if (args.TryGetValue("duration", out object cfDur) && cfDur is double cd && cd > 8.0)
-                {
-                    args["duration"] = 8.0;
-                }
                 break;
 
             case "stableaudio_music":
                 args["infer_step"] = input.TryGet(AudioLabParams.StableAudioSteps, out int saSteps) ? saSteps : 8;
-                // Stable Audio Open Small is documented as variable-length up to 11 s; asking for more
-                // than it was trained for produces truncated or degraded output.
-                if (args.TryGetValue("duration", out object saDur) && saDur is double sd && sd > 11.0)
-                {
-                    args["duration"] = 11.0;
-                }
                 break;
 
             case "suno_music":
