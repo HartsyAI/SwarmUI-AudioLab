@@ -12,7 +12,7 @@ public class MusicDurationLimitTests
 {
     private static double LimitOf(string family) => MusicRecipeRegistry.Resolve(family)!.Constraints.MaxDurationSeconds!.Value;
 
-    private static double DefaultOf(string family) => MusicRecipeRegistry.Resolve(family)!.Defaults.Duration;
+    private static double DefaultOf(string family) => (double)MusicRecipeRegistry.Resolve(family)!.Defaults.Duration;
 
     [Fact]
     public void OverTheLimit_IsCappedAndTheNoteNamesTheLimitAndTheRequest()
