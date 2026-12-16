@@ -1462,6 +1462,65 @@ public static class AudioEngineBridge
         return true;
     }
 
+    /// <summary>The one file that stands for an engine-managed model whose weights are on disk, or null when it cannot be named without guessing.
+    /// Null for a provider the engine does not manage, a model with no known weight location (<see cref="WeightsPresent"/> answers true then, which must
+    /// never count as an install), and weights that are not there.</summary>
+    internal static string FindEnginePrimaryFile(string providerId, string modelId)
+    {
+        if (!ProviderManagesOwnWeights(providerId))
+        {
+            return null;
+        }
+        IReadOnlyList<string> locations = GetWeightLocations(providerId, modelId);
+        if (locations.Count == 0 || !WeightsPresent(providerId, modelId))
+        {
+            return null;
+        }
+        return PrimaryFileOf(locations, _engineRequiredFiles.TryGetValue(providerId, out string required) ? required : null);
+    }
+
+    /// <summary>Picks the primary file out of a model's weight locations: a location that is itself a file; else, in a folder, the file the provider
+    /// requires when it names one, else the folder's only weight file. A folder with several weight files and no required one is ambiguous, and so is
+    /// answered with null rather than with a guess.</summary>
+    internal static string PrimaryFileOf(IReadOnlyList<string> locations, string requiredFile)
+    {
+        foreach (string location in locations)
+        {
+            if (File.Exists(location))
+            {
+                return location;
+            }
+        }
+        foreach (string location in locations)
+        {
+            if (!Directory.Exists(location))
+            {
+                continue;
+            }
+            if (!string.IsNullOrEmpty(requiredFile))
+            {
+                string required = Path.Combine(location, requiredFile);
+                if (File.Exists(required))
+                {
+                    return required;
+                }
+                continue;
+            }
+            List<string> weights = [.. Directory.EnumerateFiles(location, "*", SearchOption.TopDirectoryOnly)
+                .Where(f => _weightExtensions.Contains(Path.GetExtension(f)) && AudioWeights.WeightFileSize(f) > 1_000_000).Take(2)];
+            if (weights.Count == 1)
+            {
+                return weights[0];
+            }
+        }
+        return null;
+    }
+
+    private static readonly HashSet<string> _weightExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".safetensors", ".gguf", ".pth", ".pt", ".th", ".bin", ".ckpt",
+    };
+
     /// <summary>True when the path is a file, or a directory holding a weight-ish file (an empty dir left by a
     /// half-cleaned cache is "missing"). Cheap heuristic: any file over ~1 MB.</summary>
     private static bool PathHoldsWeights(string path)
