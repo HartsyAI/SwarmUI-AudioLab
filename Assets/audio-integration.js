@@ -62,6 +62,7 @@ const AudioLabConfig = {
         audiogen_sfx: { category: 'audiolab_audiogen', extraFlags: ['audiocraft_sampling'] },
         yue_music: { category: 'audiolab_audiogen', providerFlag: 'yue_music_params' },
         'yue-2': { category: 'audiolab_audiogen', providerFlag: 'yue2_music_params' },
+        acemusicflash_music: { category: 'audiolab_audiogen', providerFlag: 'acemusicflash_music_params', extraFlags: ['music_style_params', 'music_length_param'] },
         heartlib_music: { category: 'audiolab_audiogen', providerFlag: 'heartlib_music_params' },
         'minimax-music-3': { category: 'audiolab_audiogen', providerFlag: 'minimax_music3_params' },
         stableaudio_music: { category: 'audiolab_audiogen', providerFlag: 'stableaudio_music_params' },
@@ -204,8 +205,8 @@ featureSetChangers.push(() => {
     if (config.category != 'audiolab_stt') {
         activeSet.add('audiolab_output');
     }
-    // Our Max Duration only for families core does not already give a duration to.
-    if (config.category == 'audiolab_audiogen' && !AudioLabConfig.coreDurationArchs.includes(curArch)) {
+    // Our Max Duration only for families that have no other length control: core's, or the optional Song Length.
+    if (config.category == 'audiolab_audiogen' && !AudioLabConfig.coreDurationArchs.includes(curArch) && !activeExtraFlags.includes('music_length_param')) {
         activeSet.add('audiolab_duration');
     }
     const otherAudioFlags = AudioLabConfig.allAudioFlags.filter(f => !activeSet.has(f));
@@ -405,8 +406,21 @@ function audioLabInstallGenerateHooks(attemptsLeft = 600) {
 }
 audioLabInstallGenerateHooks();
 
+/** The score a generation was planned from, out of its sui_extra_data, or null. Files saved before the keys were shared have yue2_*. */
+function audioLabPlannedScore(extra) {
+    const abc = extra?.planned_score ?? extra?.yue2_score;
+    if (!abc || !String(abc).trim()) {
+        return null;
+    }
+    return {
+        abc: String(abc),
+        truncated: (extra.planned_score_truncated ?? extra.yue2_score_truncated) === true,
+        budgetSeconds: extra.planned_score_budget_seconds ?? extra.yue2_budget_seconds ?? null
+    };
+}
+
 /**
- * A YuE2 generation carries the score it was planned from in its metadata, where the Generate tab can only
+ * A song that was planned from a score carries it in its metadata, where the Generate tab can only
  * print it. Core has no hook for the buttons under the current image (includeButton is a closure inside
  * the handler), so the row is watched and appended to — the same class of thing as the generate hook above.
  */
@@ -418,15 +432,15 @@ function audioLabOfferScoreButton() {
         }
         const img = document.getElementById('current_image_img');
         const meta = JSON.parse(img?.dataset?.metadata || '{}');
-        const abc = meta?.sui_extra_data?.yue2_score;
-        if (!abc || !String(abc).trim()) {
+        const planned = audioLabPlannedScore(meta?.sui_extra_data);
+        if (!planned) {
             return;
         }
         const btn = document.createElement('button');
         btn.className = 'basic-button audiolab-score-btn';
         btn.textContent = translate('Open score');
         btn.title = translate('Open the score this was planned from, in the Audio Lab Score tab');
-        btn.addEventListener('click', () => audioLabOpenScore(String(abc), meta, img.dataset.src));
+        btn.addEventListener('click', () => audioLabOpenScore(planned, meta, img.dataset.src));
         row.appendChild(btn);
     }
     catch (e) {
@@ -434,20 +448,20 @@ function audioLabOfferScoreButton() {
     }
 }
 
-async function audioLabOpenScore(abc, meta, src) {
+async function audioLabOpenScore(planned, meta, src) {
     if (typeof AudioDaw === 'undefined' || typeof AudioDawScore === 'undefined') {
         return;
     }
     try {
         await AudioDaw.open(src);
-        const extra = meta.sui_extra_data || {}, params = meta.sui_image_params || {};
-        AudioDawScore.loadScore(abc, {
+        const params = meta.sui_image_params || {};
+        AudioDawScore.loadScore(planned.abc, {
             source: 'planned',                      // internal id, never translated
             label: 'From the Generate tab',          // persisted into clip metadata and read back raw elsewhere - never translated, same as other stored labels
-            style: params.textaudiostyle || '',
+            style: params.textaudiostyle || params.musicstyle || '',
             lyrics: params.prompt || '',
-            truncated: extra.yue2_score_truncated === true,
-            budgetSeconds: extra.yue2_budget_seconds ?? null
+            truncated: planned.truncated,
+            budgetSeconds: planned.budgetSeconds
         });
         document.querySelector('#daw_bbar_tabs .nav-link[data-tab="score"]')?.click();
     }

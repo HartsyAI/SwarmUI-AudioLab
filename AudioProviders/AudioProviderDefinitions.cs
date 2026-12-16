@@ -54,6 +54,7 @@ public static class AudioProviderDefinitions
         AudioGenProvider.Instance,
         YuEProvider.Instance,
         YuE2Provider.Instance,
+        AceMusicFlashProvider.Instance,
         // Local voice conversion providers
         OpenVoiceProvider.Instance,
         RVCProvider.Instance,

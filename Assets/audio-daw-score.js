@@ -1017,7 +1017,7 @@ const AudioDawScore = (() => {
             });
         startAction(row, translate('Load from the clip'),
             score ? `${translate('Open the plan this clip was rendered from.')} (${clip.name})` : '',
-            score ? null : clip ? `${clip.name}: ${translate('carries no score; only YuE2 generations plan one.')}`
+            score ? null : clip ? `${clip.name}: ${translate('carries no score; only songs planned from one do.')}`
                 : translate('Select a generated clip on the timeline first.'),
             loadFromSelectedClip);
         startAction(row, translate('Transcribe a recording'),
@@ -2790,7 +2790,7 @@ const AudioDawScore = (() => {
             els.clipInfo.innerHTML = '<strong>No clip selected.</strong> Select a generated clip to load the score it came from.';
         }
         else if (!score) {
-            els.clipInfo.innerHTML = `<strong>${escapeHtml(selectedClip.clip.name)}</strong> carries no score; only YuE2 generations plan one.`;
+            els.clipInfo.innerHTML = `<strong>${escapeHtml(selectedClip.clip.name)}</strong> carries no score; only songs planned from one do.`;
         }
         else {
             els.clipInfo.innerHTML = `<strong>${escapeHtml(selectedClip.clip.name)}</strong> has a planned score${score.truncated ? ' (cut short by the token budget)' : ''}.`;
