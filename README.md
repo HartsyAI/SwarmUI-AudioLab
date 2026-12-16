@@ -300,7 +300,7 @@ The short version as of the most recent passes:
 - **ACE Music V1 Flash** is not ACE-Step: it is another model with another licence. Put the description in **Music
   Style** and the lyrics in the prompt; an empty prompt gives an instrumental. The model chooses the length unless you
   switch on **Song Length** (up to ten minutes). **Write Score First** (off) makes it write an ABC score before the
-  music: that costs 12 to 34 s more for a 60 s song and is not a quality switch. **Render Whole Song** (off) renders in
+  music: that cost 4 to 34 s more for a 60 s song and is not a quality switch. **Render Whole Song** (off) renders in
   one piece instead of in windows; it is faster and needs more memory as the song grows. Its music is by
   [ACE Music](https://acemusic.ai): the licence asks you to show that credit with its link, and a service whose main
   purpose is making music from its users' prompts needs a separate licence from ACE Music.
