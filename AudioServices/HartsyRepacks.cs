@@ -258,6 +258,7 @@ public static class HartsyRepacks
     /// <summary>Local models ("provider/model") with no usable Hartsy card: none yet, or a card withheld until its sidecars are correct. They install from upstream until then.</summary>
     internal static readonly HashSet<string> PendingUpload = new(StringComparer.OrdinalIgnoreCase)
     {
+        "acemusicflash_music/acemusicflash",
         "fishaudio_drama3_tts/native",
         "fishaudio_drama3_tts/int4",
         "rvc_clone/v2",
