@@ -3,7 +3,6 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using FreneticUtilities.FreneticDataSyntax;
 using FreneticUtilities.FreneticExtensions;
 using Hartsy.Extensions.AudioLab.AudioModels;
@@ -91,7 +90,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
         [ConfigComment("Free host RAM, in GB, below which loading a new audio model first unloads every other one.\n\nAudio runners accumulate: each holds its own multi-GB copy of its weights, and nothing evicts them until this floor is crossed. Left too low, a box that switches between speech, transcription and music gets OOM-killed by the kernel rather than slowed; observed at 21.8 GB resident on a 32 GB machine, and again at 11.5 GB with a desktop session sharing it.\n\n0 leaves the engine's own value: vram.audioEvictBelowGb from its settings file (~/.config/hartsyinference/settings.json), else 14 GB. A value here overrides that file. Raise it on a machine doing anything else; lower it only if you know the working set fits.\n\nThe floor is process-wide: with several audio backends, the last one to start sets it.")]
         public int EvictBelowGb = 0;
 
-        [ConfigComment("Keep the last-used TTS model and the last-used STT model resident, instead of letting the\nengine's memory-pressure sweep (EvictBelowGb above) unload whichever one isn't about to run.\n\nWithout this, switching back and forth between a TTS and an STT model under low free RAM reloads one of\nthem from disk on every single switch, since the sweep that protects the model about to run still evicts\nthe other one as soon as it's idle. With it on, both stay warm as long as the box has room for both.\n\nOff by default: it trades some RAM/VRAM headroom for that warm-switch latency, and the two models are not\nfreed until this is turned back off, the backend is unloaded, or the engine otherwise releases its memory.")]
+        [ConfigComment("Keep the last-used TTS model and the last-used STT model resident, instead of letting the\nengine's memory-pressure sweep (EvictBelowGb above) unload whichever one isn't about to run.\n\nWithout this, switching back and forth between a TTS and an STT model under low free RAM reloads one of\nthem from disk on every single switch, since the sweep that protects the model about to run still evicts\nthe other one as soon as it's idle. With it on, both stay warm as long as the box has room for both.\n\nOff by default: it trades some RAM/VRAM headroom for that warm-switch latency, and the two models are not\nreleased by AudioLab while pinned. Turn this off before asking AudioLab to free pinned models or remove their weights.")]
         public bool KeepTtsSttResident = false;
 
         [ConfigComment("Release AudioLab's resident audio models and their device memory after this many minutes with no audio request. 0 turns it off.\n\nAudio models stay loaded after a generation so the next one starts warm, but on a card shared with SwarmUI's image backend they can leave it no room, and an image generation then fails or crawls until SwarmUI's own idle VRAM clear runs. This hands the memory back sooner. The next audio request reloads its model, which costs that one request a few seconds.\n\nNothing in use is released: the timer only starts once every audio request has finished (a stream counts until it stops), each new request resets it, and a model kept resident by Keep Tts Stt Resident, an open Voice Agent call or a wake-word training run holds it off until it ends. A request that arrives while a release is running waits for it, then loads afresh.\n\nThe release is the same one Server > Backends > Free Memory Now triggers. Like the other settings here it is read when the backend starts, and it is process-wide: with several audio backends, the last one to start sets it.")]
@@ -296,11 +295,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
     /// <summary>Path to the installed engines config file.</summary>
     private static string InstalledEnginesConfigPath => Path.Combine(Program.DataDir, "AudioLabInstalledEngines.json");
-
-    /// <summary>VRAM headroom kept free on top of the incoming model's own estimate, covering activations,
-    /// the codec/vocoder stage and pool fragmentation. Measured: a 90s ACE-Step XL run peaks roughly 2GB above
-    /// the checkpoint itself.</summary>
-    private const long VramSafetyMarginBytes = 2L * 1024 * 1024 * 1024;
 
     #endregion
 
@@ -1114,117 +1108,20 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
     #region Model Loading and Shutdown
 
-    /// <summary>Loads a model by matching its name against provider prefixes.
-    /// <para>Swarm calls this only when the resident model actually changes, so it is the switch hook: before
-    /// accepting the new model we make sure the card has room for it, evicting the outgoing pipelines when it
-    /// does not. Without this the engine's own resident-pipeline cache accumulates across families (measured:
-    /// 1.9GB → 14.1GB over five different models) and the next multi-GB checkpoint OOMs on load.</para></summary>
+    /// <summary>Records SwarmUI's model selection. No weights are loaded here, and a device chosen
+    /// from system-wide GPU statistics cannot establish that an audio pipeline needs to be released.</summary>
     public override Task<bool> LoadModel(T2IModel model, T2IParamInput input)
     {
         string providerId = GetProviderIdFromModel(model.Name);
         if (providerId != null && _providers.ContainsKey(providerId))
         {
-            EnsureVramHeadroom(providerId, model.Name);
             CurrentModelName = model.Name;
             return Task.FromResult(true);
         }
         return Task.FromResult(false);
     }
 
-    /// <summary>Drops resident audio pipelines when the incoming model would not fit in free VRAM.
-    /// <para>The engine has its own pressure check, but it fires on a fixed low-VRAM floor rather than on the
-    /// incoming model's size — so a 10GB checkpoint arriving with 10GB free looks fine to it and then OOMs.
-    /// Here we know the model we are about to load and its declared VRAM need, so we can decide correctly.
-    /// A same-model reload never evicts, keeping repeat generations warm.</para></summary>
-    private void EnsureVramHeadroom(string providerId, string modelName)
-    {
-        // Only a same-model reload is safe to skip. A null CurrentModelName used to skip too, which left the
-        // very first load on a fresh backend with no headroom check at all — the exact case where another
-        // extension's image/video model may already own most of the card.
-        if (CurrentModelName == modelName)
-        {
-            return;
-        }
-        if (!_providers.TryGetValue(providerId, out AudioProviderMetadata meta))
-        {
-            return;
-        }
-        AudioModelDefinition modelDef = GetModelDefinition(modelName, meta.Definition);
-        long needBytes = ParseEstimatedBytes(modelDef?.EstimatedVram);
-        if (needBytes <= 0)
-        {
-            // No declared estimate (API providers, CPU-only models): nothing to reason about, leave it resident.
-            return;
-        }
-        long freeBytes = FreeVramBytes();
-        if (freeBytes <= 0)
-        {
-            return;
-        }
-        long required = needBytes + VramSafetyMarginBytes;
-        if (freeBytes >= required)
-        {
-            return;
-        }
-        Logs.Info($"[AudioLab] Switching to '{modelName}' needs ~{required / 1073741824.0:0.0}GB but only "
-            + $"{freeBytes / 1073741824.0:0.0}GB VRAM is free, releasing resident audio models first.");
-        AudioEngineBridge.Unload(providerId, modelDef?.Id);
-    }
-
-    /// <summary>Free VRAM on the busiest CUDA device, or -1 when it cannot be determined (no NVIDIA GPU,
-    /// nvidia-smi absent). The engine runs on one device, so the card with the least free memory is the one
-    /// carrying the audio models.
-    /// <para>KNOWN LIMITATION: this is a heuristic, not a real device query. Audio can be pinned to a specific
-    /// card via <c>HARTSY_AUDIO_CUDA_DEVICE</c>, but the engine exposes no way to ask which device a pipeline
-    /// actually landed on, so on a multi-GPU box the min-free card may not be the audio card and the headroom
-    /// check can free memory on the wrong reasoning. Fixing it properly needs engine-side device reporting.</para></summary>
-    private static long FreeVramBytes()
-    {
-        try
-        {
-            NvidiaUtil.NvidiaInfo[] gpus = NvidiaUtil.QueryNvidia();
-            if (gpus is null || gpus.Length == 0)
-            {
-                return -1;
-            }
-            return gpus.Min(g => g.FreeMemory.InBytes);
-        }
-        catch (Exception ex)
-        {
-            Logs.Debug($"[AudioLab] Could not read free VRAM: {ex.Message}");
-            return -1;
-        }
-    }
-
-    /// <summary>Parses the leading size out of an <see cref="AudioModelDefinition.EstimatedVram"/> string —
-    /// the field is human-facing prose ("~12GB", "~16GB (fp16)", "~12GB (lazy load)", "CPU only"), so we take
-    /// the first number with a GB/MB unit and ignore the rest. Returns 0 when there is no parseable size.</summary>
-    private static long ParseEstimatedBytes(string estimate)
-    {
-        if (string.IsNullOrWhiteSpace(estimate))
-        {
-            return 0;
-        }
-        Match m = Regex.Match(estimate, @"(\d+(?:\.\d+)?)\s*(GB|MB)", RegexOptions.IgnoreCase);
-        if (!m.Success || !double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out double value))
-        {
-            // Returning 0 disables the headroom check for this model, which is right for the genuine
-            // no-GPU forms but would silently hide a typo in a new provider's value.
-            if (!estimate.Contains("CPU", StringComparison.OrdinalIgnoreCase)
-                && !estimate.Contains("None", StringComparison.OrdinalIgnoreCase))
-            {
-                Logs.Warning($"[AudioLab] Unparseable EstimatedVram '{estimate}': VRAM headroom checking is disabled for that model. Use a form like \"~4GB\".");
-            }
-            return 0;
-        }
-        double multiplier = m.Groups[2].Value.Equals("GB", StringComparison.OrdinalIgnoreCase) ? 1073741824.0 : 1048576.0;
-        return (long)(value * multiplier);
-    }
-
-    /// <summary>Forgets the loaded model when the engine releases its models from anywhere (the idle release, another
-    /// backend's free-memory call, a model switch), as <see cref="FreeMemory"/> does for its own: the next request for
-    /// it is a fresh load, so it gets <see cref="LoadModel"/>'s headroom check again.</summary>
+    /// <summary>Forget the selection when the shared audio engine releases its pipelines.</summary>
     private void ForgetLoadedModel() => CurrentModelName = null;
 
     /// <summary>Hands the engine's resident audio models back on request.
@@ -1233,20 +1130,16 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// multi-GB pipelines stayed resident until the process exited.</para></summary>
     public override async Task<bool> FreeMemory(bool systemRam)
     {
-        // Swarm's memory cleaner calls this between its own generations, but a speech request routed through AudioLab
-        // is not one of them. Freeing now would drop the weights under a take that is still running.
-        if (AudioEngineBridge.IdleRelease.ActiveCount > 0)
+        if (!AudioEngineBridge.IdleRelease.TryReleaseNow(ForgetLoadedModel))
         {
-            Logs.Info("[AudioLab] Not freeing audio memory: a request is still running.");
+            Logs.Info("[AudioLab] Could not release audio models safely. A request or protected lease may still be active.");
             return false;
         }
-        AudioEngineBridge.FreeMemory();
         if (systemRam)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
-        CurrentModelName = null;
         await Task.CompletedTask;
         return true;
     }
@@ -1273,9 +1166,11 @@ public class DynamicAudioBackend : AbstractT2IBackend
         }
         _providers.Clear();
         _supportedFeatureSet.Clear();
-        // No processes to stop — but the Engine may hold multi-GB of resident audio models plus device memory,
-        // so hand those back. The engine object survives and reloads on the next request.
-        AudioEngineBridge.FreeMemory();
+        // Other audio backends share this engine. A request or a protected lease survives backend shutdown.
+        if (!AudioEngineBridge.FreeMemory())
+        {
+            Logs.Debug("[AudioLab] Kept the shared audio engine resident during shutdown.");
+        }
         Status = BackendStatus.DISABLED;
     }
 
@@ -1351,7 +1246,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                             await AudioEngineBridge.PrepareAsync(definition.Id, modelDef.Id, onProgress, cancel);
                         }
                         // Release the prefetched pipeline so installing many models doesn't pin RAM/VRAM.
-                        AudioEngineBridge.Unload(definition.Id, modelDef.Id);
+                        AudioEngineBridge.FreeMemory();
                     }
                 }
                 else
@@ -1475,6 +1370,24 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// locations not still needed by another installed provider (shared side-model caches are retained).</summary>
     public void UnregisterEngine(string providerId, bool deleteWeights = false)
     {
+        if (deleteWeights)
+        {
+            RemoveWhenIdle(() => UnregisterCore(providerId, true));
+            return;
+        }
+        UnregisterCore(providerId, false);
+    }
+
+    private static void RemoveWhenIdle(Action remove)
+    {
+        if (!AudioEngineBridge.IdleRelease.TryReleaseNow(remove))
+        {
+            throw new InvalidOperationException("Cannot release audio models safely. Stop active requests and release pinned models before removing weights.");
+        }
+    }
+
+    private void UnregisterCore(string providerId, bool deleteWeights)
+    {
         AudioProviderDefinition definition = AudioProviderRegistry.GetById(providerId);
         string providerName = definition?.Name ?? providerId;
 
@@ -1555,7 +1468,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
         {
             foreach (AudioModelDefinition modelDef in definition.Models)
             {
-                AudioEngineBridge.Unload(providerId, modelDef.Id);
                 HartsyInstaller.RemoveInstall(providerId, modelDef.Id);
             }
         }
@@ -1588,14 +1500,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
         {
             Logs.Info($"[AudioLab] No deletable weight locations known for '{providerId}', nothing removed.");
             return;
-        }
-        // Release any resident pipeline holding these files before deleting.
-        if (definition is not null)
-        {
-            foreach (AudioModelDefinition modelDef in definition.Models)
-            {
-                AudioEngineBridge.Unload(providerId, modelDef.Id);
-            }
         }
         // Union of locations still needed by other installed providers (providerId already removed above).
         HashSet<string> stillNeeded = new(StringComparer.OrdinalIgnoreCase);
@@ -1636,7 +1540,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// <summary>Deletes a single model's weights while leaving the engine installed and the model registered
     /// in the browser (its row flips back to "install"; generation would auto-redownload as usual). Skips any
     /// location still referenced by a sibling model of the same provider or by another installed provider —
-    /// so shared files (e.g. ACE-Step's shared config / silence latent) survive. Best-effort, never throws.</summary>
+    /// so shared files survive. Refuses removal while the engine is in use.</summary>
     public void DeleteModelWeights(string providerId, string modelId)
     {
         AudioProviderDefinition definition = AudioProviderRegistry.GetById(providerId);
@@ -1644,7 +1548,11 @@ public class DynamicAudioBackend : AbstractT2IBackend
         {
             return;
         }
-        AudioEngineBridge.Unload(providerId, modelId);
+        RemoveWhenIdle(() => DeleteModelWeightsCore(providerId, modelId, definition));
+    }
+
+    private void DeleteModelWeightsCore(string providerId, string modelId, AudioProviderDefinition definition)
+    {
         bool removedHartsy = HartsyInstaller.RemoveInstall(providerId, modelId);
         HashSet<string> mine = new(StringComparer.OrdinalIgnoreCase);
         foreach (string loc in AudioEngineBridge.GetWeightLocations(providerId, modelId))
@@ -1671,9 +1579,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
             }
             return;
         }
-        // Release any resident pipeline holding this model's files before deleting.
-        AudioEngineBridge.Unload(providerId, modelId);
-
         // Locations still needed by a sibling model of THIS provider, or by any other installed provider.
         HashSet<string> stillNeeded = new(StringComparer.OrdinalIgnoreCase);
         foreach (AudioModelDefinition sibling in definition.Models)

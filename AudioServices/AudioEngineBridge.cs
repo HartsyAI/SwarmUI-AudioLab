@@ -670,7 +670,7 @@ public static class AudioEngineBridge
                 await onProgress("Converting the weights once (this can take several minutes); later starts take about 30 seconds...").ConfigureAwait(false);
             }
             ModelSpec spec = BuildSpec(providerId, binding, WithDuplexModel(providerId, new Dictionary<string, object> { ["__model_id"] = modelId ?? "" }));
-            using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
+            using (await IdleRelease.BeginAsync(cancel).ConfigureAwait(false))
             using (IDuplexSpeechSession session = await Engine.Speech.OpenDuplexAsync(spec, new DuplexSpeechRequest(), cancel).ConfigureAwait(false))
             {
             }
@@ -696,7 +696,7 @@ public static class AudioEngineBridge
         }
     }
 
-    /// <summary>Raised after <see cref="Unload"/> or <see cref="FreeMemory"/> actually calls
+    /// <summary>Raised after a verified idle release calls
     /// <see cref="IInferenceEngine.FreeMemory"/> -- after <see cref="ClearResidencyPins"/>, on whatever thread
     /// called them. <c>HartsyInference.Voice</c>'s own leases (<c>AudioServices/Voice/VoiceEngineModels</c>) are
     /// revoked by the same <c>FreeMemory</c> call exactly like the resident TTS/STT pins above are, but that
@@ -706,64 +706,11 @@ public static class AudioEngineBridge
     /// throwing handler is caught and logged; it never turns a free-memory request into a failure.</summary>
     public static event Action EngineReleased;
 
-    /// <summary>Drops resident audio pipelines to free memory.
-    ///
-    /// <para><b>Engine gap:</b> the audio services have no per-model <c>Unload</c> (unlike <c>ITextService</c>),
-    /// so the only lever is <see cref="IInferenceEngine.FreeMemory"/>, which releases every model this engine
-    /// instance holds. That is correct but coarser than the old per-provider eviction; since the instance is
-    /// AudioLab-private it only ever drops audio models.</para></summary>
-    public static void Unload(string providerId, string modelId)
-    {
-        if (_engine is null)
-        {
-            return;
-        }
-        long generation = IdleRelease.Generation;
-        bool freed = false;
-        lock (_releaseLock)
-        {
-            try
-            {
-                _engine.FreeMemory();
-                freed = true;
-                Logs.Debug($"[AudioLab] Released resident audio models (requested for '{providerId}/{modelId}').");
-            }
-            catch (Exception ex)
-            {
-                Logs.Debug($"[AudioLab] Unload('{providerId}','{modelId}') threw: {ex.Message}");
-            }
-            finally
-            {
-                // IInferenceEngine.FreeMemory revokes any open synthesizer/transcriber lease unconditionally (it
-                // is one of the engine release paths ISynthesizerLease/ITranscriberLease document as revoking) —
-                // there is no selective "free everything except the pin" lever. Forget the pins rather than
-                // leave them pointing at revoked leases; the setting re-opens one lazily on the next TTS/STT call
-                // via MaybeKeepResidentAsync, instead of racing to reload here and fighting whatever this Unload
-                // call was trying to free in the first place.
-                ClearResidencyPins();
-                RaiseEngineReleased();
-            }
-        }
-        if (freed)
-        {
-            IdleRelease.NoteExternalRelease(generation);
-        }
-    }
+    /// <summary>Frees all AudioLab pipelines only under the same activity gate used by the idle timer.</summary>
+    public static bool FreeMemory() => FreeMemory(IdleRelease);
 
-    /// <summary>Releases every loaded audio model and its device memory, leaving the engine usable. Used by the
-    /// backend's shutdown / free-memory path. A release asked for from outside also settles the idle timer: nothing
-    /// is resident any more, so it does not fire a second, redundant release later.</summary>
-    public static void FreeMemory() => FreeMemory(IdleRelease);
-
-    /// <summary><see cref="FreeMemory()"/> against a given releaser, so tests need not touch the process-wide one.</summary>
-    internal static void FreeMemory(IdleModelReleaser idle)
-    {
-        long generation = idle.Generation;
-        if (TryFreeMemory())
-        {
-            idle.NoteExternalRelease(generation);
-        }
-    }
+    /// <summary>Checks for active requests and protected leases before the engine can revoke them.</summary>
+    internal static bool FreeMemory(IdleModelReleaser idle) => idle.TryReleaseNow();
 
     /// <summary>The release itself. The idle release (<see cref="IdleRelease"/>) calls this rather than
     /// <see cref="FreeMemory"/> so it does not notify itself of a release it is in the middle of. False means the
@@ -796,9 +743,7 @@ public static class AudioEngineBridge
         }
     }
 
-    /// <summary>Serializes <see cref="Unload"/> and <see cref="FreeMemory"/>. They are reached from more than one
-    /// place at once (SwarmUI's own free-memory calls, a model switch, the idle release), and the engine's release
-    /// clears its pipeline maps without a lock of its own, so two must never run it together.</summary>
+    /// <summary>Serializes the underlying engine call, which clears pipeline maps without its own lock.</summary>
     private static readonly object _releaseLock = new();
 
     #region Idle release ("Unload Idle Models After Minutes")
