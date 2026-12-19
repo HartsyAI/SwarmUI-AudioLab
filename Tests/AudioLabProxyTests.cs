@@ -113,6 +113,16 @@ public sealed class AudioLabProxyTests
     [InlineData("/audiolab/api/media/id/TRANSCRIPTION/resume", true)]
     [InlineData("/audiolab/api/transcription/speech-model", true)]
     [InlineData("/audiolab/api/mcp", true)]
+    [InlineData("/audiolab/api/generation/sound", true)]
+    [InlineData("/audiolab/API/Generation/Speech/", true)]
+    [InlineData("/audiolab/api/stems/models", true)]
+    [InlineData("/audiolab/api/media/id/stems", true)]
+    [InlineData("/audiolab/api/Media/id/STEMS/", true)]
+    [InlineData("/audiolab/api/projects/id/export/stems", false)]
+    [InlineData("/audiolab/api/media/stems/content", false)]
+    [InlineData("/audiolab/api/media/stems", false)]
+    [InlineData("/audiolab/api/media", false)]
+    [InlineData("/audiolab/api/generation-note", false)]
     [InlineData("/audiolab/api/projects", false)]
     public void CheckProcessingPermission(string path, bool expected)
     {

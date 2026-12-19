@@ -40,7 +40,17 @@ internal static class AudioLabProxyAccess
 
     internal static bool NeedsProcessing(PathString path) =>
         path.StartsWithSegments(Prefix + "/api/mcp")
+        || path.StartsWithSegments(Prefix + "/api/generation")
+        || path.StartsWithSegments(Prefix + "/api/stems")
+        || path.StartsWithSegments(Prefix + "/api/media", out PathString media) && IsSeparation(media)
         || path.Value.Contains("/transcription", StringComparison.OrdinalIgnoreCase);
+
+    // Only separation uses a model. A project's /export/stems is a local mixdown.
+    private static bool IsSeparation(PathString media)
+    {
+        string[] parts = media.Value.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 2 && parts[1].Equals("stems", StringComparison.OrdinalIgnoreCase);
+    }
 
     internal static int Validate(HttpRequest request, bool socket)
     {
