@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 namespace Hartsy.Extensions.AudioLab.AudioServices;
 
 /// <summary>One owned standalone DAW process. The parent uses its private pipes for readiness and lifetime (AudioLab D107).</summary>
-internal sealed class AudioLabChild : IAsyncDisposable
+internal sealed class AudioLabChild : IAudioLabChild
 {
     private const string ReadyPrefix = "{\"audioLabPort\":";
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(30);
@@ -15,16 +15,16 @@ internal sealed class AudioLabChild : IAsyncDisposable
     private int _disposed;
 
     /// <summary>The address reported by this process only. Never use a browser-supplied address.</summary>
-    internal Uri Address { get; }
+    public Uri Address { get; }
 
     /// <summary>Launch credential used only for requests made on behalf of a signed-in user.</summary>
-    internal string ProxySecret { get; }
+    public string ProxySecret { get; }
 
     /// <summary>Launch credential reserved for server-to-server control calls.</summary>
     internal string ControlSecret { get; }
 
     /// <summary>Do not route to the old port after the child has exited.</summary>
-    internal bool IsRunning
+    public bool IsRunning
     {
         get
         {
