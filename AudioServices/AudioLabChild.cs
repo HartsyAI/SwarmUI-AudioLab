@@ -165,12 +165,39 @@ internal sealed class AudioLabChild : IAsyncDisposable
             {
                 process.StandardInput.Close();
             }
-            catch (IOException) when (process.HasExited)
+            catch (IOException)
             {
-                // The child closed its end first.
+                // A broken pipe does not prove that the child exited. Still wait on the process.
             }
-            using CancellationTokenSource deadline = new(ShutdownTimeout);
-            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            await ReapAsync(process.WaitForExitAsync, () => process.HasExited,
+                () => process.Kill(entireProcessTree: false), ShutdownTimeout).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Keep the original process handle through termination and reaping, including on a failed startup.</summary>
+    internal static async Task ReapAsync(Func<CancellationToken, Task> wait, Func<bool> exited, Action terminate, TimeSpan grace)
+    {
+        using CancellationTokenSource deadline = new(grace);
+        try
+        {
+            await wait(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            if (exited())
+            {
+                return;
+            }
+            try
+            {
+                terminate();
+            }
+            catch (Exception exception) when ((exception is InvalidOperationException or System.ComponentModel.Win32Exception) && exited())
+            {
+                // It finished between checking the handle and asking the OS to terminate it.
+                return;
+            }
+            await wait(CancellationToken.None).ConfigureAwait(false);
         }
     }
 }

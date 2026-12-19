@@ -70,6 +70,54 @@ public class AudioLabChildTests
     }
 
     [Fact]
+    public async Task AGracefulExitNeverRequestsTermination()
+    {
+        await AudioLabChild.ReapAsync(_ => Task.CompletedTask, () => false, () => throw new InvalidOperationException(),
+            TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task AStuckChildIsTerminatedAndReapedBeforeReturning()
+    {
+        List<string> calls = [];
+        TaskCompletionSource reaped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task Wait(CancellationToken token)
+        {
+            if (token.CanBeCanceled)
+            {
+                calls.Add("wait");
+                return Task.Delay(Timeout.Infinite, token);
+            }
+            calls.Add("reap");
+            waiting.SetResult();
+            return reaped.Task;
+        }
+        Task stop = AudioLabChild.ReapAsync(Wait, () => false, () => calls.Add("terminate"), TimeSpan.Zero);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(stop.IsCompleted);
+        Assert.Equal(new[] { "wait", "terminate", "reap" }, calls);
+        reaped.SetResult();
+        await stop.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExitAtTheDeadlineIsNotAnError(bool duringTermination)
+    {
+        bool exited = !duringTermination;
+        int attempts = 0;
+        await AudioLabChild.ReapAsync(token => Task.Delay(Timeout.Infinite, token), () => exited, () =>
+        {
+            attempts++;
+            exited = true;
+            throw new InvalidOperationException();
+        }, TimeSpan.Zero).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(duringTermination ? 1 : 0, attempts);
+    }
+
+    [Fact]
     public async Task CancellationBeforeLaunchDoesNotTouchTheExecutable()
     {
         using CancellationTokenSource cancelled = new();
