@@ -44,7 +44,7 @@ internal sealed class IdleModelReleaser
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly Action<string> _log;
     private readonly Action<string> _logDetail;
-    // Taken by BeginAsync and by the timer, which holds it across the in-use check and the release. Lock order:
+    // Taken by BeginAsync and by both release paths, across the in-use check and the release. Lock order:
     // _gate, then _state.
     private readonly SemaphoreSlim _gate = new(1, 1);
     // Guards every field below. Held only to read or write them: never across an await, the in-use check or the
@@ -138,6 +138,46 @@ internal sealed class IdleModelReleaser
         ArgumentNullException.ThrowIfNull(work);
         using IDisposable activity = await BeginAsync(cancel).ConfigureAwait(false);
         return await work().ConfigureAwait(false);
+    }
+
+    /// <summary>Releases only when no activity or protected lease is present. New activities wait until any
+    /// dependent weight removal also finishes. A busy gate or an unknown state is a refusal, never a reason to wait
+    /// behind a request that could itself be asking for a release.</summary>
+    internal bool TryReleaseNow(Action afterRelease = null)
+    {
+        if (!_gate.Wait(0))
+        {
+            return false;
+        }
+        try
+        {
+            lock (_state)
+            {
+                if (_active != 0)
+                {
+                    return false;
+                }
+            }
+            try
+            {
+                if (_inUse() is not null || !_release())
+                {
+                    return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logDetail($"[AudioLab] Could not verify or release idle audio models: {ex.Message}");
+                return false;
+            }
+            NoteExternalRelease();
+            afterRelease?.Invoke();
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <summary>Counts activities begun so far. Read it before an external release starts and pass it to

@@ -468,6 +468,73 @@ public class IdleModelReleaserTests
     }
 
     [Fact]
+    public async Task ExplicitRelease_SkipsActiveRequestsAndProtectedLeases()
+    {
+        int releases = 0;
+        int removals = 0;
+        string busy = null;
+        IdleModelReleaser idle = new(() => busy, () => ++releases > 0);
+        using (await idle.BeginAsync(CancellationToken.None))
+        {
+            Assert.False(idle.TryReleaseNow(() => removals++));
+        }
+        busy = "an open voice session";
+        Assert.False(idle.TryReleaseNow(() => removals++));
+        Assert.Equal((0, 0), (releases, removals));
+        busy = null;
+        Assert.True(idle.TryReleaseNow(() => removals++));
+        Assert.Equal((1, 1), (releases, removals));
+    }
+
+    [Fact]
+    public async Task ExplicitRelease_ProtectsTheWholeIntervalIncludingWeightRemoval()
+    {
+        Task<IDisposable> waiting = null;
+        IdleModelReleaser idle = null;
+        bool blockedDuringCheck = false;
+        bool blockedDuringFree = false;
+        idle = new(() =>
+        {
+            waiting = idle.BeginAsync(CancellationToken.None);
+            blockedDuringCheck = !waiting.IsCompleted;
+            return null;
+        }, () =>
+        {
+            blockedDuringFree = !waiting.IsCompleted;
+            return true;
+        });
+        Assert.True(idle.TryReleaseNow(() =>
+        {
+            Assert.False(waiting.IsCompleted);
+            Assert.False(idle.TryReleaseNow());
+        }));
+        Assert.True(blockedDuringCheck);
+        Assert.True(blockedDuringFree);
+        using IDisposable active = await waiting.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, idle.ActiveCount);
+    }
+
+    [Fact]
+    public async Task ExplicitRelease_FailsClosedWithoutLosingTheIdleTimer()
+    {
+        int attempts = 0;
+        int removals = 0;
+        IdleModelReleaser idle = new(() => ++attempts == 1 ? throw new InvalidOperationException("unknown") : null, () => attempts > 2);
+        idle.Configure(TimeSpan.FromMinutes(3));
+        using (await idle.BeginAsync(CancellationToken.None))
+        {
+        }
+        Task pending = idle.PendingTimer;
+        Assert.False(idle.TryReleaseNow(() => removals++));
+        Assert.False(idle.TryReleaseNow(() => removals++));
+        Assert.False(pending.IsCompleted);
+        Assert.Equal(0, removals);
+        Assert.True(idle.TryReleaseNow(() => removals++));
+        await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, removals);
+    }
+
+    [Fact]
     public async Task NoteExternalRelease_CancelsThePendingTimer_AndSchedulesNothingUntilTheNextRequest()
     {
         Harness h = new();

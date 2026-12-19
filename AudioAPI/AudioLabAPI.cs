@@ -1250,10 +1250,8 @@ public static class AudioLabAPI
             JObject result = await AudioServerManager.Instance.TranscribeScoreAsync(provider, args);
             if (input["unload_after"]?.Value<bool>() == true)
             {
-                // Coarser than it sounds: the engine has no per-model unload, so this releases every resident
-                // audio model. Run whatever the transcription returned — a refusal is the case most likely to
-                // have been caused by the memory this frees.
-                AudioEngineBridge.Unload(provider.Id, args.TryGetValue("__model_id", out object chosenId) ? chosenId as string : null);
+                // The engine can only free all pipelines together. Leave them alone if another request needs them.
+                AudioEngineBridge.FreeMemory();
             }
             return result;
         }
@@ -1663,7 +1661,15 @@ public static class AudioLabAPI
             foreach (AudioModelDefinition model in present)
             {
                 try { backend.DeleteModelWeights(provider_id, model.Id); removedIds.Add(model.Id); }
-                catch (Exception ex) { Logs.Warning($"[AudioLab] Failed to remove {model.Name}: {ex.Message}"); }
+                catch (Exception ex)
+                {
+                    Logs.Warning($"[AudioLab] Failed to remove {model.Name}: {ex.Message}");
+                    if (removedIds.Count == 0)
+                    {
+                        return AudioLab.CreateErrorResponse($"Could not remove {model.Name}: {ex.Message}", "remove_all_error", ex);
+                    }
+                    break;
+                }
             }
             return new JObject { ["success"] = true, ["provider_id"] = provider_id, ["removed"] = removedIds.Count, ["total"] = present.Count, ["removed_ids"] = removedIds, ["message"] = $"Removed {removedIds.Count}/{present.Count} {provider.Name} models." };
         }
