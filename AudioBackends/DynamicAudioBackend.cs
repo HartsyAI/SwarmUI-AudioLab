@@ -799,6 +799,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     RecordDurationCap(result, user_input);
                     ReportTruncation(result, takeOutput, user_input);
                     RecordPlannedScore(result, user_input);
+                    RecordAttribution(result, user_input);
                     RecordSpeechTurns(result["turns"], user_input);
                     // A speech-to-speech reply: the words the model spoke, in the one place that persists and reaches API callers.
                     if (provider.Category == AudioCategory.SpeechToSpeech)
@@ -1975,6 +1976,9 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
     /// <summary>Carries the score a planning model wrote back to the caller, as generation metadata.
     ///
+    /// <para>The keys are the same for every family that writes a score (YuE2, ACE Music V1 Flash). Files saved before they were
+    /// shared carry <c>yue2_score</c>, <c>yue2_score_truncated</c> and <c>yue2_budget_seconds</c>, which the readers still take.</para>
+    ///
     /// <para>YuE2 plans an ABC score before it renders any audio, and that score is the only editable artifact
     /// the model exposes — every "edit this song" workflow is edit-the-score-and-re-render. The engine already
     /// returns it in <c>meta.abc</c>, but nothing read it, so the score was discarded on arrival and the Song
@@ -1992,17 +1996,26 @@ public class DynamicAudioBackend : AbstractT2IBackend
         {
             return;
         }
-        input.ExtraMeta["yue2_score"] = score;
+        input.ExtraMeta["planned_score"] = score;
         if (result["meta"]?["abcTruncated"]?.ToString() == "true")
         {
-            input.ExtraMeta["yue2_score_truncated"] = true;
+            input.ExtraMeta["planned_score_truncated"] = true;
         }
         // What the context actually granted this take. It rides along so the Score tab can show the same number
         // a Draft plan promised, against the render that used it - otherwise the budget only ever reaches a log.
         if (double.TryParse(result["meta"]?["budgetSeconds"]?.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out double budget) && budget > 0)
         {
-            input.ExtraMeta["yue2_budget_seconds"] = budget;
+            input.ExtraMeta["planned_score_budget_seconds"] = budget;
+        }
+    }
+
+    /// <summary>Keeps the credit a model's licence asks to be shown with its music, in the output's metadata.</summary>
+    private static void RecordAttribution(JObject result, T2IParamInput input)
+    {
+        if (result["meta"]?["attribution"]?.ToString() is { Length: > 0 } credit)
+        {
+            input.ExtraMeta["attribution"] = credit;
         }
     }
 
@@ -2024,6 +2037,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// a user on the core param was told the generic story while their real ceiling went unnamed.</summary>
     private static double? RequestedDuration(T2IParamInput input)
         => input.TryGet(T2IParamTypes.Text2AudioDuration, out double coreDur) ? coreDur
+            : input.TryGet(AudioLabParams.SongLength, out double songLength) ? songLength
             : input.TryGet(AudioLabParams.Duration, out double genDur) ? genDur
             : null;
 
@@ -2661,6 +2675,29 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 if (input.TryGet(AudioLabParams.Yue2ScorePenaltyWindow, out int y2AbcWindow))
                     args["yue2_abc_penalty_window"] = y2AbcWindow;
                 break;
+
+            case "acemusicflash_music":
+            {
+                // Prompt = lyrics, as for the other song models. The description is Music Style in the Generate tab (core grants its
+                // own Text2Audio Style only to the families it knows) and Text2Audio Style from the DAW and from API callers.
+                string style = input.Get(T2IParamTypes.Text2AudioStyle, "");
+                if (string.IsNullOrWhiteSpace(style))
+                {
+                    style = input.Get(AudioLabParams.MusicStyle, "");
+                }
+                if (string.IsNullOrWhiteSpace(style))
+                {
+                    throw new SwarmReadableErrorException("[AudioLab] ACE Music V1 Flash needs a description of the song in 'Music Style'. "
+                        + "The prompt holds the lyrics; leave it empty for an instrumental.");
+                }
+                string lyrics = input.Get(T2IParamTypes.Prompt, "");
+                args["genre"] = style;
+                args["prompt"] = string.IsNullOrWhiteSpace(lyrics) ? "[Instrumental]" : lyrics;
+                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long afSeed) ? afSeed : -1L;
+                if (input.TryGet(AudioLabParams.AceFlashWriteScore, out bool afScore) && afScore) args["yue2_cot"] = "full";
+                if (input.TryGet(AudioLabParams.AceFlashWholeSong, out bool afWhole) && afWhole) args["whole_song"] = true;
+                break;
+            }
 
             case "heartlib_music":
                 // Core's convention, as for every other music model: Prompt = lyrics, Text2Audio Style = tags. HeartLib

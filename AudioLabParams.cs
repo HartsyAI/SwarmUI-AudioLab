@@ -581,7 +581,9 @@ public static class AudioLabParams
     public static T2IRegisteredParam<double> ACEGuidanceScale;
     /// <summary>Instrumental-only toggle, shared by ACE-Step and Suno. Feature flag: <c>music_instrumental_param</c>.</summary>
     public static T2IRegisteredParam<string> Instrumental;
-    /// <summary>Style/genre tags for cloud music providers (Suno, Udio). Feature flag: <c>music_style_params</c>.</summary>
+    /// <summary>Song length for a model that otherwise chooses it itself. Feature flag: <c>music_length_param</c>.</summary>
+    public static T2IRegisteredParam<double> SongLength;
+    /// <summary>Style/genre tags for the music providers core gives no Text2Audio Style (Suno, Udio, ACE Music V1 Flash). Feature flag: <c>music_style_params</c>.</summary>
     public static T2IRegisteredParam<string> MusicStyle;
     /// <summary>Noise schedule shift factor for ACE-Step. Feature flag: <c>acestep_music_params</c>.</summary>
     public static T2IRegisteredParam<double> ACEShift;
@@ -746,6 +748,15 @@ public static class AudioLabParams
     public static T2IRegisteredParam<double> HeartLibTemperature;
     /// <summary>Top-K token sampling for HeartLib. Feature flag: <c>heartlib_music_params</c>.</summary>
     public static T2IRegisteredParam<int> HeartLibTopK;
+
+    #endregion
+
+    #region Music — ACE Music V1 Flash (flag: acemusicflash_music_params)
+
+    /// <summary>Writes an ABC score before the music. Feature flag: <c>acemusicflash_music_params</c>.</summary>
+    public static T2IRegisteredParam<bool> AceFlashWriteScore;
+    /// <summary>Renders the song in one piece. Feature flag: <c>acemusicflash_music_params</c>.</summary>
+    public static T2IRegisteredParam<bool> AceFlashWholeSong;
 
     #endregion
 
@@ -1909,10 +1920,17 @@ public static class AudioLabParams
             GetValues: _ => ["false///No", "true///Yes"],
             OrderPriority: -5, Group: AudioGenGroup, FeatureFlag: "music_instrumental_param"));
 
-        // Shared by the cloud music providers that take a separate style/tags field. ACE-Step uses core's
+        // For a model that picks the length itself: Max Duration always sends a number, this one only when it is switched on.
+        SongLength = T2IParamTypes.Register<double>(new("Song Length",
+            "How long the song should be, in seconds. Leave it off to let the model choose from the description and the lyrics.",
+            "120",
+            Min: 1, Max: 900, Step: 1, ViewType: ParamViewType.SLIDER, Toggleable: true,
+            OrderPriority: -10, Group: AudioGenGroup, FeatureFlag: "music_length_param"));
+
+        // Shared by the music providers that take a separate style/tags field but that core does not give its own. ACE-Step uses core's
         // Text2AudioStyle instead (it has the whole text2audio group), so it does NOT get this flag.
         MusicStyle = T2IParamTypes.Register<string>(new("Music Style",
-            "Style / genre tags for the generated music, comma-separated.\nExample: pop, electronic, upbeat, female vocals",
+            "Style of the generated music: genre tags, or a description of the song.\nExample: pop, electronic, upbeat, female vocals",
             "",
             ViewType: ParamViewType.PROMPT,
             OrderPriority: -8, Group: AudioGenGroup, FeatureFlag: "music_style_params"));
@@ -2199,7 +2217,7 @@ public static class AudioLabParams
 
         Yue2Score = T2IParamTypes.Register<string>(new("Song Score (ABC)",
             "An ABC score to render verbatim, skipping the planning pass. Leave empty to let YuE2 write one.\n"
-            + "Every generation that plans a score saves it under 'Yue2 Score' in the result metadata, so generate\n"
+            + "Every generation that plans a score saves it under 'Planned Score' in the result metadata, so generate\n"
             + "once, copy the score out, edit it and feed it back here. The Score tab of the Audio Lab does this\n"
             + "round trip for you, with a staff view and an editor.\nIgnored when Score Planning Mode is off.",
             "",
@@ -2335,6 +2353,18 @@ public static class AudioLabParams
         #endregion
 
         #region Music — MiniMax Music 3
+        AceFlashWriteScore = T2IParamTypes.Register<bool>(new("Write Score First",
+            "Lets the model write an ABC score before the music, which then follows it. The score is saved with the song.\n"
+            + "It takes longer and is not a quality setting.",
+            "false",
+            OrderPriority: -7, Group: AudioGenGroup, FeatureFlag: "acemusicflash_music_params"));
+
+        AceFlashWholeSong = T2IParamTypes.Register<bool>(new("Render Whole Song",
+            "Renders the song in one piece instead of in overlapping windows, so that every moment sees the whole song.\n"
+            + "Faster, but its memory grows with the length of the song.",
+            "false",
+            OrderPriority: -6, Group: AudioGenGroup, FeatureFlag: "acemusicflash_music_params", IsAdvanced: true));
+
         MiniMaxMusic3CFGScale = T2IParamTypes.Register<double>(new("MiniMax Music 3 CFG Scale",
             "Flow-matching guidance strength.\nThe reference recipe uses 1.7; the autoregressive stage's own guidance is fixed at 1.5.",
             "1.7",

@@ -223,10 +223,12 @@ public static class AudioEngineRequests
             // ACE-Step 5 Hz LM planner controls.
             LmModel = AudioIo.Str(args, "lm_model"),
             Thinking = Flag(args, "thinking", true),
-            LmTemperature = Double(args, "lm_temperature", 0.85),
-            LmCfgScale = Double(args, "lm_cfg_scale", 2.0),
-            LmTopK = (int)Double(args, "lm_top_k", 0d),
-            LmTopP = Double(args, "lm_top_p", 0.9),
+            // Null when not sent: the recipe fills in ACE-Step's defaults, and ACE Music V1 Flash reads the same fields for its
+            // own plan, whose defaults are others.
+            LmTemperature = Number(args, "lm_temperature"),
+            LmCfgScale = Number(args, "lm_cfg_scale"),
+            LmTopK = (int?)Number(args, "lm_top_k"),
+            LmTopP = Number(args, "lm_top_p"),
             LmNegativePrompt = AudioIo.Str(args, "lm_negative_prompt"),
             // YuE2's own knobs. Its two passes sample very differently, so the shared Temperature/TopK/TopP/
             // RepetitionPenalty above drive the codec-token pass and the yue2_abc_* set drives the score planner.
@@ -243,6 +245,8 @@ public static class AudioEngineRequests
                 ? (int)Double(args, "yue2_abc_penalty_window", 100) : null,
             Yue2PenaltyWindow = args.ContainsKey("yue2_penalty_window") ? (int)Double(args, "yue2_penalty_window", 50) : null,
             Yue2MinTokens = args.ContainsKey("yue2_min_tokens") ? (int)Double(args, "yue2_min_tokens", 200) : null,
+            // ACE Music V1 Flash: the whole song in one piece instead of in overlapping windows.
+            WholeSong = Flag(args, "whole_song", false),
             // Audio-conditioned editing modes. All three are mutually exclusive; the Engine re-validates.
             Continuation = task.Equals("complete", StringComparison.OrdinalIgnoreCase) ? RequireSource(source, task) : null,
             Repaint = task.Equals("repaint", StringComparison.OrdinalIgnoreCase) ? RequireSource(source, task) : null,

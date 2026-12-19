@@ -2091,7 +2091,7 @@ const AudioDaw = (() => {
      * @param {Object} opts - { model: Swarm model name, prompt, params: extra T2I params, onProgress(frac) }
      * @returns {Promise<{blob: Blob, src: string, metadata: Object|null}>} the audio, its View URL, and the
      *   parsed generation metadata (core sends it alongside the image; a planned score rides in
-     *   metadata.sui_extra_data.yue2_score)
+     *   metadata.sui_extra_data.planned_score)
      */
     function dawSwarmGenerate({ model, prompt, params = {}, onProgress = null }) {
         return new Promise((resolve, reject) => {
@@ -2130,17 +2130,11 @@ const AudioDaw = (() => {
 
     /**
      * Pull the score a planning model wrote out of a generation's metadata.
-     * YuE2 writes it to sui_extra_data.yue2_score (see DynamicAudioBackend.RecordPlannedScore).
+     * See DynamicAudioBackend.RecordPlannedScore for the keys.
      * @returns {Object|null} { abc, truncated } or null when the generation planned no score
      */
     function scoreFromMetadata(metadata) {
-        const abc = metadata?.sui_extra_data?.yue2_score;
-        if (!abc || !String(abc).trim()) return null;
-        return {
-            abc: String(abc),
-            truncated: metadata.sui_extra_data.yue2_score_truncated === true,
-            budgetSeconds: metadata.sui_extra_data.yue2_budget_seconds ?? null
-        };
+        return audioLabPlannedScore(metadata?.sui_extra_data);
     }
 
     /**
@@ -2158,7 +2152,7 @@ const AudioDaw = (() => {
                 abc: found.abc,
                 truncated: found.truncated,
                 budgetSeconds: found.budgetSeconds,
-                style: style || params.textaudiostyle || '',
+                style: style || params.textaudiostyle || params.musicstyle || '',
                 lyrics: lyrics || params.prompt || '',
                 cot: cot || params.scoreplanningmode || 'full',
                 seed: params.seed ?? null,
@@ -2221,13 +2215,13 @@ const AudioDaw = (() => {
 
     // Engines whose Prompt carries LYRICS and Text2Audio Style the description (DynamicAudioBackend maps
     // them that way); every other generator reads its description from the Prompt.
-    const LYRIC_MUSIC_ENGINES = new Set(['acestep_music', 'native_acestep', 'yue_music', 'yue2_music', 'heartlib_music', 'minimax_music3']);
+    const LYRIC_MUSIC_ENGINES = new Set(['acestep_music', 'native_acestep', 'yue_music', 'yue2_music', 'acemusicflash_music', 'heartlib_music', 'minimax_music3']);
     // Engines that read core's BPM / time signature params (feature audio_ace_inputs).
     const TEMPO_PARAM_ENGINES = new Set(['acestep_music', 'native_acestep']);
     // Core's Text2Audio Time Signature takes beats per bar, from this set only.
     const CORE_BEATS_PER_BAR = ['2', '3', '4', '6'];
     // Preference order when a feature (palette loops) needs "any music engine".
-    const MUSIC_ENGINE_ORDER = ['acestep_music', 'native_acestep', 'musicgen_music', 'stableaudio_music', 'minimax_music3', 'heartlib_music', 'yue2_music', 'yue_music'];
+    const MUSIC_ENGINE_ORDER = ['acestep_music', 'native_acestep', 'musicgen_music', 'stableaudio_music', 'minimax_music3', 'heartlib_music', 'acemusicflash_music', 'yue2_music', 'yue_music'];
     // Speech-category engines that are not speech-to-text (the Score tab drives these).
     const NON_SPEECH_STT = new Set(['sheetsage2_transcribe']);
 
@@ -2270,7 +2264,7 @@ const AudioDaw = (() => {
 
     // Params the DAW form sets itself, or that take media the DAW supplies from clips.
     // Whisper beam size and initial prompt are skipped: the engine's transcription request reads only language and task
-    const ENGINE_OPTION_SKIP = new Set(['textaudioduration', 'textaudiostyle', 'textaudiobpm', 'textaudiotimesignature',
+    const ENGINE_OPTION_SKIP = new Set(['textaudioduration', 'textaudiostyle', 'textaudiobpm', 'textaudiotimesignature', 'songlength',
         'audioformat', 'audiooutputformat', 'audioquality', 'streamchunksize', 'referenceaudio', 'referencetext',
         'whisperbeamsize', 'whisperinitialprompt']);
     const ENGINE_OPTION_SKIP_TYPES = new Set(['audio', 'video', 'image', 'audio_list', 'video_list', 'image_list', 'model']);
@@ -2280,6 +2274,8 @@ const AudioDaw = (() => {
         if (!engine || typeof gen_param_types === 'undefined' || !gen_param_types) return [];
         const features = new Set(engine.features || []);
         return gen_param_types.filter(p => {
+            // Where the form's description goes out as Text2Audio Style, Music Style would be a second field for it
+            if (p.id === 'musicstyle' && LYRIC_MUSIC_ENGINES.has(engine.id)) return false;
             if (!p.feature_flag || ENGINE_OPTION_SKIP.has(p.id) || ENGINE_OPTION_SKIP_TYPES.has(p.type)) return false;
             return p.feature_flag.split(',').some(f => features.has(f.trim()));
         });

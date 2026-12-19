@@ -127,6 +127,7 @@ public static class AudioEngineBridge
         ["acestep_music"] = new AudioEngineBinding("acestep", AudioEngineService.Music, false),
         ["yue_music"] = new AudioEngineBinding("yue", AudioEngineService.Music, false),
         ["yue2_music"] = new AudioEngineBinding("yue2", AudioEngineService.Music, true),
+        ["acemusicflash_music"] = new AudioEngineBinding("acemusicflash", AudioEngineService.Music, true),
         ["heartlib_music"] = new AudioEngineBinding("heartmula", AudioEngineService.Music, true),
         ["stableaudio_music"] = new AudioEngineBinding("stableaudio", AudioEngineService.Music, true),
         ["controlfoley_sfx"] = new AudioEngineBinding("controlfoley", AudioEngineService.Music, true),
@@ -185,6 +186,7 @@ public static class AudioEngineBridge
     private static readonly Dictionary<string, (string Category, string File)> _engineWeightFiles = new(StringComparer.OrdinalIgnoreCase)
     {
         ["sheetsage2_transcribe"] = ("music", "audio_encoders/sheetsage2_bf16.safetensors"),
+        ["acemusicflash_music"] = ("music", "checkpoints/ace_music_v1_flash_int8_convrot.safetensors"),
         // A clone-category provider the speech service runs, so the engine caches it under "tts".
         ["gptsovits_clone"] = ("tts", "gsv-v2final-pretrained/s2G2333k.pth"),
     };

@@ -32,7 +32,7 @@ Docker, and nothing to install beyond the extension itself.
 
 | | |
 | --- | --- |
-| **39 local engines, 80 models** | 20 text to speech, 6 speech to text, 7 music and sound effect, 3 voice conversion, 2 audio processing, 1 speech to speech |
+| **41 local engines, 82 models** | 20 text to speech, 6 speech to text, 9 music and sound effect, 3 voice conversion, 2 audio processing, 1 speech to speech |
 | **No Python** | Models load and run inside the SwarmUI process on the HartsyInference C# engine |
 | **Install only what you want** | Per model Install and Remove, with Download All for multi variant engines |
 | **Multi track DAW** | Multitrack recording from mics and interfaces, instrument tracks with a piano roll, markers and range editing, mixer, effect chains, stem separation, drum machine, in place generation, saved sessions |
@@ -228,10 +228,11 @@ whether the engine downloads on first use or exposes per model installs.
 | [Whisper Streaming](https://huggingface.co/openai/whisper-base) | 1 | ~1GB (or CPU) | MIT | on first use |
 | [Whisper STT](https://huggingface.co/openai/whisper-tiny) | 7 | ~10GB to ~6GB | Apache 2.0 / MIT | on first use |
 
-#### Audio Generation (7 engines, 30 models)
+#### Audio Generation (9 engines, 32 models)
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
+| [ACE Music V1 Flash](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash) | 1 | ~5GB (INT8) | ACE Music v1 Flash Community License | on first use |
 | [ACE-Step Music](https://github.com/ace-step/ACE-Step-1.5) | 9 | ~12GB, ~6GB | Apache 2.0 | installed per model |
 | [AudioGen SFX](https://huggingface.co/facebook/audiogen-medium) | 1 | ~4GB | CC-BY-NC-4.0 | on first use |
 | [HeartLib Music](https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year) | 9 | ~12GB (lazy load) to ~7GB | Apache-2.0 | on first use |
@@ -291,11 +292,18 @@ The short version as of the most recent passes:
   implementation fails the same way), not an engine bug.
 - **Some are gated on engine work** and refuse cleanly with a specific reason rather than failing at generation
   time: Piper, Zonos, MeloTTS and CosyVoice each need front end pieces the engine does not have yet.
-- **Music generation works** across ACE-Step, MusicGen, AudioGen, HeartLib, YuE and YuE2, though the large
+- **Music generation works** across ACE-Step, ACE Music V1 Flash, MusicGen, AudioGen, HeartLib, YuE and YuE2, though the large
   autoregressive models are slow on consumer cards. YuE2 shares only its name with YuE: it plans an editable ABC
   score from your style tags and lyrics, then renders it to 48 kHz stereo, and its weights are non-commercial.
   Its duration is a hard token budget at 25 tokens a second, so a song asked for in under about 90 seconds
   usually stops mid-phrase, and the UI says so when that happens.
+- **ACE Music V1 Flash** is not ACE-Step: it is another model with another licence. Put the description in **Music
+  Style** and the lyrics in the prompt; an empty prompt gives an instrumental. The model chooses the length unless you
+  switch on **Song Length** (up to ten minutes). **Write Score First** (off) makes it write an ABC score before the
+  music: that cost 4 to 34 s more for a 60 s song and is not a quality switch. **Render Whole Song** (off) renders in
+  one piece instead of in windows; it is faster and needs more memory as the song grows. Its music is by
+  [ACE Music](https://acemusic.ai): the licence asks you to show that credit with its link, and a service whose main
+  purpose is making music from its users' prompts needs a separate licence from ACE Music.
 
 ### Measured speed
 
@@ -563,6 +571,8 @@ transcribe it.
 
 A YuE2 generation made on the Generate tab carries its score too: **Open score** under the result opens the Audio
 Lab with that plan already loaded, rather than leaving it as text in the metadata panel.
+A score ACE Music V1 Flash wrote opens the same way, but only to read, play and edit: that model cannot be given a
+score, so **Render** performs it with YuE2.
 
 Select a clip a YuE2 generation produced and press **Load from clip**; the plan it performed appears as two staves,
 `Vocal` and `Ins`, with its chord symbols. **Draft plan** asks the model for a score without rendering audio, which
