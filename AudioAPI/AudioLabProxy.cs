@@ -27,7 +27,7 @@ internal static class AudioLabProxy
     ];
 
     /// <summary>Handle a request at its original path, before stripping the mount prefix. Only forward after authorization.</summary>
-    internal static async Task HandleAsync(HttpContext context, AudioLabChild child)
+    internal static async Task HandleAsync(HttpContext context, AudioLabChildHost host)
     {
         int refusal = AudioLabProxyAccess.Authorize(context, out string user);
         if (refusal != 0)
@@ -35,11 +35,20 @@ internal static class AudioLabProxy
             context.Response.StatusCode = refusal;
             return;
         }
-        await ForwardAsync(context, child, user);
+        await ServeAsync(context, host, user);
     }
 
-    internal static async Task ForwardAsync(HttpContext context, AudioLabChild child, string user)
+    internal static async Task ServeAsync(HttpContext context, AudioLabChildHost host, string user)
     {
+        IAudioLabChild child;
+        try
+        {
+            child = await host.GetAsync(context.RequestAborted);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            return;
+        }
         if (child is null || !child.IsRunning)
         {
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
