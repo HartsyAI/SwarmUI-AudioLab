@@ -2218,8 +2218,7 @@ public static class AudioLabParams
         Yue2Score = T2IParamTypes.Register<string>(new("Song Score (ABC)",
             "An ABC score to render verbatim, skipping the planning pass. Leave empty to let YuE2 write one.\n"
             + "Every generation that plans a score saves it under 'Planned Score' in the result metadata, so generate\n"
-            + "once, copy the score out, edit it and feed it back here. The Score tab of the Audio Lab does this\n"
-            + "round trip for you, with a staff view and an editor.\nIgnored when Score Planning Mode is off.",
+            + "once, copy the score out, edit it and feed it back here.\nIgnored when Score Planning Mode is off.",
             "",
             ViewType: ParamViewType.PROMPT,
             OrderPriority: -7, Group: AudioGenGroup, FeatureFlag: "yue2_music_params", IsAdvanced: true));

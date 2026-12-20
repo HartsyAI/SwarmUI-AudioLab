@@ -138,7 +138,7 @@ public static class AudioIo
     }
 
     /// <summary>Success result for a stem-separation request: a <c>stems</c> map (name → base64 WAV) plus the
-    /// ordered <c>stem_names</c> in metadata, matching what the DAW's stem-separation path consumes.</summary>
+    /// ordered <c>stem_names</c> in metadata.</summary>
     public static JObject StemsResult(IReadOnlyList<(string Name, string Base64)> stems)
     {
         JObject stemObj = [];

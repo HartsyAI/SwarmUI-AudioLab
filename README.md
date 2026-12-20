@@ -1,14 +1,13 @@
 # SwarmUI AudioLab
 
-AudioLab turns [SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI) into a full audio workstation: text to speech,
-speech to text, music and sound effect generation, voice conversion, stem separation, an always on wake word
-listener, and a multi track DAW for arranging what you generate.
+AudioLab adds speech synthesis, transcription, music and sound generation, voice conversion,
+stem separation and voice tools to [SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI).
+For multitrack editing and projects, use the separate [AudioLab app](https://github.com/HartsyAI/AudioLab).
+Generate and Voice Agent work independently of that app.
 
 Everything runs **in process as pure C#** on the [HartsyInference](https://www.nuget.org/packages/HartsyInference)
 engine, which ships with the extension as a NuGet dependency. There is no Python, no virtual environment, and no
 Docker, and nothing to install beyond the extension itself.
-
-![The Audio Lab multi track editor](Assets/readme/daw-overview.png)
 
 ## Contents
 
@@ -18,7 +17,6 @@ Docker, and nothing to install beyond the extension itself.
 - [Quick start](#quick-start)
 - [The Audio Backend](#the-audio-backend)
 - [Engines and models](#engines-and-models)
-- [The Audio Lab DAW](#the-audio-lab-daw)
 - [Wake word listener](#wake-word-listener)
 - [Voice Agent](#voice-agent)
 - [API reference](#api-reference)
@@ -35,12 +33,10 @@ Docker, and nothing to install beyond the extension itself.
 | **41 local engines, 82 models** | 20 text to speech, 6 speech to text, 9 music and sound effect, 3 voice conversion, 2 audio processing, 1 speech to speech |
 | **No Python** | Models load and run inside the SwarmUI process on the HartsyInference C# engine |
 | **Install only what you want** | Per model Install and Remove, with Download All for multi variant engines |
-| **Multi track DAW** | Multitrack recording from mics and interfaces, instrument tracks with a piano roll, markers and range editing, mixer, effect chains, stem separation, drum machine, in place generation, saved sessions |
 | **Wake word listener** | Voice satellites stream microphone audio in; detections are published on a WebSocket other extensions can subscribe to |
 | **Voice Agent** | A live, barge-in-capable phone call in your browser tab: your mic in, a spoken reply out, answered by LLMAssistant |
 | **Works like any Swarm model** | Pick an audio model in the Generate tab, type a prompt, and the result lands in your output history |
 | **Streaming speech** | Chunked text to speech plays back while it is still generating |
-| **Sheet music editing** | Read back the score YuE2 plans, edit the notes and harmony, audition it in the browser, and render the change |
 
 ## Requirements
 
@@ -309,364 +305,6 @@ The small speech models are launch bound rather than compute bound, so a faster 
 Voice cloning models require a reference clip and will tell you so rather than guessing. Supply one through the
 **Voice Reference** parameter group.
 
-## The Audio Lab DAW
-
-The **Audio Lab** tab is a multi track editor built around what you generate, laid out like a pro DAW's edit window.
-Open it from the top tab bar, or from the **Audio Lab** button on any audio result.
-
-The transport carries record (its arrow opens the input, count-in, pre-roll and latency options), return to zero,
-rewind, play, stop, forward and end; LOOP, CLICK and PUNCH; a main counter in bars|beats|ticks with min:sec under it
-(click to swap); the selection's Start, End and Length; the smart and range tools; the Slip, Grid and Shuffle edit
-modes with a grid value; BPM and meter; zoom with Fit; and the Project, Import and Export menus.
-
-FOLLOW keeps the playhead on screen during playback and recording. Right-click it to choose **Page** (the view jumps
-a page when the playhead leaves it), **Smooth** (the playhead holds about a third of the way in while the view glides)
-or **Off**; `G` toggles it. Scrolling sideways by hand, or dragging the horizontal scrollbar, pauses it until the next
-play or seek, and a drag in the lanes suspends it while you hold. Jumps (Home, End, markers, arrow keys) always scroll
-the playhead into view. The mode is a viewer preference and is not saved in projects.
-
-The **overview strip** above the rulers draws the whole song at once: a row of mini clip blocks per track (in the colors
-the lanes use), the sections as a colored band, the markers as ticks and the playhead. The framed window shows what the
-lanes are scrolled to. Drag the frame to scroll, click elsewhere to jump the view there, double-click to move the
-playhead. **MAP** in the transport hides or shows the strip, and the choice is kept for next time (it is not part of a
-project).
-
-Five rows sit above the lanes: Bars|Beats, Min:Secs, Tempo, Markers and Sections. Each track header shows the track number, record
-arm (R), input monitor (I), solo (S), mute (M) and automation (A), pan, volume, the input it records from, its inserts
-count, its level in dB and a meter. Right-click a header to rename, duplicate, recolor, give it an icon, group, move,
-resize or delete the track.
-
-**Icons.** **Icon…** in a track's menu (or a click on its icon) picks an emoji or uploads an image. An image is
-cropped square and scaled to 48 px, and it is stored inside the project, so it travels with the save. The icon shows in
-the header and on the track's Mixer strip, and it undoes like any other edit.
-
-**Heights and compact tracks.** The track menu offers Tiny (30 px), Compact (44 px), Small, Medium and Large. Tiny and
-Compact draw a one-row header (icon, name, solo and mute) and a plain lane without fade handles or the clip gain
-readout, so a long project fits on screen. Arm, monitor, pan, volume, effects, automation and the meter come back at
-Small and above (the track menu still has Record arm, Monitor and the input choice under **Input…**, plus **Show the
-automation lane**, and Shift+R arms the selected track); an armed compact track still tints red. A track's height, color and icon changes are undo steps.
-
-### Recording
-
-Arm one track or several (R in the header, or Shift+R for the selected track) and press record: every armed track
-records its own take at once. Takes are captured losslessly on the audio clock, saved as 32-bit float WAV, and
-shifted by the measured input and output latency so overdubs line up with what you heard. If takes still land early
-or late on your hardware, set a manual offset in the record menu.
-
-- **Inputs.** Click the input name in a track header to pick the device and whether the track records a mono sum,
-  stereo, or one channel of a multi-input interface, such as a guitar on input 2. The record menu sets the default
-  device and turns on voice processing (echo and noise reduction) for speech; it is off by default so instruments
-  record clean.
-- **Monitoring.** I plays a track's input through that track's own effects, fader and pan, so you hear the processed
-  sound while you play. Armed tracks show an input meter before you record.
-- **Click and count-in.** CLICK plays a metronome, accented on the downbeat, while playing and recording. The record
-  menu adds a one or two bar count-in.
-- **Punch.** With PUNCH on, recording happens only inside the loop range, after an optional pre-roll. Pressing record
-  while playing punches in on the fly.
-
-A new take over an older one covers it: the newest plays, and the clip menu brings an older take to the front or
-sends one to the back. Microphones need a secure context (HTTPS or localhost), and the browser asks for access the
-first time.
-
-### Editing
-
-- **Selection.** Drag across empty lane space (or anywhere with the range tool, Y) to select a time range over the
-  tracks it spans. Delete it, split at its edges (T), copy, cut and paste it at the playhead, loop it (L), or export
-  just that range.
-- **Edit modes.** Slip moves clips freely. Grid snaps to the grid value: bars, note values, triplets or seconds.
-  Shuffle closes the gap when you delete and pushes later clips along when you paste. `,` and `.` nudge the selected
-  clip by one grid step.
-- **Markers.** Enter, or the + on the Markers ruler, adds one at the playhead. Drag to move, click to jump,
-  double-click to rename, and `[` and `]` step to the previous and next. Right-click one to recolor it. Markers save
-  with the project.
-- **Track groups.** Right-click a track and choose **New group with this track**, or **Group the selected tracks** after a
-  range selection. A group is a row above its tracks, with a colored bar across the lanes that shows where its tracks have
-  clips. The caret folds the tracks away (everything stays in place, so folding changes nothing you hear), and the
-  group's own **M**, **S** and fader apply to every track in it: muting a group silences its tracks, soloing it hears the
-  group and silences the rest, and its fader scales each track's own fader, in playback, mixdown and stems alike. Move a
-  track to another group or out of its group from its menu, step it up or down (within its group, or past the next
-  group), or move a whole group from the group's menu. Right-click a group to rename it, recolor it, select all its
-  tracks, move it, or ungroup (the tracks stay). A group with no tracks left disappears. Groups do not nest. Mixer
-  strips show each track's own mute and solo, not its group's. Groups and their folded state save with the project;
-  folding is not an undo step.
-- **Clip colors and names.** The clips of a track in a group draw in the group's color, like a folder in other DAWs
-  (the group menu has a switch for it; a clip you colored yourself keeps its color). The Sections row's menu has
-  **Name clips after their sections**, and a section's menu has **Name its clips after it**: each clip that starts inside
-  a section becomes "Section name - Track name", which makes a long arrangement readable. Both are undo steps.
-- **Sections.** Named, colored spans of the song (Intro, Verse, Drop...) on the Sections row, with a faint band of the
-  same color running down through the lanes. Double-click empty space in the row, or press the + beside it, to add one
-  (four bars long, shortened to fit before the next section). Drag one to move it, drag an edge to resize it, click to
-  jump to its start, double-click to rename. Sections never overlap: a drag stops at the neighbor. Right-click a
-  section to recolor it, select it across every track, loop it, or delete it. Right-click empty space in the row to
-  **Create sections from markers** (each marker opens a section that runs to the next marker, the last to the end of
-  the content) or clear them all. `{` and `}` jump to the previous and next section. Sections save with the project and
-  undo like any other edit.
-- **Clips.** Drag the small handles at a clip's top corners for fade in and fade out (the curve is drawn on the
-  clip), drag its gain readout up or down for clip gain, and use the clip menu to split, duplicate, mute, or spot it
-  to an exact time.
-- **Crossfades and takes.** Select a range that spans the boundary between two clips and press F: the clips overlap and
-  fade into each other. On layered takes, right-click a clip and choose **Use this take for the selection** to comp
-  that range from another take.
-- **Tempo.** The **Tempo** row above the ruler holds tempo changes: double-click to add one where you point, drag to
-  move it, double-click to set its BPM, and right-click for options. Bars, the grid, snapping, the click and the
-  count-in follow the tempo map. Clips and MIDI stay in seconds, so a tempo change never stretches audio, and
-  tempo-synced delays retune at each change.
-
-Edits undo with Ctrl+Z, and trims and splits never touch the source audio.
-
-### Automation
-
-A on a track header opens its automation lane: click to add a point, drag points or whole line segments, and
-double-click a point to remove it. Volume automation scales the fader (x0 to x2) and pan automation offsets it, so
-the fader stays where you set it. The lane head picks the parameter and the mode:
-
-- **Read** plays the envelope. **Off** keeps it but ignores it, in playback and exports.
-- **Touch** writes while you hold the fader or pan knob during playback, then hands back to the existing envelope.
-- **Latch** writes from the first touch and keeps the last value going until you stop.
-- **Write** overwrites the whole pass with the controls as they stand, then switches the track to Touch.
-
-Each pass is one undo step.
-
-### Sessions
-
-DAW work is saved three ways, and they are independent:
-
-- **Autosave.** The current arrangement is continuously written to browser IndexedDB, including the audio itself, so
-  a crashed tab or an accidental refresh does not lose work.
-- **Local quick saves.** Named slots, also in IndexedDB, for fast checkpoints on the machine you are working on.
-- **Server side projects.** `Project` > `Save`, `Save As`, and `Open` store named projects against your SwarmUI user
-  account through the `AudioLabSaveProject` API, so they follow you between browsers and machines. Each clip's audio
-  is its own file beside the project, and a save uploads only the audio the server does not have yet. A single clip
-  may hold 140 MB (about 12 minutes of mono 32-bit float at 48 kHz) and a project 4 GB. Recorded takes are lossless
-  32-bit float, about 11 MB per mono minute at 48 kHz.
-
-![The Project menu](Assets/readme/daw-project-menu.png)
-
-`New Project` clears the timeline and starts over.
-
-### Clip Editor
-
-Per clip gain, fade in and fade out, a waveform preview with its own transport, and Split at Playhead, Duplicate,
-Delete and Mute. Track level volume stays in the Mixer, so clip gain and track gain do not fight each other.
-
-### Mixer
-
-One strip per track plus a master strip, each with pan, fader, level meter, mute and solo. Effects are inserts before
-the fader, as on a console, so a compressor does not react to fader moves. The track headers carry the same
-controls and stay in step with the strips.
-
-**Aux buses and sends.** Add Track > Aux bus creates a return track with its own inserts, fader, pan, mute and solo;
-Aux bus with reverb comes with a fully wet reverb, the usual send and return setup. Send a track to a bus from its
-right-click menu (Send to a new reverb bus does both steps at once) or with + Send on its mixer strip. Each send has
-a level knob, a PRE button for a pre-fader send, and mutes with a click on its name. A bus stays audible while a
-soloed track feeds it. Stem exports keep each track dry and give each bus's return its own stem, so the stems still
-sum to the mix.
-
-The master limiter only acts on peaks: its look-ahead delay is trimmed from exports and its built-in makeup gain is
-undone, so a mix lines up with the timeline and matches its stems.
-
-![The mixer](Assets/readme/daw-mixer.png)
-
-### FX
-
-Per track effect chains built on the Web Audio API, so they are live and non destructive: EQ, Compressor, Reverb,
-Delay and Saturation. Effects can be bypassed individually, reordered, or removed, and a chain can be saved and
-loaded by name. There is a master limiter on the output.
-
-![Effect chains](Assets/readme/daw-fx.png)
-
-### Lyrics
-
-A clip carries its lyrics, and the **lyric strip** between the transport and the arrangement shows the line being sung with
-each word filled in as it is sung, and the line after it. When a line ends the lines scroll up: the next line rises into the
-current slot as it grows, keeping its fill, the finished one slides out of the top, and the one after rises into place below.
-Click a word to jump to it. The strip appears once a clip has timed
-words, and **Show the lyric strip** on the Lyrics tab hides it.
-
-The **Lyrics** tab edits the selected clip's lyrics. Section tags like `[Verse 1]` are for you and are not sung. **Time the
-words** times the typed lyrics against the clip (or, with none typed, listens to the clip and writes them from what it hears);
-**Transcribe instead** always listens; **Estimate timing** spreads the lines over the clip with no speech model; **Clear timing**
-keeps the text. The two model pickers are separate, so the model that hears the words and the model that times them can be
-different models; Whisper is the default for both, and a clip with a vocal stem from the Stems tab is timed from the stem.
-The nudge buttons move every word, each word's start and end can be edited, and **Import LRC**, **Export LRC** (with word
-times) and **Export SRT** read and write lyric files. The Generate tab keeps the lyrics you typed on the clip it creates.
-
-Word times are stored in the clip's source audio, so moving, trimming or splitting a clip never rewrites them: each piece shows
-the words inside its own window, and a part a later take covers shows none. Lyrics save with the project, undo like any other edit, and follow the vocal when the Stems
-tab is used. Words the aligner had no audio for (lyrics the singer left out are pressed into whatever time is left, a few frames each) are
-flagged as unsure: the strip and the LRC and SRT exports leave them out, the word table strikes them through, and the status line says how many; setting
-a word's time by hand keeps it. Timing typed lyrics fits one 30 s window: split a longer clip into sections first, or let it transcribe.
-
-### Stems
-
-Demucs source separation with presets for the common jobs: Full Split, Karaoke (vocals plus a combined
-instrumental), Acapella, Instrumental, or Custom to pick exactly which stems you keep. Each stem chosen becomes a
-new track in the arrangement.
-
-![Stem separation](Assets/readme/daw-stems.png)
-
-### Instruments
-
-**Drum Machine.** A 16 or 32 step sequencer with per lane gain, swing, audition, and Render to Track. Pads come from a
-generated one shot, an imported sample, or the currently selected clip.
-
-![The drum machine](Assets/readme/daw-instruments.png)
-
-**Synth** and **Sampler** play instrument tracks (Add Track > Instrument track). The synth is two oscillators
-through a filter with its own envelope, with seven presets (Soft Keys, Warm Pad, Sub Bass, Saw Lead, Pluck, Organ,
-Bell) and every knob editable. The sampler plays the selected clip, or a sound generated from a description, across
-the keys from a root note you choose.
-
-Play them from the on-screen keys, a MIDI keyboard, or the computer keyboard: turn it on from the track's input menu,
-then A to K play notes and Z and X shift the octave (letter shortcuts pause until you turn it off). An armed
-instrument track records what you play into a MIDI clip, latency compensated, with count-in and punch, alongside any
-armed audio tracks; MIDI-only recording works even where the browser blocks microphones. MIDI clips move, resize,
-mute, layer and duplicate like audio clips and export as `.mid`, and `.mid` files import onto a track (an empty
-project takes the file's tempo). Bounce an instrument track to audio to run stems or other AI processing on it.
-
-The **Piano Roll** tab edits the selected MIDI clip: click to add a note, drag to move it or drag its end to resize,
-double-click or Delete to remove, set velocity, quantize to the grid, and transpose by a semitone or an octave.
-A velocity lane under the roll sets each note's velocity. A sustain pedal (CC 64) on a MIDI keyboard is recorded
-with the notes, holds them until it comes up, and is kept in `.mid` files. Notes sound as you place them.
-
-**Keys to Score** plays into the [Score](#score) tab rather than rendering audio. Pick a voice, hit `Record into
-score`, play the on-screen keyboard, and `Stop and write` quantizes what you played onto the score's grid and
-writes it in at the playhead bar, spelled for the current key.
-
-A MIDI keyboard needs Web MIDI, which needs a secure context, so a SwarmUI reached at a LAN address over plain HTTP
-will not have it. The on-screen keys and the computer keyboard work either way.
-
-### Score
-
-YuE2 cannot edit audio: it has no audio input at all. What it does have is the **ABC score** it writes before it
-renders anything, and that score is editable. The Score tab is where you read it back, change it, and render the
-change.
-
-![The Score tab before anything is loaded](Assets/readme/daw-score-start.png)
-
-An empty tab shows what it can start from rather than a sentence about it. **New blank score** writes eight empty
-bars in the project's own meter and tempo and hands you the staff to click notes into; nothing is generated and no
-model is needed. **Load from the clip** and **Transcribe a recording** name the selected clip, or say what to select
-instead. Dropping works too: a clip dragged off the timeline onto the sheet loads the score it carries, or offers to
-read one off it; an `.abc` or `.txt` file opens as a score; a `.wav`, `.mp3` or `.flac` lands as a track and offers to
-transcribe it.
-
-A YuE2 generation made on the Generate tab carries its score too: **Open score** under the result opens the Audio
-Lab with that plan already loaded, rather than leaving it as text in the metadata panel.
-A score ACE Music V1 Flash wrote opens the same way, but only to read, play and edit: that model cannot be given a
-score, so **Render** performs it with YuE2.
-
-Select a clip a YuE2 generation produced and press **Load from clip**; the plan it performed appears as two staves,
-`Vocal` and `Ins`, with its chord symbols. **Draft plan** asks the model for a score without rendering audio, which
-is seconds rather than minutes. **Paste** takes one from anywhere.
-
-**Transcribe clip** reads the score out of a recording instead: SheetSage2 listens and writes the melody, the
-chord symbols, the key, the meter and the tempo. One listen returns two renderings: **Melody**, which is what a
-cover is rendered from, and **Full**, which keeps the harmony. They are not a substitution apart, so the toggle
-switches between the model's own two scores rather than deleting quoted text from one of them. **Cover this clip**
-runs the whole loop: transcribe, keep the melody, render it in your Style. Separate a song in the **Stems** tab
-first and **Transcribe vocal stem** reads the vocal alone, which is a cleaner melody than the mix. A long dense
-clip can fill the decoder's context, and it says so and asks for a shorter section. SheetSage2 is about 1.4 GB
-and stays loaded afterwards; **Free audio models after** drops it when the transcription finishes, which releases
-every resident audio model rather than only this one, since the engine has no per-model unload. SheetSage2's weights
-are CC BY-NC 4.0, non-commercial only.
-
-![A transcribed score, with its chord symbols and sections](Assets/readme/daw-score.png)
-
-Everything is a text edit on the ABC, so there is one code path and one undo stack:
-
-- Click a chord symbol to reharmonise it, click a note for its menu (length, split, merge, tie, accidental,
-  octave, note to rest), or drag a note up and down to change its pitch.
-- Sections come from the `%` comment lines. The chips rename, duplicate, reorder and delete whole sections, which
-  keeps both voices in step by construction; dragging one chip onto another reorders them directly.
-- **Melody by degree** takes `1155665 / 4433221` and writes the bars.
-- **Edit with an LLM** rewrites the score to an instruction, with a scope and an invariant to hold fixed. It needs
-  the [LLMAssistant](https://github.com/HartsyAI/SwarmUI-LLMAssistant) extension; without it the card says so.
-- **Align bars** pads the source so the `Vocal` and `Ins` lines of a passage show the same bar in the same
-  column, which makes a voice drifting out of step visible before the validator says so. It only ever adds
-  spaces before a barline, so the score still says exactly what it did.
-- Every edit is validated against YuE2's dialect first: two voices under the right ids, matching bar counts per
-  chunk, every bar summing to the meter. Render stays disabled while an error stands. A bar whose durations do
-  not add up is marked on the staff as well as listed, so it does not have to be hunted for.
-
-**Play** auditions the plan in the browser (chords comped, notes highlighted as they sound), so a reharmonisation
-can be judged in seconds instead of a render. It pauses and resumes where it stood, the progress bar under the
-staff seeks on click, and the loop and tempo boxes repeat the plan or stretch it without editing the score, so
-two harmonies can be compared against each other rather than each from bar one. Double-click a note to hear the
-score from there. **Download samples** fetches the piano samples once so that works without the internet; until
-then they come from the host abcjs ships with. **MIDI** exports the plan, **Save** writes a `.abc` file.
-
-**Render** sends the score back with your Style and Lyrics and lands the result as a new track. The planning mode is
-derived from the score, not chosen: chord symbols present means `full`, none means `melody`, which is the setting
-covers want. **Render variants** sends the same score under several style lines, or several seeds, at once.
-
-**Versions** is every clip carrying a score, drawn as the tree their `parent` links describe. Pick two and it tells
-you what actually differs (chord symbols, bar count, whether any note moved), and **Solo A** / **Solo B** compare
-them through the mixer's own solo.
-
-**Apply to project** sets the project tempo and time signature to what the score is written in, and a section chip
-jumps the playhead to that section in the clip the score came from; right-click still opens the section's menu.
-
-Every field and control is named for a screen reader, the staff takes focus and shows it, and the validation
-list announces itself when it changes, so the tab is usable without a mouse.
-
-The score is a plan the model performs, not a recording of it. Do not read exact note realisation out of it.
-
-### Generate
-
-Generate straight into the arrangement without leaving the tab. Pick a category, pick one of your installed
-engines, and the result lands at the playhead, on a new track or the selected one, and is saved to your outputs
-like any other generation. Each engine's own options (voices, speed, sampling and so on) show under the prompt and
-go with the request. Music engines that sing take lyrics plus a style description; the others take the description
-as their prompt. With Match project tempo on, ACE-Step gets the project's BPM and meter, and MusicGen and Stable
-Audio get the tempo in their description.
-
-![Generating into the timeline](Assets/readme/daw-generate.png)
-
-Categories are Text to Speech, Music, Sound FX and Speech to Text. Speech to Text transcribes the selected clip with
-the model you pick, which is also how a voice clone's transcript field fills itself.
-
-Generation runs through SwarmUI's Audio Backend, plus any audio model another backend serves natively: ACE-Step 1.5
-checkpoints run by HartsyInference appear as their own engine, with lyrics, style, BPM and meter. On a server with
-neither, the tab says so and links to Server > Backends instead of failing. Engine options you leave untouched are
-not sent, so each engine keeps its own defaults.
-
-### Export
-
-`Export` renders the whole song, the selection or the loop range to WAV (16 or 24-bit, or 32-bit float, at 44.1 or
-48 kHz), MP3, OGG, FLAC or AAC, or straight back into your SwarmUI outputs. **Stems** writes one WAV per track,
-all the same length, into a single ZIP, so they line up in any other DAW. A MIDI clip's menu exports it as `.mid`.
-
-### Keyboard shortcuts
-
-Press `?` in the DAW for this list.
-
-| Key | Action |
-| --- | --- |
-| Space | Play / pause (stops recording) |
-| R / Shift+R | Record / arm the selected track |
-| I | Monitor the selected track's input |
-| C / P | Metronome / punch recording |
-| L | Loop (loops the selection when there is one) |
-| G | Follow the playhead while playing, on or off |
-| Home / End | Jump to start / end |
-| Left / Right | Move the playhead one grid step (Shift: one bar) |
-| Enter / [ / ] | Add a marker / previous / next marker |
-| { / } | Jump to the previous / next section |
-| V / Y | Smart tool / range tool |
-| Ctrl+A | Select everything |
-| Ctrl+C / X / V | Copy / cut / paste at the playhead |
-| Delete | Delete the selection or the selected clip |
-| T | Split at the playhead (or at the selection edges) |
-| F | Crossfade the two clips across the selection |
-| , / . | Nudge the selected clip by one grid step |
-| Ctrl+D | Duplicate the selected clip |
-| M / S | Mute / solo the selected track |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
-| Ctrl+S | Save project |
-| + / - / Z | Zoom in / out / to fit |
-| Esc | Clear the selection |
-
 ## Wake word listener
 
 AudioLab can hold an always on wake word listener. Voice satellites keep a connection open and stream microphone
@@ -777,7 +415,7 @@ What the call view shows:
   speech, and the orb dims. **Push-to-talk** (a call setting, with a rebindable key, **H** by default) opens the
   microphone only while you hold the key; the header shows "Hold H to talk" and "Talking". The key only counts while a
   call is live and this tab is showing, it is ignored in text fields and with Ctrl, Cmd or Alt, and while it is held
-  the DAW's own shortcuts do not see it. Mute wins over a held key, and both reset when a call ends.
+  other page shortcuts do not see it. Mute wins over a held key, and both reset when a call ends.
 - **Typed messages**: a text box under the transcript sends a message into the live call. It is answered and spoken like
   something you said, shows up as a "You" bubble, and interrupts a reply that is being spoken (when barge-in is on).
   It needs a call past warm-up; the box is off otherwise. The wire frame is `{ "text": "..." }`, at most 2000 characters.
@@ -1018,7 +656,6 @@ Per SwarmUI's extension standards, here is every outbound connection AudioLab ma
 | **huggingface.co** | Downloading model weights, on install or on first use | Yes, do not install engines. Nothing is fetched in the background otherwise |
 | **Meta's public CDN** | Demucs stem separation weights, on first use | Yes, do not use stem separation |
 | **Webhook URLs you configure** | One JSON POST per wake detection | Yes, leave the webhook list empty, which is the default |
-| **paulrosen.github.io** | Piano samples for the Score tab's browser audition, one small mp3 per pitch | Yes, press `Download samples` once and they are served locally from then on |
 | **Cloud provider APIs** | Not currently used at all, since every API engine is disabled | Not applicable |
 
 No telemetry, no analytics, no update pings, no ads.
@@ -1027,10 +664,6 @@ No telemetry, no analytics, no update pings, no ads.
 
 Known and planned, so you can tell missing from broken:
 
-- **More DAW.** VCAs, dragging tracks to reorder them, automation for parameters beyond volume and pan, and a time signature change inside
-  the tempo map. [DAW_AUDIT.md](DAW_AUDIT.md) has the full list against a pro DAW.
-- **Score sections on the timeline.** The timeline has its own Sections row, but the Score tab's sections are not linked
-  to it yet.
 - **Cloud API engines.** All 20 provider definitions exist but none are tested, so all are disabled. They get
   re-enabled per provider as each is verified.
 - **RealtimeSTT** needs a C# engine implementation.

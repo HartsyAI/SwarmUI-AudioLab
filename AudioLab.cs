@@ -25,7 +25,7 @@ public class AudioLab : Extension
     {
         Version = ExtensionVersion;
         ExtensionAuthor = "Hartsy AI";
-        Description = "Audio generation, transcription, voice conversion and a multi-track DAW, running on the "
+        Description = "Audio generation, transcription, voice conversion and Voice Agent, running on the "
             + "in-process HartsyInference engine.";
         License = "MIT";
         ReadmeURL = "https://github.com/HartsyAI/SwarmUI-AudioLab";
@@ -59,50 +59,13 @@ public class AudioLab : Extension
             // from UserUpstreamApiKeys.KeysByType, so unregistered types have no input field at all.
             AudioApiKeys.RegisterAll();
 
-            // Register web assets — libraries first, then DAW modules, then integration
-            ScriptFiles.Add("Assets/lib/wavesurfer.min.js");
-            ScriptFiles.Add("Assets/lib/wavesurfer-record.min.js");
-            ScriptFiles.Add("Assets/lib/wavesurfer-regions.min.js");
-            ScriptFiles.Add("Assets/lib/wavesurfer-timeline.min.js");
-            ScriptFiles.Add("Assets/lib/wavesurfer-minimap.min.js");
-            ScriptFiles.Add("Assets/lib/crunker.min.js");
-            // abcjs (MIT) engraves the ABC scores YuE2 plans. Vendored rather than CDN-loaded so the Score tab
-            // works on an offline install, like every other lib here.
-            ScriptFiles.Add("Assets/lib/abcjs-basic-min.min.js");
-            ScriptFiles.Add("Assets/audio-player.js");
-            ScriptFiles.Add("Assets/audio-api.js");
-            ScriptFiles.Add("Assets/audio-core.js");
-            ScriptFiles.Add("Assets/audio-daw-view.js");
-            ScriptFiles.Add("Assets/audio-daw-sections.js");
-            ScriptFiles.Add("Assets/audio-daw-groups.js");
-            ScriptFiles.Add("Assets/audio-daw-lyrics.js");
-            ScriptFiles.Add("Assets/audio-daw-overview.js");
-            ScriptFiles.Add("Assets/audio-daw-icons.js");
-            ScriptFiles.Add("Assets/audio-daw-timeline.js");
-            ScriptFiles.Add("Assets/audio-daw-track.js");
-            ScriptFiles.Add("Assets/audio-daw-mixer.js");
-            ScriptFiles.Add("Assets/audio-daw-fx.js");
-            ScriptFiles.Add("Assets/audio-daw-store.js");
-            ScriptFiles.Add("Assets/audio-daw-input.js");
-            ScriptFiles.Add("Assets/audio-daw-instruments.js");
-            ScriptFiles.Add("Assets/audio-daw-score.js");
-            ScriptFiles.Add("Assets/audio-daw-lyrics-ui.js");
             ScriptFiles.Add("Assets/audio-voice-state.js");
             ScriptFiles.Add("Assets/audio-voice.js");
-            ScriptFiles.Add("Assets/audio-daw.js");
             ScriptFiles.Add("Assets/audio-integration.js");
             ScriptFiles.Add("Assets/audio-wakeword.js");
             StyleSheetFiles.Add("Assets/audio-lab.css");
-            // Loaded via audioContext.audioWorklet.addModule(...), not as a page <script> tag -- OtherAssets
-            // just needs the file servable, the same treatment the soundfont notes below get.
+            // AudioWorklet loads this module on demand.
             OtherAssets.Add("Assets/audio-voice-worklet.js");
-            OtherAssets.Add("Assets/audio-daw-recorder-worklet.js");
-            // Registered whether or not the files exist yet: the getters read on request, so a soundfont
-            // fetched later in the session is served without a restart.
-            foreach (string note in ScoreSoundfont.AssetPaths)
-            {
-                OtherAssets.Add(note);
-            }
         }
         catch (Exception ex)
         {
