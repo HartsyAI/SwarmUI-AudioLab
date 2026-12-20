@@ -48,7 +48,7 @@ public static class DuplexEndpoints
             {
                 return AudioLab.CreateErrorResponse(error, errorCode);
             }
-            return await AudioServerManager.Instance.ProcessAsync(provider, args, session?.User, Program.GlobalProgramCancel);
+            return await AudioEngineBridge.ProcessAsync(provider.Id, args, Program.GlobalProgramCancel);
         }
         catch (Exception ex)
         {

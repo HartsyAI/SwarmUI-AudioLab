@@ -52,10 +52,6 @@ public class AudioLab : Extension
 
             Logs.Info($"[AudioLab] Loaded {AudioProviderRegistry.All.Count} audio providers");
 
-            // Must run before the user-settings page first renders — its key-entry table is generated
-            // from UserUpstreamApiKeys.KeysByType, so unregistered types have no input field at all.
-            AudioApiKeys.RegisterAll();
-
             RegisterWebAssets();
         }
         catch (Exception ex)

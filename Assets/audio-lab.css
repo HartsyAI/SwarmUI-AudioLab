@@ -84,18 +84,6 @@
     color: var(--text);
 }
 
-.audiolab-api-badge {
-    display: inline-block;
-    padding: 0.1em 0.45em;
-    font-size: 0.65em;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--emphasis-text, var(--background));
-    background: linear-gradient(135deg, var(--emphasis), color-mix(in srgb, var(--emphasis) 60%, var(--text)));
-    border-radius: 0.25rem;
-    flex-shrink: 0;
-}
 
 .audiolab-engine-meta {
     color: var(--text-soft);

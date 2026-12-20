@@ -47,7 +47,7 @@ public static class LyricsAlignment
         }
         if (aligned["words"] is not JArray alignedWords || alignedWords.Count == 0)
         {
-            // A model with no word timing (Moonshine, a cloud transcriber) ignores the known text and just
+            // A model with no word timing (Moonshine) ignores the known text and just
             // transcribes, so "success" with nothing timed would read as if the lyrics had been aligned.
             return new JObject
             {

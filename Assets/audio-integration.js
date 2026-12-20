@@ -12,55 +12,37 @@ let audioLabModelFlags = {
     "acestep_music_turbo": ["audiolab_audiogen", "acestep_music_params", "acestep_lm_params", "acestep_task_params", "music_instrumental_param"],
     "audiogen_sfx": ["audiolab_audiogen", "audiocraft_sampling"],
     "controlfoley_sfx": ["audiolab_audiogen", "controlfoley_sfx_params"],
-    "elevenlabs_sfx": ["audiolab_audiogen", "elevenlabs_sfx_params"],
     "heartlib_music": ["audiolab_audiogen", "heartlib_music_params"],
     "minimax-music-3": ["audiolab_audiogen", "minimax_music3_params"],
     "musicgen_music": ["audiolab_audiogen", "audiocraft_sampling"],
     "stableaudio_music": ["audiolab_audiogen", "stableaudio_music_params"],
-    "suno_music": ["audiolab_audiogen", "music_style_params", "music_instrumental_param"],
-    "udio_music": ["audiolab_audiogen", "music_style_params"],
     "yue-2": ["audiolab_audiogen", "yue2_music_params"],
     "yue_music": ["audiolab_audiogen", "yue_music_params"],
     "demucs_fx": ["audiolab_audioproc", "demucs_fx_params"],
-    "dolby_audioproc": ["audiolab_audioproc", "dolby_audioproc_params"],
-    "elevenlabs_isolator": ["audiolab_audioproc"],
     "resemble_enhance_fx": ["audiolab_audioproc", "resemble_enhance_fx_params"],
-    "elevenlabs_vc": ["audiolab_clone", "elevenlabs_vc_params"],
     "gptsovits_clone": ["audiolab_clone", "gptsovits_clone_params"],
     "openvoice_clone": ["audiolab_clone"],
     "rvc_clone": ["audiolab_clone", "rvc_clone_params"],
     "haru_s2s": ["audiolab_s2s", "haru_s2s_params"],
-    "assemblyai_stt": ["audiolab_stt", "assemblyai_stt_params"],
-    "aws_transcribe": ["audiolab_stt"],
-    "azure_stt": ["audiolab_stt", "azure_stt_params"],
-    "deepgram_stt": ["audiolab_stt", "deepgram_stt_params"],
     "distilwhisper_stt": ["audiolab_stt"],
-    "google_stt": ["audiolab_stt", "google_stt_params"],
     "kyutaistt_stt": ["audiolab_stt"],
     "moonshine_stt": ["audiolab_stt"],
     "moonshinestreaming_stt": ["audiolab_stt"],
-    "openai_stt": ["audiolab_stt", "openai_stt_params"],
     "realtimestt_stt": ["audiolab_stt"],
     "sheetsage2": ["audiolab_stt", "sheetsage2_params"],
     "whisper_stt": ["audiolab_stt", "whisper_stt_params"],
     "whisperstreaming_stt": ["audiolab_stt"],
-    "amazon_polly": ["audiolab_tts", "polly_tts_params"],
     "auk_tts": ["audiolab_tts", "auk_tts_params", "tts_voice_ref"],
-    "azure_tts": ["audiolab_tts", "azure_tts_params"],
     "bark_tts": ["audiolab_tts", "bark_tts_params"],
     "breeze_tts": ["audiolab_tts", "breeze_tts_params", "tts_voice_ref"],
-    "cartesia_tts": ["audiolab_tts", "cartesia_tts_params"],
     "chatterbox_tts": ["audiolab_tts", "chatterbox_tts_params", "tts_sampling"],
     "cosyvoice_tts": ["audiolab_tts", "cosyvoice_tts_params", "tts_voice_ref", "tts_streaming"],
     "csm_tts": ["audiolab_tts", "csm_tts_params", "tts_sampling", "tts_streaming"],
-    "deepgram_tts": ["audiolab_tts", "deepgram_tts_params"],
     "dia_tts": ["audiolab_tts", "dia_tts_params", "tts_sampling"],
-    "elevenlabs_tts": ["audiolab_tts", "elevenlabs_tts_params"],
     "f5_tts": ["audiolab_tts", "f5_tts_params", "tts_voice_ref"],
     "fishaudio_drama3_tts": ["audiolab_tts", "fishaudio_drama3_tts_params", "tts_voice_ref", "tts_streaming"],
     "fishaudio_tts": ["audiolab_tts", "tts_voice_ref"],
     "fishspeech_tts": ["audiolab_tts", "fishspeech_tts_params"],
-    "google_tts": ["audiolab_tts", "google_tts_params"],
     "hurston_tts": ["audiolab_tts", "hurston_tts_params", "tts_streaming"],
     "indextts2_tts": ["audiolab_tts", "indextts2_tts_params", "tts_voice_ref"],
     "indextts_tts": ["audiolab_tts", "tts_voice_ref"],
@@ -68,11 +50,8 @@ let audioLabModelFlags = {
     "kyutaitts_tts": ["audiolab_tts", "kyutaitts_tts_params", "tts_voice_ref", "tts_streaming"],
     "melotts_tts": ["audiolab_tts", "melotts_tts_params"],
     "neutts_tts": ["audiolab_tts", "tts_voice_ref"],
-    "openai_tts": ["audiolab_tts", "openai_tts_params"],
-    "openai_tts_gpt4o_mini": ["audiolab_tts", "openai_tts_params", "openai_tts_instructions_params"],
     "orpheus_tts": ["audiolab_tts", "orpheus_tts_params", "tts_sampling", "tts_streaming"],
     "piper_tts": ["audiolab_tts", "piper_tts_params", "tts_streaming"],
-    "playht_tts": ["audiolab_tts", "playht_tts_params"],
     "pockettts_tts": ["audiolab_tts", "pockettts_tts_params", "tts_voice_ref"],
     "qwen3_tts": ["audiolab_tts", "qwen3tts_tts_params"],
     "qwen3_tts_clone": ["audiolab_tts", "qwen3tts_tts_params", "tts_voice_ref"],
@@ -503,13 +482,6 @@ function audioLabBuildEngineCard(engine) {
     nameSpan.className = 'audiolab-engine-name';
     nameSpan.innerText = engine.name;
     cardHeader.appendChild(nameSpan);
-    if (engine.is_api_provider) {
-        const apiBadge = document.createElement('span');
-        apiBadge.className = 'audiolab-api-badge';
-        apiBadge.innerText = 'API';   // acronym, not prose
-        apiBadge.title = translate('Cloud API engine. Untested, so it is disabled for now.');
-        cardHeader.appendChild(apiBadge);
-    }
     card.appendChild(cardHeader);
 
     const firstModel = engine.models && engine.models.length > 0 ? engine.models[0] : null;

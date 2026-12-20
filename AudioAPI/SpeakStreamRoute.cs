@@ -130,7 +130,7 @@ public static class SpeakStreamRoute
             {
                 try
                 {
-                    await foreach (byte[] block in SynthesizeAsync(provider, args, targetRate, session.User,
+                    await foreach (byte[] block in SynthesizeAsync(provider, args, targetRate,
                         context.RequestAborted).ConfigureAwait(false))
                     {
                         await pcm.Writer.WriteAsync(block, context.RequestAborted).ConfigureAwait(false);
@@ -177,11 +177,11 @@ public static class SpeakStreamRoute
     /// <para>Falls back to the whole-clip path for a provider with no streaming support, so the route's contract
     /// does not depend on which model is configured — the client sees the same bytes either way, just later.</para></summary>
     private static async IAsyncEnumerable<byte[]> SynthesizeAsync(AudioProviderDefinition provider,
-        Dictionary<string, object> args, int targetRate, User user, [EnumeratorCancellation] CancellationToken cancel)
+        Dictionary<string, object> args, int targetRate, [EnumeratorCancellation] CancellationToken cancel)
     {
         if (!AudioEngineBridge.SupportsNativeStreaming(provider.Id))
         {
-            JObject result = await AudioServerManager.Instance.ProcessAsync(provider, args, user).ConfigureAwait(false);
+            JObject result = await AudioEngineBridge.ProcessAsync(provider.Id, args, cancel).ConfigureAwait(false);
             if (result["success"]?.Value<bool>() != true)
             {
                 throw new InvalidOperationException(result["error"]?.ToString() ?? "The provider returned no audio.");

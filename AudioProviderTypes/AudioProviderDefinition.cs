@@ -35,18 +35,10 @@ public sealed class AudioProviderDefinition
     /// <summary>Whether this provider has no C# engine implementation yet, so it cannot run in this build.</summary>
     public bool NotImplemented { get; init; } = false;
 
-    /// <summary>Whether this provider is API-based (no local models, requires API key).</summary>
-    public bool IsApiProvider { get; init; } = false;
-
-    /// <summary>The key name used to look up the API key in user settings (e.g. "elevenlabs_api").
-    /// Used with <c>user.GetGenericData(ApiKeySettingsId, "key")</c>.</summary>
-    public string ApiKeySettingsId { get; init; } = "";
-
     /// <summary>Whether this provider's models come from scanned artifacts on disk rather than being
     /// registered from code, so the selector lists only what is installed. Set on every provider whose weights
     /// have a Hartsy card (<c>HartsyRepacks</c>), which is the case the admission index can admit. Providers
-    /// without a card keep registering their whole catalogue. Cloud/API providers stay false permanently — they
-    /// have no local artifact by design.</summary>
+    /// without a card keep registering their whole catalogue.</summary>
     public bool FileBacked { get; init; } = false;
 
     /// <summary>Creates the full model name with the Audio Models prefix for SwarmUI routing.</summary>

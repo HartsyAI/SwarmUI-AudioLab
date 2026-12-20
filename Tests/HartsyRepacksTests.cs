@@ -11,7 +11,7 @@ public class HartsyRepacksTests
     private static List<(AudioProviderDefinition Provider, AudioModelDefinition Model)> LocalModels()
     {
         return [.. AudioProviderRegistry.All
-            .Where(p => !p.IsApiProvider && !p.NotImplemented)
+            .Where(p => !p.NotImplemented)
             .SelectMany(p => p.Models.Select(m => (p, m)))];
     }
 
