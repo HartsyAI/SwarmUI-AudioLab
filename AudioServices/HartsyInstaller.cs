@@ -219,6 +219,62 @@ public static class HartsyInstaller
         }
     }
 
+    /// <summary>Only claim conversions this installation created, including deferred first-use conversion.
+    /// The cache is optional and must never be treated as an input required for repair.</summary>
+    internal static async Task<T> TrackConversionAsync<T>(string providerId, string modelId, Func<Task<T>> convert)
+    {
+        string root = Path.GetFullPath(AudioConfiguration.ModelRoot);
+        string receipt = RecordPath(root, providerId, modelId);
+        if (!File.Exists(receipt))
+        {
+            return await convert().ConfigureAwait(false);
+        }
+        HashSet<string> before = new(AudioEngineBridge.GetConvertedWeightFiles(providerId, modelId), PathComparer);
+        try
+        {
+            return await convert().ConfigureAwait(false);
+        }
+        finally
+        {
+            string[] created = [.. AudioEngineBridge.GetConvertedWeightFiles(providerId, modelId).Where(f => !before.Contains(f))];
+            if (created.Length > 0)
+            {
+                await _installLock.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    RecordConversions(root, providerId, modelId, created);
+                }
+                finally
+                {
+                    _installLock.Release();
+                }
+            }
+        }
+    }
+
+    internal static void RecordConversions(string root, string providerId, string modelId, IEnumerable<string> created)
+    {
+        string path = RecordPath(root, providerId, modelId);
+        if (!File.Exists(path))
+        {
+            return;
+        }
+        JObject record = JObject.Parse(File.ReadAllText(path));
+        JObject conversions = record["conversions"] as JObject ?? new();
+        foreach (string file in created)
+        {
+            string relative = SafeRelativePath(Path.GetRelativePath(root, file));
+            if (relative != null && relative.StartsWith("tts/_gguf-cache/", StringComparison.Ordinal)
+                && relative.EndsWith(".gguf", StringComparison.Ordinal) && File.Exists(file))
+            {
+                FileInfo info = new(LocalPath(root, relative));
+                conversions[relative] = $"{info.Length}/{info.LastWriteTimeUtc.Ticks}";
+            }
+        }
+        record["conversions"] = conversions;
+        SaveRecord(path, record);
+    }
+
     /// <summary>Deletes the files a Hartsy install of this model wrote, except any another installed model still
     /// uses, then drops the engine's links to them. Returns false, doing nothing, when the model was not installed
     /// from Hartsy.</summary>
@@ -259,6 +315,22 @@ public static class HartsyInstaller
             }
             string path = LocalPath(root, relative);
             File.Delete(path);
+        }
+        if (JObject.Parse(File.ReadAllText(record))["conversions"] is JObject conversions)
+        {
+            foreach (JProperty entry in conversions.Properties())
+            {
+                if (!entry.Name.StartsWith("tts/_gguf-cache/", StringComparison.Ordinal)
+                    || !entry.Name.EndsWith(".gguf", StringComparison.Ordinal) || keep.Contains(entry.Name))
+                {
+                    continue;
+                }
+                FileInfo file = new(LocalPath(root, entry.Name));
+                if (file.Exists && $"{file.Length}/{file.LastWriteTimeUtc.Ticks}" == (string)entry.Value)
+                {
+                    file.Delete();
+                }
+            }
         }
         File.Delete(record);
         AudioStandIns.Sync(root);
@@ -741,6 +813,15 @@ public static class HartsyInstaller
         record["owned"] = managed;
         record["sizes"] = sizes;
         record["links"] = JObject.FromObject(links ?? new Dictionary<string, long>());
+        if (File.Exists(path) && JObject.Parse(File.ReadAllText(path))["conversions"] is JObject conversions)
+        {
+            record["conversions"] = conversions;
+        }
+        SaveRecord(path, record);
+    }
+
+    private static void SaveRecord(string path, JObject record)
+    {
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

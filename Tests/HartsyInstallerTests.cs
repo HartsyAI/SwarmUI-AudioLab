@@ -200,6 +200,40 @@ public class HartsyInstallerTests
     }
 
     [Fact]
+    public void HaruRemoval_ReclaimsGeneratedWeightsAfterRepairAndKeepsOtherFiles()
+    {
+        string root = Directory.CreateTempSubdirectory("audiolab-haru-").FullName;
+        string previous = AudioConfiguration.ModelRoot;
+        try
+        {
+            AudioConfiguration.ModelRoot = root;
+            string cache = Directory.CreateDirectory(Path.Combine(root, "tts", "_gguf-cache")).FullName;
+            string generated = Path.Combine(cache, "higurashi-ai_Haru-4B-q8_0-v1.gguf");
+            string replaced = Path.Combine(cache, "higurashi-ai_Haru-4B-q8_0-v2.gguf");
+            string existing = Path.Combine(cache, "higurashi-ai_Haru-4B-q8_0-v3.gguf");
+            string checkpoint = Path.Combine(root, "input.safetensors");
+            foreach (string file in new[] { generated, replaced, existing, checkpoint })
+            {
+                File.WriteAllText(file, "fixture");
+            }
+            HartsyInstaller.WriteRecord(root, "haru_s2s", "q8", "card", [checkpoint]);
+            HartsyInstaller.RecordConversions(root, "haru_s2s", "q8", [generated, replaced]);
+            File.WriteAllText(replaced, "replacement");
+            HartsyInstaller.WriteRecord(root, "haru_s2s", "q8", "card", [checkpoint]);
+            Assert.True(HartsyInstaller.RemoveInstall("haru_s2s", "q8"));
+            Assert.False(File.Exists(checkpoint));
+            Assert.False(File.Exists(generated));
+            Assert.True(File.Exists(existing));
+            Assert.True(File.Exists(replaced));
+        }
+        finally
+        {
+            AudioConfiguration.ModelRoot = previous;
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SharedCard_RemovingOneConsumer_KeepsTheFilesForTheOther()
     {
         string root = Path.Combine(Path.GetTempPath(), "audiolab-shared-" + Guid.NewGuid().ToString("N"));

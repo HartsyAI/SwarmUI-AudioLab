@@ -348,8 +348,9 @@ public static class AudioEngineBridge
             {
                 DuplexRespondArgs respond = AudioEngineRequests.DuplexRespond(args);
                 // One conversation per loaded model: a second request waits for the first instead of being refused.
-                DuplexResult result = await DuplexRunGate.RunAsync(() => Engine.Speech
-                    .RespondAsync(spec, respond.Request, respond.User, respond.TailSeconds, cancel), cancel).ConfigureAwait(false);
+                DuplexResult result = await DuplexRunGate.RunAsync(() =>
+                    HartsyInstaller.TrackConversionAsync(providerId, AudioIo.Str(args, "__model_id"), () => Engine.Speech
+                        .RespondAsync(spec, respond.Request, respond.User, respond.TailSeconds, cancel)), cancel).ConfigureAwait(false);
                 return DuplexAudio(result, respond.Stereo);
             }
             default:
