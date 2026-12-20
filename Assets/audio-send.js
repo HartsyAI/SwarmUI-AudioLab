@@ -6,7 +6,9 @@ class AudioLabSend {
     /** Start in the click handler so the browser permits the new tab. */
     static send(src) {
         if (this.pending) {
-            this.pending.popup?.focus();
+            if (!this.pending.popup?.closed) {
+                this.pending.popup?.focus();
+            }
             return;
         }
         let transfer = new AudioLabSend();
@@ -26,12 +28,21 @@ class AudioLabSend {
             return;
         }
         this.waiting = true;
+        this.offline = false;
         this.notice('Opening AudioLab on this device…');
         this.slow = setTimeout(() => this.notice('Start AudioLab on this device, then retry the connection.', true), 12000);
         this.expire = setTimeout(() => this.cancel('The transfer expired. Send the audio again.'), 300000);
         this.watch = setInterval(() => {
-            if (session_id !== this.owner || this.popup.closed) {
+            if (session_id !== this.owner) {
+                this.cancel('The SwarmUI session changed. Select the result again.');
+            }
+            else if (this.popup.closed && !this.waiting) {
                 this.cancel('The transfer ended. Check AudioLab before sending again.');
+            }
+            else if (this.popup.closed && !this.offline) {
+                clearTimeout(this.slow);
+                this.offline = true;
+                this.notice('Start AudioLab on this device, then retry the connection.', true);
             }
         }, 1000);
         this.listener = event => this.receive(event);
@@ -154,6 +165,7 @@ class AudioLabSend {
             panel.appendChild(el);
         };
         if (retry) {
+            button('Install AudioLab DAW', () => AudioLabInstaller.show());
             button('Retry', () => {
                 this.stop();
                 this.start();
@@ -196,3 +208,89 @@ class AudioLabSend {
 }
 
 registerMediaButton('Send to AudioLab', src => AudioLabSend.send(src), 'Import this audio in the standalone DAW', ['audio'], true);
+
+/** The DAW publishes its own installers. Swarm only offers a download to the person using the browser. */
+class AudioLabInstaller {
+    static revision = 'e80aeba9ef4842e0387df6bc0ebde14386c1c45f';
+    static scripts = [
+        ['Windows', 'Install-AudioLab.ps1', 'sha256-Himh9QD8qkZKNf1uzqdmmpB2Fmca5jdaNBsMVyyurw0='],
+        ['macOS or Linux', 'install-audiolab.sh', 'sha256-Vdd5ffR4Z62HZtTHmDSEgI4EQ1jcDS44ZkiSTDebyx8=']
+    ];
+
+    /** Create a translated SwarmUI action. */
+    static button(label, action) {
+        let button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'basic-button';
+        button.textContent = translate(label);
+        button.onclick = action;
+        return button;
+    }
+
+    /** Make independent controls for each audio backend card. */
+    static controls() {
+        let bar = document.createElement('div');
+        bar.className = 'audiolab-daw-actions';
+        bar.append(this.button('Open AudioLab', () => window.open(AudioLabSend.origin, '_blank', 'noopener,noreferrer')),
+            this.button('Install AudioLab DAW', () => this.show()));
+        return bar;
+    }
+
+    /** Download only after an explicit platform choice and an integrity check. */
+    static show() {
+        let dialog = document.createElement('dialog');
+        dialog.className = 'audiolab-install';
+        let heading = document.createElement('h3');
+        heading.textContent = translate('Install AudioLab DAW');
+        dialog.setAttribute('aria-label', heading.textContent);
+        let description = document.createElement('p');
+        description.textContent = translate('Run the downloaded installer on this device. It requires Git and the .NET 10 SDK, plus curl on macOS and Linux. It clones the official AudioLab repository into your user folder, builds it and starts the DAW. Run the same file again to reopen it.');
+        let note = document.createElement('p');
+        note.setAttribute('role', 'status');
+        note.textContent = translate('Choose your operating system. Nothing runs on the SwarmUI server.');
+        let source = document.createElement('a');
+        source.href = 'https://github.com/HartsyAI/AudioLab/tree/' + this.revision + '/scripts';
+        source.target = '_blank';
+        source.rel = 'noopener noreferrer';
+        source.textContent = translate('View installer source');
+        dialog.append(heading, description);
+        for (let [label, file, integrity] of this.scripts) {
+            let button = this.button(label, async () => {
+                button.disabled = true;
+                note.textContent = translate('Downloading installer…');
+                try {
+                    let url = 'https://raw.githubusercontent.com/HartsyAI/AudioLab/' + this.revision + '/scripts/' + file;
+                    let response = await fetch(url, { integrity, credentials: 'omit', referrerPolicy: 'no-referrer',
+                        signal: AbortSignal.timeout(30000) });
+                    if (!response.ok) {
+                        throw new Error('Download failed');
+                    }
+                    let link = document.createElement('a');
+                    link.href = URL.createObjectURL(await response.blob());
+                    link.download = file;
+                    if (dialog.open) {
+                        link.click();
+                    }
+                    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+                    note.textContent = translate(file.endsWith('.ps1')
+                        ? 'Review Install-AudioLab.ps1, then right-click it and choose Run with PowerShell.'
+                        : 'Review the file, then run sh install-audiolab.sh from your downloads folder.');
+                    if (AudioLabSend.pending) {
+                        note.textContent += ' ' + translate('Once AudioLab is ready, close this dialog and choose Retry in SwarmUI.');
+                    }
+                }
+                catch {
+                    note.textContent = translate('Could not download and verify the installer. Check your connection or open the source on GitHub.');
+                }
+                finally {
+                    button.disabled = false;
+                }
+            });
+            dialog.appendChild(button);
+        }
+        dialog.append(note, source, this.button('Close', () => dialog.close()));
+        dialog.onclose = () => dialog.remove();
+        document.body.appendChild(dialog);
+        dialog.showModal();
+    }
+}

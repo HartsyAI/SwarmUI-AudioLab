@@ -81,7 +81,11 @@ image. Audio specific parameters appear automatically for whichever model you se
 
 ### Send to AudioLab
 
-Start the [standalone DAW](https://github.com/HartsyAI/AudioLab) on the computer running your browser.
+In the audio engine manager choose **Open AudioLab** if the DAW is running. Otherwise choose **Install AudioLab DAW**.
+Review the installer, then run it on the computer running your browser. Git and the .NET 10 SDK are required.
+The installer downloads a pinned [AudioLab](https://github.com/HartsyAI/AudioLab) source revision, builds it and starts it
+independently. Run the same installer to reopen it. If Send was waiting, choose **Retry** once the DAW is ready.
+
 Select **Send to AudioLab** on an audio result in Generate or History. Choose or create a project in the new tab,
 choose a track, check the source and confirm. The file is placed at the start of the timeline.
 
