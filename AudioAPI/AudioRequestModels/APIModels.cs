@@ -232,7 +232,7 @@ public class TTSRequest : BaseRequest
             throw new ArgumentException("Pitch must be between 0.1 and 3.0");
         }
 
-        // Must stay in step with the AudioOutputFormat param's values and ConvertAudioFormat's allowlist —
+        // Must stay in step with the AudioOutputFormat param's values —
         // ogg and flac were both selectable in the UI but rejected here.
         string[] validFormats = ["wav", "mp3", "ogg", "flac"];
         if (!validFormats.Contains(Options.Format.ToLowerInvariant()))
@@ -281,82 +281,6 @@ public class TTSResponse : BaseResponse
         result["session_id"] = SessionId;
         result["metadata"] = JObject.FromObject(Metadata);
         return result;
-    }
-}
-
-#endregion
-
-#region Workflow Models
-
-/// <summary>Individual step in a workflow.</summary>
-public class WorkflowStep
-{
-    /// <summary>Step type (stt, tts, llm, custom)</summary>
-    public string Type { get; set; } = string.Empty;
-
-    /// <summary>Whether this step is enabled</summary>
-    public bool Enabled { get; set; } = true;
-
-    /// <summary>Step execution order</summary>
-    public int Order { get; set; } = 0;
-
-    /// <summary>Step-specific configuration</summary>
-    public JObject Config { get; set; } = [];
-
-    public void Validate()
-    {
-        if (string.IsNullOrWhiteSpace(Type))
-        {
-            throw new ArgumentException("Step type is required");
-        }
-
-        string[] validTypes = ["stt", "tts", "llm", "custom"];
-        if (!validTypes.Contains(Type.ToLowerInvariant()))
-        {
-            throw new ArgumentException($"Step type must be one of: {string.Join(", ", validTypes)}");
-        }
-    }
-}
-
-/// <summary>Request for workflow processing.</summary>
-public class WorkflowRequest : BaseRequest
-{
-    /// <summary>Type of workflow (stt_to_tts, custom, etc.)</summary>
-    public string WorkflowType { get; set; } = "custom";
-
-    /// <summary>Type of input data (audio, text)</summary>
-    public string InputType { get; set; } = "text";
-
-    /// <summary>Input data (base64 audio or text)</summary>
-    public string InputData { get; set; } = string.Empty;
-
-    /// <summary>Workflow steps to execute</summary>
-    public List<WorkflowStep> Steps { get; set; } = [];
-
-    public override void Validate()
-    {
-        base.Validate();
-
-        if (string.IsNullOrWhiteSpace(InputData))
-        {
-            throw new ArgumentException("InputData is required");
-        }
-
-        if (Steps.Count == 0)
-        {
-            throw new ArgumentException("At least one workflow step is required");
-        }
-
-        foreach (WorkflowStep step in Steps)
-        {
-            step.Validate();
-        }
-
-        // Validate workflow logic
-        if (InputType.Equals("audio", StringComparison.InvariantCultureIgnoreCase) && !Steps.First().Type.Equals("stt", StringComparison.InvariantCultureIgnoreCase))
-        {
-            throw new ArgumentException("Audio input requires STT as first step");
-        }
     }
 }
 

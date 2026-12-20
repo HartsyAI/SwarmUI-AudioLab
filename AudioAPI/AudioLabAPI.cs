@@ -1,6 +1,5 @@
 using System.IO;
 using System.Net.WebSockets;
-using System.Runtime.InteropServices;
 using Hartsy.Extensions.AudioLab.AudioBackends;
 using Hartsy.Extensions.AudioLab.AudioModels;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
@@ -53,11 +52,6 @@ public static class AudioLabAPI
             API.RegisterAPICall(AudioLabAlignLyrics, false, AudioLabPermissions.PermProcessAudio);
             API.RegisterAPICall(ProcessTTS, false, AudioLabPermissions.PermProcessAudio);
             API.RegisterAPICall(AudioLabSpeakRaw, false, AudioLabPermissions.PermProcessAudio);
-            API.RegisterAPICall(ProcessWorkflow, false, AudioLabPermissions.PermProcessAudio);
-            API.RegisterAPICall(GetAllProvidersStatus, false, AudioLabPermissions.PermCheckStatus);
-            API.RegisterAPICall(GetInstallationStatus, false, AudioLabPermissions.PermCheckStatus);
-            API.RegisterAPICall(ConvertAudioFormat, false, AudioLabPermissions.PermProcessAudio);
-            API.RegisterAPICall(AudioLabTimeStretch, false, AudioLabPermissions.PermProcessAudio);
             API.RegisterAPICall(AudioLabListEngines, false, AudioLabPermissions.PermCheckStatus);
             API.RegisterAPICall(AudioLabInstallEngine, true, AudioLabPermissions.PermManageBackends);
             API.RegisterAPICall(AudioLabInstallAllModels, true, AudioLabPermissions.PermManageBackends);
@@ -70,89 +64,6 @@ public static class AudioLabAPI
         {
             Logs.Error($"[AudioLab] Failed to register API endpoints: {ex.Message}");
             throw;
-        }
-    }
-
-    /// <summary>Tempo-preserving time-stretch (and optional pitch shift) via ffmpeg atempo.
-    /// rate = output tempo multiplier (2.0 = twice as fast / half as long). semitones shifts pitch.</summary>
-    public static async Task<JObject> AudioLabTimeStretch(Session session, JObject input)
-    {
-        try
-        {
-            string audioData = input["audio_data"]?.ToString();
-            double rate = input["rate"]?.Value<double>() ?? 1.0;
-            double semitones = input["semitones"]?.Value<double>() ?? 0;
-            if (string.IsNullOrEmpty(audioData))
-            {
-                return AudioLab.CreateErrorResponse("audio_data is required", "missing_audio");
-            }
-            if (rate < 0.25 || rate > 4.0)
-            {
-                return AudioLab.CreateErrorResponse("rate must be within 0.25-4.0", "bad_rate");
-            }
-            string ffmpeg = Utilities.FfmegLocation.Value;
-            if (string.IsNullOrEmpty(ffmpeg))
-            {
-                return AudioLab.CreateErrorResponse("ffmpeg not found. Install ffmpeg and ensure it is in your PATH.", "ffmpeg_not_found");
-            }
-            byte[] audioBytes = Convert.FromBase64String(audioData);
-            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "audiolab");
-            System.IO.Directory.CreateDirectory(tempDir);
-            string inputPath = System.IO.Path.Combine(tempDir, $"stretch_input_{Guid.NewGuid()}.wav");
-            string outputPath = System.IO.Path.Combine(tempDir, $"stretch_output_{Guid.NewGuid()}.wav");
-            try
-            {
-                await System.IO.File.WriteAllBytesAsync(inputPath, audioBytes);
-                // Pitch shift = resample by 2^(semi/12) then counter-stretch; atempo legal range is
-                // 0.5-2.0 so the total tempo factor is decomposed into a chain.
-                double pitchFactor = Math.Pow(2, semitones / 12.0);
-                double tempo = rate / pitchFactor;
-                List<string> filters = [];
-                if (Math.Abs(semitones) > 0.01)
-                {
-                    filters.Add($"asetrate=44100*{pitchFactor.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)},aresample=44100");
-                }
-                double remaining = tempo;
-                while (remaining < 0.5 || remaining > 2.0)
-                {
-                    double step = remaining < 0.5 ? 0.5 : 2.0;
-                    filters.Add($"atempo={step.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)}");
-                    remaining /= step;
-                }
-                if (Math.Abs(remaining - 1.0) > 0.0001)
-                {
-                    filters.Add($"atempo={remaining.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)}");
-                }
-                List<string> args = ["-i", inputPath, "-y"];
-                if (filters.Count > 0)
-                {
-                    args.AddRange(["-filter:a", string.Join(",", filters)]);
-                }
-                args.AddRange(["-codec:a", "pcm_s16le", "-ar", "44100", outputPath]);
-                string result = await Utilities.QuickRunProcess(ffmpeg, [.. args]);
-                Logs.Debug($"[AudioLab] ffmpeg stretch output: {result}");
-                if (!System.IO.File.Exists(outputPath))
-                {
-                    return AudioLab.CreateErrorResponse("Time-stretch failed - no output file produced", "stretch_failed");
-                }
-                byte[] outputBytes = await System.IO.File.ReadAllBytesAsync(outputPath);
-                return AudioLab.CreateSuccessResponse(new JObject()
-                {
-                    ["audio_data"] = Convert.ToBase64String(outputBytes),
-                    ["rate"] = rate,
-                    ["semitones"] = semitones
-                });
-            }
-            finally
-            {
-                try { System.IO.File.Delete(inputPath); } catch { }
-                try { System.IO.File.Delete(outputPath); } catch { }
-            }
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] TimeStretch failed: {ex.Message}");
-            return AudioLab.CreateErrorResponse($"Time-stretch failed: {ex.Message}", "stretch_failed");
         }
     }
 
@@ -207,7 +118,7 @@ public static class AudioLabAPI
 
     #endregion
 
-    #region Backward-Compatible Endpoints
+    #region Speech
 
     /// <summary>Process Speech-to-Text. <c>word_timestamps</c> adds a time span per word to the response, and
     /// <c>align_text</c> (with it) times that known text instead of transcribing.</summary>
@@ -581,170 +492,9 @@ public static class AudioLabAPI
             return AudioLab.CreateErrorResponse("TTS processing failed", "processing_error", ex);
         }
     }
-
-    /// <summary>Process modular workflow (backward compatible).</summary>
-    public static async Task<JObject> ProcessWorkflow(Session session, JObject input)
-    {
-        try
-        {
-            WorkflowRequest request = ParseWorkflowRequest(input, session.ID);
-
-            // Simple chained processing through providers
-            object currentData = request.InputData;
-            string currentDataType = request.InputType;
-            List<string> executedSteps = [];
-            Dictionary<string, object> results = [];
-            DateTime startTime = DateTime.UtcNow;
-
-            foreach (WorkflowStep step in request.Steps.Where(s => s.Enabled).OrderBy(s => s.Order))
-            {
-                // Unknown step types used to fall through to TTS, so an "llm" or misspelled step silently ran
-                // as text-to-speech and the response still reported success.
-                AudioCategory? mapped = step.Type.ToLowerInvariant() switch
-                {
-                    "stt" => AudioCategory.STT,
-                    "tts" => AudioCategory.TTS,
-                    _ => null
-                };
-                if (mapped is null)
-                {
-                    results[step.Type] = new JObject { ["success"] = false, ["error"] = $"Unsupported workflow step type '{step.Type}'. Supported: stt, tts." };
-                    continue;
-                }
-                AudioCategory category = mapped.Value;
-
-                AudioProviderDefinition provider = AudioProviderRegistry.GetByCategory(category)
-                    .FirstOrDefault();
-
-                if (provider == null)
-                {
-                    results[step.Type] = new JObject { ["success"] = false, ["error"] = $"No {category} provider is registered to run step '{step.Type}'." };
-                    continue;
-                }
-
-                Dictionary<string, object> args = [];
-                if (category == AudioCategory.STT)
-                {
-                    args["audio_data"] = currentData?.ToString() ?? "";
-                    args["language"] = step.Config?["language"]?.ToString() ?? "en-US";
-                }
-                else if (category == AudioCategory.TTS)
-                {
-                    args["text"] = currentData?.ToString() ?? "";
-                    // Same bug ProcessTTS had (fixed in #37): an unparameterised step used to forward the
-                    // generic "default" sentinel unresolved, which 404s for Piper specifically (its weights
-                    // ARE the voice, so "default" is not enough -- see AudioConfiguration.ResolveVoice).
-                    // "tts" workflow steps run against whichever TTS provider GetByCategory returns first,
-                    // which can be Piper, so this call site needed the same fix as every other TTS entry point.
-                    args["voice"] = AudioConfiguration.ResolveVoice(step.Config?["voice"]?.ToString(), provider.Id);
-                    args["language"] = step.Config?["language"]?.ToString() ?? "en-US";
-                    args["volume"] = step.Config?["volume"]?.Value<float>() ?? 0.8f;
-                }
-
-                JObject stepResult = await AudioEngineBridge.ProcessAsync(provider.Id, args, default);
-                results[step.Type] = stepResult;
-                executedSteps.Add(step.Type);
-
-                if (category == AudioCategory.STT)
-                {
-                    currentData = stepResult["text"]?.ToString() ?? "";
-                    currentDataType = "text";
-                }
-                else if (category == AudioCategory.TTS)
-                {
-                    currentData = stepResult["audio_data"]?.ToString() ?? "";
-                    currentDataType = "audio";
-                }
-            }
-
-            // A step that never ran, or ran and failed, must not be reported as an unqualified success.
-            List<string> failedSteps = [.. request.Steps.Where(s => s.Enabled).Select(s => s.Type)
-                .Where(t => !executedSteps.Contains(t)
-                    || (results.TryGetValue(t, out object r) && r is JObject ro && ro["success"]?.Value<bool>() == false))
-                .Distinct()];
-            return new JObject
-            {
-                ["success"] = failedSteps.Count == 0,
-                ["message"] = failedSteps.Count == 0
-                    ? "Workflow completed successfully"
-                    : $"Workflow completed with {failedSteps.Count} failed step(s): {string.Join(", ", failedSteps)}",
-                ["failed_steps"] = JArray.FromObject(failedSteps),
-                ["workflow_results"] = JObject.FromObject(results),
-                ["executed_steps"] = JArray.FromObject(executedSteps),
-                ["total_processing_time"] = (DateTime.UtcNow - startTime).TotalSeconds,
-                ["session_id"] = session.ID
-            };
-        }
-        catch (Exception ex)
-        {
-            return AudioLab.CreateErrorResponse("Workflow processing failed", "processing_error", ex);
-        }
-    }
-
     #endregion
 
-    #region Provider Status and Dependencies
-
-    /// <summary>Get status of all registered providers.</summary>
-    public static async Task<JObject> GetAllProvidersStatus(Session session, JObject input)
-    {
-        try
-        {
-            JArray providers = [];
-            foreach (AudioProviderDefinition provider in AudioProviderRegistry.All)
-            {
-                providers.Add(new JObject
-                {
-                    ["id"] = provider.Id,
-                    ["name"] = provider.Name,
-                    ["category"] = provider.Category.ToString(),
-                    ["model_count"] = provider.Models.Count
-                });
-            }
-
-            return new JObject
-            {
-                ["success"] = true,
-                ["providers"] = providers,
-                ["total_count"] = providers.Count
-            };
-        }
-        catch (Exception ex)
-        {
-            return AudioLab.CreateErrorResponse("Failed to get provider status", "status_error", ex);
-        }
-    }
-
-    /// <summary>Get install status for all providers. "Installed" now means the provider's models are
-    /// registered (engine-backed or API), reported from the running backend — no Python/venv involved.</summary>
-    public static async Task<JObject> GetInstallationStatus(Session session, JObject input)
-    {
-        try
-        {
-            await Task.CompletedTask;
-            DynamicAudioBackend backend = Program.Backends.AllBackends.Values
-                .Select(b => b.AbstractBackend as DynamicAudioBackend)
-                .FirstOrDefault(b => b is not null);
-            IReadOnlySet<string> installedIds = backend?.GetInstalledEngineIds() ?? new HashSet<string>();
-
-            JObject providerStatuses = [];
-            foreach (AudioProviderDefinition provider in AudioProviderRegistry.All)
-            {
-                providerStatuses[provider.Id] = installedIds.Contains(provider.Id);
-            }
-
-            return new JObject
-            {
-                ["success"] = true,
-                ["engine_ready"] = AudioEngineBridge.EngineReady(),
-                ["providers"] = providerStatuses
-            };
-        }
-        catch (Exception ex)
-        {
-            return AudioLab.CreateErrorResponse("Failed to check installation status", "status_error", ex);
-        }
-    }
+    #region Score planning and transcription
 
     /// <summary>Plans a YuE2 score without rendering it, or reports what the context leaves for audio.
     ///
@@ -1249,113 +999,6 @@ public static class AudioLabAPI
 
     #endregion
 
-    #region Audio Format Conversion
-
-    /// <summary>Convert audio between formats using the host FFmpeg executable. Accepts WAV base64, returns converted base64.</summary>
-    public static async Task<JObject> ConvertAudioFormat(Session session, JObject input)
-    {
-        try
-        {
-            string audioData = input["audio_data"]?.ToString();
-            string targetFormat = input["format"]?.ToString()?.ToLowerInvariant() ?? "mp3";
-            if (string.IsNullOrEmpty(audioData))
-            {
-                return AudioLab.CreateErrorResponse("audio_data is required", "missing_audio");
-            }
-
-            string[] supportedFormats = ["mp3", "ogg", "flac", "wav", "aac", "m4a"];
-            if (!supportedFormats.Contains(targetFormat))
-            {
-                return AudioLab.CreateErrorResponse($"Unsupported format: {targetFormat}. Supported: {string.Join(", ", supportedFormats)}", "unsupported_format");
-            }
-
-            string ffmpeg = Utilities.FfmegLocation.Value;
-            if (string.IsNullOrEmpty(ffmpeg))
-            {
-                return AudioLab.CreateErrorResponse("ffmpeg not found. Install ffmpeg and ensure it is in your PATH.", "ffmpeg_not_found");
-            }
-
-            // Decode input base64 to temp WAV file
-            byte[] audioBytes = Convert.FromBase64String(audioData);
-            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "audiolab");
-            System.IO.Directory.CreateDirectory(tempDir);
-            string inputPath = System.IO.Path.Combine(tempDir, $"convert_input_{Guid.NewGuid()}.wav");
-            string outputPath = System.IO.Path.Combine(tempDir, $"convert_output_{Guid.NewGuid()}.{targetFormat}");
-
-            try
-            {
-                await System.IO.File.WriteAllBytesAsync(inputPath, audioBytes);
-
-                // Build ffmpeg args for format conversion
-                List<string> args = ["-i", inputPath, "-y"];
-                switch (targetFormat)
-                {
-                    case "mp3":
-                        args.AddRange(["-codec:a", "libmp3lame", "-b:a", "192k"]);
-                        break;
-                    case "ogg":
-                        args.AddRange(["-codec:a", "libvorbis", "-q:a", "6"]);
-                        break;
-                    case "flac":
-                        args.AddRange(["-codec:a", "flac"]);
-                        break;
-                    case "aac":
-                    case "m4a":
-                        args.AddRange(["-codec:a", "aac", "-b:a", "192k"]);
-                        break;
-                    case "wav":
-                        args.AddRange(["-codec:a", "pcm_s16le", "-ar", "44100", "-ac", "2"]);
-                        break;
-                }
-                args.Add(outputPath);
-
-                string result = await Utilities.QuickRunProcess(ffmpeg, [.. args]);
-                Logs.Debug($"[AudioLab] ffmpeg convert output: {result}");
-
-                if (!System.IO.File.Exists(outputPath))
-                {
-                    return AudioLab.CreateErrorResponse("Conversion failed - no output file produced", "conversion_failed");
-                }
-
-                byte[] outputBytes = await System.IO.File.ReadAllBytesAsync(outputPath);
-                string outputBase64 = Convert.ToBase64String(outputBytes);
-
-                string mimeType = targetFormat switch
-                {
-                    "mp3" => "audio/mpeg",
-                    "ogg" => "audio/ogg",
-                    "flac" => "audio/flac",
-                    "aac" or "m4a" => "audio/mp4",
-                    "wav" => "audio/wav",
-                    _ => "audio/octet-stream"
-                };
-
-                return AudioLab.CreateSuccessResponse(new JObject
-                {
-                    ["audio_data"] = outputBase64,
-                    ["format"] = targetFormat,
-                    ["mime_type"] = mimeType,
-                    ["size"] = outputBytes.Length
-                });
-            }
-            finally
-            {
-                if (System.IO.File.Exists(inputPath)) System.IO.File.Delete(inputPath);
-                if (System.IO.File.Exists(outputPath)) System.IO.File.Delete(outputPath);
-            }
-        }
-        catch (FormatException)
-        {
-            return AudioLab.CreateErrorResponse("Invalid base64 audio data", "invalid_audio");
-        }
-        catch (Exception ex)
-        {
-            return AudioLab.CreateErrorResponse("Audio conversion failed", "conversion_error", ex);
-        }
-    }
-
-    #endregion
-
     #region Request Parsing
 
     /// <summary>Parses and validates an STT request from raw JSON input.</summary>
@@ -1396,40 +1039,6 @@ public static class AudioLabAPI
             request.Options.Pitch = opts["pitch"]?.Value<float>() ?? 1.0f;
             request.Options.Format = opts["format"]?.ToString() ?? "wav";
         }
-        request.Validate();
-        return request;
-    }
-
-    /// <summary>Parses and validates a workflow request from raw JSON input.</summary>
-    private static WorkflowRequest ParseWorkflowRequest(JObject input, string sessionId)
-    {
-        WorkflowRequest request = new()
-        {
-            SessionId = sessionId,
-            WorkflowType = input["workflow_type"]?.ToString() ?? "custom",
-            InputData = input["input_data"]?.ToString() ?? "",
-            InputType = input["input_type"]?.ToString() ?? "text",
-            Steps = []
-        };
-        if (input["steps"] is JArray stepsArray)
-        {
-            foreach (JToken stepToken in stepsArray)
-            {
-                if (stepToken is JObject stepObj)
-                {
-                    WorkflowStep step = new()
-                    {
-                        Type = stepObj["type"]?.ToString() ?? "unknown",
-                        Enabled = stepObj["enabled"]?.Value<bool>() ?? true,
-                        Order = stepObj["order"]?.Value<int>() ?? 0,
-                        Config = stepObj["config"] as JObject ?? []
-                    };
-                    step.Validate();
-                    request.Steps.Add(step);
-                }
-            }
-        }
-        request.Steps = [.. request.Steps.OrderBy(s => s.Order)];
         request.Validate();
         return request;
     }
