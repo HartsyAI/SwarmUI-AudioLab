@@ -31,7 +31,7 @@ internal interface ISatelliteLink
 }
 
 /// <summary>Asks the configured assistant one question and gets its whole reply back. A thin, testable facade
-/// over the legacy route's loopback HTTP call to <c>LLMAssistantVoiceTurn</c>.</summary>
+/// over the single-turn route's loopback HTTP call to <c>LLMAssistantVoiceTurn</c>.</summary>
 internal interface IVoiceAssistantCaller
 {
     Task<(string Reply, string Error)> AskAsync(string text, CancellationToken cancel);
@@ -188,7 +188,7 @@ internal sealed class SatelliteTurnRunner
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _running = new();
 
     /// <summary>Runs <see cref="SatelliteVoiceMode.Session"/>; null means that mode is not wired and every turn
-    /// runs the Legacy sequence.</summary>
+    /// runs the single-turn sequence.</summary>
     private readonly SatelliteVoiceSessionManager _sessions;
 
     private int _loggedSessionModeUnavailable;
@@ -219,9 +219,9 @@ internal sealed class SatelliteTurnRunner
     ///
     /// <para>In <see cref="SatelliteVoiceMode.Session"/> a detection (after the route check) claims the device
     /// for a <see cref="SatelliteVoiceSessionManager"/> session, which then owns its turns; only when that claim
-    /// cannot be taken does the detection fall through to the <see cref="SatelliteVoiceMode.Legacy"/> sequence
+    /// cannot be taken does the detection fall through to the <see cref="SatelliteVoiceMode.SingleTurn"/> sequence
     /// below. A wake word with nothing after it is the normal Session case (the session listens for the
-    /// question), so the empty-text check applies to the Legacy path only.</para></remarks>
+    /// question), so the empty-text check applies to the single-turn path only.</para></remarks>
     public void OnDetected(JObject payload, SatelliteVoiceMode mode)
     {
         string deviceId = payload["device_id"]?.ToString();
@@ -247,14 +247,14 @@ internal sealed class SatelliteTurnRunner
             {
                 if (Interlocked.Exchange(ref _loggedSessionModeUnavailable, 1) == 0)
                 {
-                    Logs.Warning("[AudioLab][Turn] SatelliteVoiceMode is Session but no session host is wired; running the Legacy turn.");
+                    Logs.Warning("[AudioLab][Turn] SatelliteVoiceMode is Session but no session host is wired; running a single turn.");
                 }
             }
-            else if (_sessions.TryStart(deviceId))
+            else if (_sessions.TryStart(deviceId, VoiceTurnOrchestrator.ResolveTurnText(payload)))
             {
                 return;
             }
-            // Claim refused: TryStart already logged why. Run the Legacy turn for this detection.
+            // Claim refused: TryStart already logged why. Run a single turn for this detection.
         }
         // Prefer the command; fall back to the transcript only when the engine did not separate them. An
         // empty command is the user saying the wake word and nothing else, and is not a question.

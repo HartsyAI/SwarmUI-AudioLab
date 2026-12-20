@@ -4,7 +4,6 @@ using System.Text;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using Hartsy.Extensions.AudioLab.AudioServices.Voice;
 using HartsyInference.Engine.Requests;
-using HartsyInference.Engine.ToolCalling;
 using HartsyInference.Voice;
 using Newtonsoft.Json.Linq;
 using SwarmUI.Accounts;
@@ -134,56 +133,17 @@ public static class VoiceSessionEndpoints
         // finishes before the call loads its models, rather than ending the call a moment after it starts.
         using IDisposable idleHold = await AudioEngineBridge.IdleRelease.BeginAsync(Program.GlobalProgramCancel).ConfigureAwait(false);
 
-        VoiceModelLease lease;
+        VoiceAgentSession voiceSession;
+        string notice;
         try
         {
-            lease = await VoiceEngineModels.Shared.AcquireAsync(start, text, Program.GlobalProgramCancel).ConfigureAwait(false);
+            (voiceSession, notice) = await VoiceEngineModels.Shared.CreateSessionAsync(start, text, 24000,
+                Program.GlobalProgramCancel).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            Logs.Error($"[AudioLab][Voice] Could not prepare the voice models: {ex.ReadableString()}");
-            await SendJsonAsync(new JObject { ["error"] = $"Could not prepare the voice models: {ex.Message}" }).ConfigureAwait(false);
-            return null;
-        }
-        if (lease.Notice is not null)
-        {
-            await SendJsonAsync(new JObject { ["notice"] = lease.Notice }).ConfigureAwait(false);
-        }
-
-        // Tool dispatch has exactly one owner, LLMAssistant: an empty registry means VoiceAgentSession's own
-        // ToolLoop never has anything to dispatch even if it were somehow reached. See RemoteTextService's remarks.
-        ToolRegistry emptyTools = new();
-        VoiceAgentSession voiceSession = null;
-        try
-        {
-            // The constructor checks that the speech model's rate converts to the outbound rate in whole 20 ms frames, which
-            // an engine other than Kokoro can fail, so it is inside this try: the lease is released and the caller told.
-            voiceSession = new(lease.Set, text, emptyTools, lease.SessionOptions);
-            // Construction above only stores references (StartAsync below is where the session actually touches
-            // audio/engine resources), so building it against a lease an engine release raced past is harmless on
-            // its own; RegisterSession is what re-checks that race and rejects a lease it caught stale, before
-            // this method goes anywhere near StartAsync.
-            await VoiceEngineModels.Shared.RegisterSession(voiceSession, lease, Program.GlobalProgramCancel).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            Logs.Warning($"[AudioLab][Voice] Could not start the call: {ex.Message}");
+            Logs.Error($"[AudioLab][Voice] Could not start the call: {ex.ReadableString()}");
             await SendJsonAsync(new JObject { ["error"] = $"Could not start the call: {ex.Message}" }).ConfigureAwait(false);
-            // RegisterSession threw before adding this session to the active set, so ReleaseSessionAsync (keyed
-            // by session) would be a no-op; release the hold AcquireAsync's GetOrCreateAsync took directly instead,
-            // the same one RegisterSession would have attached to this session had it succeeded.
-            await lease.Resource.ReleaseAsync().ConfigureAwait(false);
-            if (voiceSession is not null)
-            {
-                try
-                {
-                    await voiceSession.DisposeAsync().ConfigureAwait(false);
-                }
-                catch (Exception disposeEx)
-                {
-                    Logs.Debug($"[AudioLab][Voice] Disposing a session rejected at registration threw: {disposeEx.Message}");
-                }
-            }
             return null;
         }
 
@@ -210,8 +170,12 @@ public static class VoiceSessionEndpoints
         Task pumpTask = Task.CompletedTask;
         try
         {
+            if (notice is not null)
+            {
+                await SendJsonAsync(new JObject { ["notice"] = notice }).ConfigureAwait(false);
+            }
             await voiceSession.StartAsync(Program.GlobalProgramCancel).ConfigureAwait(false);
-            pumpTask = PumpOutboundAsync(voiceSession.ReadOutbound, lease.SessionOptions.OutboundSampleRate,
+            pumpTask = PumpOutboundAsync(voiceSession.ReadOutbound, voiceSession.OutboundSampleRate,
                 () => Volatile.Read(ref lastFlushedTurnId), SendBinaryAsync, pumpCancel.Token);
             await ReceiveInboundAsync(ws, voiceSession.PushInbound, inbound, Program.GlobalProgramCancel, typed => _ = SubmitTypedAsync(voiceSession, typed, SendJsonAsync)).ConfigureAwait(false);
         }

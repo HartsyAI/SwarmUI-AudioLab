@@ -1,3 +1,4 @@
+using HartsyInference.Engine.ToolCalling;
 using System.Collections.Concurrent;
 using HartsyInference.Audio.Models.Denoise;
 using HartsyInference.Engine;
@@ -79,6 +80,30 @@ internal sealed class VoiceEngineModels
         }
     }
 
+    /// <summary>Both transports register against the acquired resource before touching audio. A stale lease
+    /// or rejected format must release its hold even if construction or disposal fails.</summary>
+    public async Task<(VoiceAgentSession Session, string Notice)> CreateSessionAsync(
+        VoiceSessionStartRequest start, RemoteTextService text, int outputRate, CancellationToken cancel)
+    {
+        VoiceModelLease lease = await AcquireAsync(start, text, outputRate, cancel).ConfigureAwait(false);
+        return await LeaseGuard.BuildOrReleaseAsync(async () =>
+        {
+            // LLMAssistant owns tool dispatch.
+            VoiceAgentSession session = new(lease.Set, text, new ToolRegistry(), lease.SessionOptions);
+            try
+            {
+                await RegisterSession(session, lease, cancel).ConfigureAwait(false);
+                return (session, lease.Notice);
+            }
+            catch
+            {
+                try { await session.DisposeAsync().ConfigureAwait(false); }
+                catch (Exception ex) { Logs.Debug($"[AudioLab][Voice] Disposing a rejected session threw: {ex.Message}"); }
+                throw;
+            }
+        }, () => lease.Resource.ReleaseAsync()).ConfigureAwait(false);
+    }
+
     /// <summary>Gets (creating or rebuilding as needed) the model set for <paramref name="start"/>'s requested
     /// recognizer and speech model, and warms it with <paramref name="text"/> the first time it is actually created. Pairs with
     /// <see cref="ReleaseSessionAsync"/>, which must be called exactly once for every session this returns a lease
@@ -90,7 +115,7 @@ internal sealed class VoiceEngineModels
     /// alone still leaves a gap between this method returning and the caller reaching <see cref="RegisterSession"/>
     /// with the session it builds from the lease -- see that method, and <see cref="AcquireTeardownGate"/>'s own
     /// remarks, for how that gap is actually closed.</para></summary>
-    public Task<VoiceModelLease> AcquireAsync(VoiceSessionStartRequest start, RemoteTextService text, CancellationToken cancel)
+    private Task<VoiceModelLease> AcquireAsync(VoiceSessionStartRequest start, RemoteTextService text, int outputRate, CancellationToken cancel)
     {
         EnsureHooked();
         VoiceModelKey requestedKey = VoiceEngineCatalog.KeyFor(start);
@@ -113,7 +138,7 @@ internal sealed class VoiceEngineModels
             {
                 SystemPrompt = start.SystemPrompt ?? VoiceAgentOptions.DefaultSystemPrompt,
                 BargeInEnabled = start.BargeIn,
-                OutboundSampleRate = 24000, // Kokoro's own rate, so it is not resampled; another engine's rate is converted to it by the session.
+                OutboundSampleRate = outputRate,
             };
             return new VoiceModelLease(set, sessionOptions, selection.Notice, resource);
         }, cancel);
@@ -137,7 +162,7 @@ internal sealed class VoiceEngineModels
     /// the registration, so the caller -- which has already built the session by this point, but has not yet
     /// called <see cref="VoiceAgentSession.StartAsync"/> or touched any audio path -- treats this exactly like
     /// any other failure to start the call.</para></summary>
-    public Task RegisterSession(VoiceAgentSession session, VoiceModelLease lease, CancellationToken cancel) => _gate.AcquireAsync(() =>
+    private Task RegisterSession(VoiceAgentSession session, VoiceModelLease lease, CancellationToken cancel) => _gate.AcquireAsync(() =>
     {
         if (!ReferenceEquals(lease.Set, lease.Resource.Current))
         {
@@ -273,5 +298,22 @@ internal sealed class VoiceEngineModels
         throw new InvalidOperationException(
             $"AudioEngineBridge.Engine returned a {AudioEngineBridge.Engine.GetType().Name}, not the concrete "
             + "HartsyInference.Engine.InferenceEngine that HartsyInference.Voice.VoiceModelSet.LoadAsync requires.");
+    }
+}
+
+/// <summary>Runs a build step that holds a lease, releasing the lease if the step throws.</summary>
+internal static class LeaseGuard
+{
+    public static async Task<T> BuildOrReleaseAsync<T>(Func<Task<T>> build, Func<Task> release)
+    {
+        try
+        {
+            return await build().ConfigureAwait(false);
+        }
+        catch
+        {
+            await release().ConfigureAwait(false);
+            throw;
+        }
     }
 }

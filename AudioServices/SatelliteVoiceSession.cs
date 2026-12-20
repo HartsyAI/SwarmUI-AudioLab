@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Hartsy.Extensions.AudioLab.AudioServices.Voice;
 using HartsyInference.Engine.Audio.Wake;
-using HartsyInference.Engine.ToolCalling;
 using HartsyInference.Voice;
 using SwarmUI.Core;
 using SwarmUI.Utils;
@@ -85,12 +84,10 @@ internal readonly record struct SatelliteSessionEvent(SatelliteSessionEventKind 
 /// it in tests, since a real one needs the engine's voice models.</summary>
 internal interface ISatelliteVoiceSession : IAsyncDisposable
 {
-    /// <summary>Rate of <see cref="ReadOutbound"/>'s samples (24 kHz for the Kokoro-backed session).</summary>
-    int OutboundSampleRate { get; }
-
     event Action<SatelliteSessionEvent> EventRaised;
 
     Task StartAsync(CancellationToken cancel);
+    Task SubmitUserTextAsync(string text, CancellationToken cancel);
 
     /// <summary>16 kHz mono float in [-1, 1]; never blocks.</summary>
     void PushInbound(ReadOnlySpan<float> samples);
@@ -107,6 +104,8 @@ internal interface ISatelliteVoiceSessionFactory
 /// <summary>Timing knobs of a satellite call; the defaults are the production values.</summary>
 internal sealed class SatelliteSessionOptions
 {
+    public Func<long> NowMs { get; init; } = () => Environment.TickCount64;
+
     /// <summary>How long a session with nothing happening stays open, waiting for a follow-up, before the claim
     /// is released and the device goes back to wake-word listening.</summary>
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromSeconds(15);
@@ -172,8 +171,8 @@ internal sealed class SatelliteVoiceSessionManager
     /// turns (including when one already did: a detection that was already in flight when the claim was taken
     /// is not a second turn, and neither is a device another host already claimed: that detection is left to
     /// its owner). Returns false only when there was no live connection to claim -- the caller then runs the
-    /// Legacy turn for this detection.</summary>
-    public bool TryStart(string deviceId)
+    /// SingleTurn turn for this detection.</summary>
+    public bool TryStart(string deviceId, string command = null)
     {
         if (_calls.ContainsKey(deviceId))
         {
@@ -192,14 +191,14 @@ internal sealed class SatelliteVoiceSessionManager
         {
             if (call.Claim())
             {
-                call.Start();
+                call.Start(command);
                 return true;
             }
             failure = "the device has no live connection to claim";
         }
         catch (InvalidOperationException ex)
         {
-            // Another host already owns this device's audio. Running the Legacy turn on top of it would be a
+            // Another host already owns this device's audio. Running a single turn on top of it would be a
             // second voice on the same speaker, so the detection is consumed, not answered.
             _calls.TryRemove(new KeyValuePair<string, SatelliteVoiceCall>(deviceId, call));
             Logs.Warning($"[AudioLab][Session] '{deviceId}': {ex.Message} Leaving this detection to its owner.");
@@ -210,7 +209,7 @@ internal sealed class SatelliteVoiceSessionManager
             failure = ex.Message;
         }
         _calls.TryRemove(new KeyValuePair<string, SatelliteVoiceCall>(deviceId, call));
-        Logs.Warning($"[AudioLab][Session] '{deviceId}': could not start a session ({failure}); running the Legacy turn instead.");
+        Logs.Warning($"[AudioLab][Session] '{deviceId}': could not start a session ({failure}); running a single turn instead.");
         return false;
     }
 
@@ -238,7 +237,7 @@ internal sealed class SatelliteVoiceCall
     private readonly SatelliteSessionOptions _options;
     private readonly Action<SatelliteVoiceCall> _onFinished;
     private readonly Func<SatelliteVoiceCall, bool> _isSuperseded;
-    private readonly long _startedTicks = Environment.TickCount64;
+    private readonly long _startedTicks;
     private volatile bool _speaking;
     private int _latestTurn;
     private readonly CancellationTokenSource _cts = new();
@@ -258,7 +257,7 @@ internal sealed class SatelliteVoiceCall
     private int _flushedTurn;
     private int _completedTurn;
     private int _lastSeenTurn;
-    private long _activityTicks = Environment.TickCount64;
+    private long _activityTicks;
     private volatile bool _busy;
     private string _lastStatus;
 
@@ -271,6 +270,7 @@ internal sealed class SatelliteVoiceCall
         _link = link;
         _factory = factory;
         _options = options;
+        _activityTicks = _startedTicks = options.NowMs();
         _onFinished = onFinished;
         _isSuperseded = isSuperseded ?? (_ => false);
     }
@@ -298,7 +298,7 @@ internal sealed class SatelliteVoiceCall
         }
     }
 
-    public void Start() => _ = Task.Run(RunAsync, CancellationToken.None);
+    public void Start(string command = null) => _ = Task.Run(() => RunAsync(command), CancellationToken.None);
 
     /// <summary>Asks the call to finish. Idempotent and non-blocking: safe from the engine's callbacks.</summary>
     public void End(string reason)
@@ -384,7 +384,7 @@ internal sealed class SatelliteVoiceCall
         }
     }
 
-    private async Task RunAsync()
+    private async Task RunAsync(string command)
     {
         CancellationToken cancel = _cts.Token;
         Task statusLoop = Task.Run(RelayStatusesAsync, CancellationToken.None);
@@ -395,6 +395,11 @@ internal sealed class SatelliteVoiceCall
             session = await _factory.CreateAsync(_deviceId, cancel).ConfigureAwait(false);
             session.EventRaised += OnEvent;
             await session.StartAsync(cancel).ConfigureAwait(false);
+            // The engine queues the command synchronously. Completion needs the playback pump, so observe
+            // it alongside the idle loop and join both tasks during teardown.
+            Task firstTurn = string.IsNullOrWhiteSpace(command) || !command.Any(char.IsLetterOrDigit)
+                ? Task.CompletedTask : session.SubmitUserTextAsync(command, cancel);
+            pump = firstTurn;
             lock (_frameLock)
             {
                 foreach (float[] frame in _pending)
@@ -405,12 +410,16 @@ internal sealed class SatelliteVoiceCall
                 _pendingSamples = 0;
                 _session = session;
             }
-            _activityTicks = Environment.TickCount64;
-            pump = PumpOutboundAsync(session, cancel);
+            Touch();
+            pump = Task.WhenAll(firstTurn, PumpOutboundAsync(session, cancel));
             while (true)
             {
                 await Task.Delay(_options.IdleCheckInterval, cancel).ConfigureAwait(false);
-                long now = Environment.TickCount64;
+                if (firstTurn.IsCompleted && !firstTurn.IsCompletedSuccessfully)
+                {
+                    await firstTurn.ConfigureAwait(false);
+                }
+                long now = _options.NowMs();
                 bool busy = _busy && now - Interlocked.Read(ref _busySinceTicks) < _options.BusyCap.TotalMilliseconds;
                 if (now - _startedTicks > _options.MaxCallDuration.TotalMilliseconds)
                 {
@@ -560,11 +569,11 @@ internal sealed class SatelliteVoiceCall
     private void MarkBusy(int turnId)
     {
         InterlockedMax(ref _latestTurn, turnId);
-        Interlocked.Exchange(ref _busySinceTicks, Environment.TickCount64);
+        Interlocked.Exchange(ref _busySinceTicks, _options.NowMs());
         _busy = true;
     }
 
-    private void Touch() => Interlocked.Exchange(ref _activityTicks, Environment.TickCount64);
+    private void Touch() => Interlocked.Exchange(ref _activityTicks, _options.NowMs());
 
     private void MarkFlushed(int turnId) => InterlockedMax(ref _flushedTurn, turnId);
 
@@ -616,38 +625,26 @@ internal sealed class SatelliteVoiceCall
         }
     }
 
-    /// <summary>Moves the session's reply audio to the satellite: a stream per turn, resampled to the device's
-    /// 16 kHz, completed when the turn finishes, goes quiet, or is barged in on. Audio tagged at or below the
+    /// <summary>Moves the engine's 16 kHz output to the device in a stream per turn, completed
+    /// when the turn finishes, goes quiet, or is barged in on. Audio tagged at or below the
     /// last barge-in's turn is dropped, as in the browser route's pump.</summary>
     private async Task PumpOutboundAsync(ISatelliteVoiceSession session, CancellationToken cancel)
     {
-        int rate = session.OutboundSampleRate;
-        float[] buffer = new float[Math.Max(1, rate / 50)];
+        float[] buffer = new float[SatelliteVoiceSessionManager.DeviceSampleRate / 50];
         ISatelliteAudioSink sink = null;
-        VoiceInboundResampler resampler = null;
         int streamTurn = 0;
         long lastAudio = 0;
 
-        async Task CloseSinkAsync(bool flushTail)
+        async Task CloseSinkAsync()
         {
             ISatelliteAudioSink closing = sink;
-            VoiceInboundResampler closingResampler = resampler;
             sink = null;
-            resampler = null;
             if (closing is null)
             {
                 return;
             }
             try
             {
-                if (flushTail && closingResampler is not null)
-                {
-                    float[] tail = closingResampler.Flush();
-                    if (tail.Length > 0)
-                    {
-                        await closing.WriteAsync(Pcm16.ToBytes(tail), CancellationToken.None).ConfigureAwait(false);
-                    }
-                }
                 await closing.CompleteAsync(CancellationToken.None).ConfigureAwait(false);
                 await closing.DisposeAsync().ConfigureAwait(false);
             }
@@ -665,16 +662,16 @@ internal sealed class SatelliteVoiceCall
                 int flushed = Volatile.Read(ref _flushedTurn);
                 if (sink is not null && streamTurn <= flushed)
                 {
-                    await CloseSinkAsync(false).ConfigureAwait(false);
+                    await CloseSinkAsync().ConfigureAwait(false);
                 }
                 int read = session.ReadOutbound(buffer, out int turnId);
                 if (read <= 0)
                 {
                     TimeSpan gap = _busy ? _options.BusyStreamGap : _options.StreamIdleGap;
                     if (sink is not null && (Volatile.Read(ref _completedTurn) >= streamTurn
-                        || Environment.TickCount64 - lastAudio > gap.TotalMilliseconds))
+                        || _options.NowMs() - lastAudio > gap.TotalMilliseconds))
                     {
-                        await CloseSinkAsync(true).ConfigureAwait(false);
+                        await CloseSinkAsync().ConfigureAwait(false);
                     }
                     continue;
                 }
@@ -688,7 +685,7 @@ internal sealed class SatelliteVoiceCall
                 }
                 if (sink is not null && turnId != streamTurn)
                 {
-                    await CloseSinkAsync(true).ConfigureAwait(false);
+                    await CloseSinkAsync().ConfigureAwait(false);
                 }
                 if (sink is null)
                 {
@@ -697,30 +694,22 @@ internal sealed class SatelliteVoiceCall
                     {
                         continue; // the satellite dropped; this audio has nowhere to go.
                     }
-                    if (!VoiceInboundResampler.TryCreate(rate, out resampler, out string error))
-                    {
-                        throw new InvalidOperationException($"Cannot resample the session's {rate} Hz output: {error}");
-                    }
                     streamTurn = turnId;
                 }
-                float[] pcm = resampler.Push(buffer.AsSpan(0, read));
-                lastAudio = Environment.TickCount64;
-                if (pcm.Length > 0)
-                {
-                    await sink.WriteAsync(Pcm16.ToBytes(pcm), cancel).ConfigureAwait(false);
-                }
+                lastAudio = _options.NowMs();
+                await sink.WriteAsync(Pcm16.ToBytes(buffer.AsSpan(0, read)), cancel).ConfigureAwait(false);
             }
         }
         finally
         {
-            await CloseSinkAsync(false).ConfigureAwait(false);
+            await CloseSinkAsync().ConfigureAwait(false);
         }
     }
 }
 
 /// <summary>The real <see cref="ISatelliteVoiceSessionFactory"/>: builds a <see cref="VoiceAgentSession"/> the same
 /// way the browser's Voice Agent route does (shared model set, answered through LLMAssistant), but under a Swarm
-/// session opened over loopback, as the Legacy turn does, since a satellite has no browser session.</summary>
+/// session opened over loopback, as a single turn does, since a satellite has no browser session.</summary>
 internal sealed class EngineSatelliteVoiceSessionFactory : ISatelliteVoiceSessionFactory
 {
     public static readonly EngineSatelliteVoiceSessionFactory Instance = new();
@@ -742,28 +731,15 @@ internal sealed class EngineSatelliteVoiceSessionFactory : ISatelliteVoiceSessio
         text.Notice += notice => Logs.Debug($"[AudioLab][Session] '{deviceId}': {notice}");
 
         IDisposable idleHold = await AudioEngineBridge.IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
-        VoiceAgentSession voiceSession = null;
         try
         {
             VoiceSessionStartRequest start = new(null, assistantId, null, null, true, 16000);
-            VoiceModelLease lease = await VoiceEngineModels.Shared.AcquireAsync(start, text, cancel).ConfigureAwait(false);
-            // Tool dispatch has one owner, LLMAssistant; see VoiceSessionEndpoints.
-            voiceSession = await LeaseGuard.BuildOrReleaseAsync(async () =>
-            {
-                VoiceAgentSession built = new(lease.Set, text, new ToolRegistry(), lease.SessionOptions);
-                voiceSession = built; // so the outer catch can dispose it if registration fails
-                await VoiceEngineModels.Shared.RegisterSession(built, lease, cancel).ConfigureAwait(false);
-                return built;
-            }, () => lease.Resource.ReleaseAsync()).ConfigureAwait(false);
+            (VoiceAgentSession voiceSession, _) = await VoiceEngineModels.Shared.CreateSessionAsync(
+                start, text, SatelliteVoiceSessionManager.DeviceSampleRate, cancel).ConfigureAwait(false);
             return new EngineSatelliteVoiceSession(voiceSession, idleHold);
         }
         catch
         {
-            if (voiceSession is not null)
-            {
-                try { await voiceSession.DisposeAsync().ConfigureAwait(false); }
-                catch (Exception ex) { Logs.Debug($"[AudioLab][Session] Disposing a rejected session threw: {ex.Message}"); }
-            }
             idleHold.Dispose();
             throw;
         }
@@ -784,8 +760,6 @@ internal sealed class EngineSatelliteVoiceSession : ISatelliteVoiceSession
         _session.EventRaised += OnEngineEvent;
     }
 
-    public int OutboundSampleRate => _session.OutboundSampleRate;
-
     public event Action<SatelliteSessionEvent> EventRaised
     {
         add => _handlers += value;
@@ -793,6 +767,8 @@ internal sealed class EngineSatelliteVoiceSession : ISatelliteVoiceSession
     }
 
     public Task StartAsync(CancellationToken cancel) => _session.StartAsync(cancel);
+
+    public Task SubmitUserTextAsync(string text, CancellationToken cancel) => _session.SubmitUserTextAsync(text, cancel);
 
     public void PushInbound(ReadOnlySpan<float> samples) => _session.PushInbound(samples);
 
@@ -835,23 +811,6 @@ internal sealed class EngineSatelliteVoiceSession : ISatelliteVoiceSession
         if (mapped is SatelliteSessionEvent value)
         {
             _handlers?.Invoke(value);
-        }
-    }
-}
-
-/// <summary>Runs a build step that holds a lease, releasing the lease if the step throws.</summary>
-internal static class LeaseGuard
-{
-    public static async Task<T> BuildOrReleaseAsync<T>(Func<Task<T>> build, Func<Task> release)
-    {
-        try
-        {
-            return await build().ConfigureAwait(false);
-        }
-        catch
-        {
-            await release().ConfigureAwait(false);
-            throw;
         }
     }
 }
