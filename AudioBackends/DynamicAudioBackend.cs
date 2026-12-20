@@ -1,3 +1,5 @@
+using HartsyInference.Audio.Io;
+using HartsyInference.Engine.Audio;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
@@ -828,7 +830,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     // Generate a minimal silent WAV so the generation isn't treated as a failure.
                     if (string.IsNullOrEmpty(audioBase64))
                     {
-                        byte[] silentWav = GenerateSilentWav(sampleRate: 16000, durationMs: 100);
+                        byte[] silentWav = AudioClipCodec.EncodeWav(new float[1600], null, 16000);
                         takeOutput(new AudioFile(silentWav, MediaType.AudioWav));
                     }
                 }
@@ -872,11 +874,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
         user_input.Set(T2IParamTypes.DoNotSaveIntermediates, true);
 
-        List<byte[]> pcmChunks = [];
-        int sampleRate = 24000;
-        int channels = 1;
-        int bitsPerSample = 16;
-        bool formatRead = false;
+        List<AudioBuffer> pcmChunks = [];
         double totalDuration = 0;
         int consecutiveFailures = 0;
         string firstError = null;
@@ -920,14 +918,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     if (!string.IsNullOrEmpty(audioBase64))
                     {
                         byte[] audioBytes = Convert.FromBase64String(audioBase64);
-
-                        if (!formatRead)
-                        {
-                            (sampleRate, channels, bitsPerSample) = AudioIo.ReadWavFormat(audioBytes);
-                            formatRead = true;
-                        }
-
-                        pcmChunks.Add(AudioIo.StripWavHeader(audioBytes));
+                        pcmChunks.Add(AudioClipCodec.DecodeNative(new AudioClip { Data = audioBytes }));
 
                         AudioFile chunkAudio = new(audioBytes, MediaType.AudioWav);
                         takeOutput(new T2IEngine.ImageOutput { File = chunkAudio, IsReal = false });
@@ -974,7 +965,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
         {
             // Streaming TTS always saves as WAV — chunks are PCM-concatenated in C#.
             // Output format param applies to single-shot generation only.
-            byte[] finalWav = BuildWavFromPcm(pcmChunks, sampleRate, channels, bitsPerSample);
+            byte[] finalWav = AudioIo.JoinWav(pcmChunks);
             AudioFile finalAudio = new(finalWav, MediaType.AudioWav);
             takeOutput(finalAudio);  // Real output — saved to disk
 
@@ -1013,9 +1004,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
         Dictionary<string, object> args = BuildEngineArgs(user_input, provider, modelDef);
 
-        List<byte[]> pcmChunks = [];
-        int sampleRate = 24000;
-        int channels = 1;
+        List<AudioBuffer> pcmChunks = [];
         double totalDuration = 0;
         int chunkIndex = 0;
         IReadOnlyList<SpeechTurn> turns = null;
@@ -1034,14 +1023,12 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     continue;
                 }
 
-                sampleRate = chunk.SampleRate;
-                channels = Math.Max(chunk.Channels, 1);
-                byte[] pcm16 = FloatToPcm16(chunk.Samples);
-                pcmChunks.Add(pcm16);
-                totalDuration += chunk.Samples.Length / (double)(sampleRate * channels);
+                AudioBuffer audio = AudioIo.FromChunk(chunk);
+                pcmChunks.Add(audio);
+                totalDuration += audio.Seconds;
                 chunkIndex++;
 
-                byte[] chunkWav = BuildWavFromPcm([pcm16], sampleRate, channels, bitsPerSample: 16);
+                byte[] chunkWav = WavFile.Encode(audio.Channels, audio.SampleRate, WavSampleFormat.Pcm16);
                 takeOutput(new T2IEngine.ImageOutput { File = new AudioFile(chunkWav, MediaType.AudioWav), IsReal = false });
                 takeOutput(new JObject
                 {
@@ -1051,7 +1038,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                         ["current_status"] = $"Streaming chunk {chunkIndex}..."
                     }
                 });
-                Logs.Debug($"[AudioLab] Native stream chunk {chunkIndex}: {chunk.Samples.Length / (double)sampleRate:F2}s @ offset {chunk.StartSampleOffset}");
+                Logs.Debug($"[AudioLab] Native stream chunk {chunkIndex}: {audio.Seconds:F2}s @ offset {chunk.StartSampleOffset}");
             }
         }
         catch (OperationCanceledException) when (user_input.InterruptToken.IsCancellationRequested)
@@ -1072,7 +1059,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
         if (pcmChunks.Count > 0)
         {
-            byte[] finalWav = BuildWavFromPcm(pcmChunks, sampleRate, channels, bitsPerSample: 16);
+            byte[] finalWav = AudioIo.JoinWav(pcmChunks);
             // Before the output: its metadata is captured as it is taken.
             RecordSpeechTurns(turns is null ? null : SpeechTurnJson.ToJson(turns), user_input);
             takeOutput(new AudioFile(finalWav, MediaType.AudioWav));
@@ -2862,69 +2849,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
         }
 
         return chunks;
-    }
-
-    /// <summary>Builds a complete WAV file from concatenated PCM data.</summary>
-    private static byte[] BuildWavFromPcm(List<byte[]> pcmChunks, int sampleRate, int channels, int bitsPerSample)
-    {
-        int totalPcmBytes = 0;
-        foreach (byte[] chunk in pcmChunks)
-        {
-            totalPcmBytes += chunk.Length;
-        }
-
-        int byteRate = sampleRate * channels * (bitsPerSample / 8);
-        int blockAlign = channels * (bitsPerSample / 8);
-
-        using MemoryStream ms = new();
-        using BinaryWriter bw = new(ms);
-
-        // RIFF header
-        bw.Write("RIFF"u8);
-        bw.Write(36 + totalPcmBytes);  // File size - 8
-        bw.Write("WAVE"u8);
-
-        // fmt chunk
-        bw.Write("fmt "u8);
-        bw.Write(16);                  // Chunk size
-        bw.Write((short)1);            // PCM format
-        bw.Write((short)channels);
-        bw.Write(sampleRate);
-        bw.Write(byteRate);
-        bw.Write((short)blockAlign);
-        bw.Write((short)bitsPerSample);
-
-        // data chunk
-        bw.Write("data"u8);
-        bw.Write(totalPcmBytes);
-        foreach (byte[] chunk in pcmChunks)
-        {
-            bw.Write(chunk);
-        }
-
-        return ms.ToArray();
-    }
-
-    /// <summary>Converts normalized <c>[-1,1]</c> float samples (an Engine <see cref="AudioChunk"/>'s native
-    /// format) to little-endian 16-bit PCM bytes, the format every WAV helper in this file already works in.</summary>
-    private static byte[] FloatToPcm16(float[] samples)
-    {
-        byte[] pcm = new byte[samples.Length * 2];
-        for (int i = 0; i < samples.Length; i++)
-        {
-            short s = (short)Math.Clamp(MathF.Round(samples[i] * 32767f), -32768f, 32767f);
-            pcm[i * 2] = (byte)(s & 0xFF);
-            pcm[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
-        }
-        return pcm;
-    }
-
-    /// <summary>Generates a minimal silent WAV file (all zeros) for use as a placeholder output.</summary>
-    private static byte[] GenerateSilentWav(int sampleRate = 16000, int durationMs = 100)
-    {
-        int numSamples = sampleRate * durationMs / 1000;
-        byte[] silence = new byte[numSamples * 2]; // 16-bit mono = 2 bytes per sample
-        return BuildWavFromPcm([silence], sampleRate, channels: 1, bitsPerSample: 16);
     }
 
     #endregion

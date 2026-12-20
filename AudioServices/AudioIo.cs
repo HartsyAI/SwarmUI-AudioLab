@@ -1,3 +1,8 @@
+using System.IO;
+using Hartsy.Extensions.AudioLab.AudioServices.Voice;
+using HartsyInference.Audio.Io;
+using HartsyInference.Audio.Streaming;
+using HartsyInference.Engine.Audio;
 using Newtonsoft.Json.Linq;
 using HartsyInference.Engine.Requests;
 
@@ -26,48 +31,60 @@ public static class AudioIo
         };
     }
 
-    /// <summary>Reads sample rate, channel count and bit depth from a WAV's <c>fmt </c> chunk.
-    ///
-    /// <para>Necessary because providers emit at their own native rate — Piper 22.05 kHz, Kokoro and most cloud
-    /// handlers 24 kHz — and <c>ProcessTTS</c> does not report it back, so the only reliable source is the file
-    /// itself. Falls back to 24 kHz mono 16-bit, the most common TTS shape, when no <c>fmt </c> chunk is
-    /// found.</para></summary>
-    public static (int SampleRate, int Channels, int BitsPerSample) ReadWavFormat(byte[] wav)
+    internal static float[] DecodeMono(byte[] wav, int rate) =>
+        AudioClipCodec.DecodeMono(new AudioClip { Data = wav }, rate);
+
+    internal static byte[] SpeechPcm(byte[] wav, int rate) => Pcm16.ToBytes(DecodeMono(wav, rate));
+
+    internal static byte[] SpeechPcm(AudioChunk chunk, int rate)
     {
-        for (int i = 0; i < wav.Length - 24; i++)
-        {
-            if (wav[i] == 'f' && wav[i + 1] == 'm' && wav[i + 2] == 't' && wav[i + 3] == ' ')
-            {
-                return (BitConverter.ToInt32(wav, i + 12), BitConverter.ToInt16(wav, i + 10), BitConverter.ToInt16(wav, i + 22));
-            }
-        }
-        return (24000, 1, 16);
+        float[] mono = FromChunk(chunk).ToMono();
+        return Pcm16.ToBytes(chunk.SampleRate == rate ? mono : Resampler.Create(chunk.SampleRate, rate).Resample(mono));
     }
 
-    /// <summary>Returns just the samples from a WAV, locating the <c>data</c> chunk rather than assuming a
-    /// 44-byte header — encoders that write a <c>LIST</c>/<c>INFO</c> chunk push the audio further in, and
-    /// blindly skipping 44 bytes would prepend chunk bytes to the audio as a burst of noise.</summary>
-    public static byte[] StripWavHeader(byte[] wav)
+    /// <summary>Streaming samples are interleaved. The engine WAV codec takes one array per channel.</summary>
+    internal static AudioBuffer FromChunk(AudioChunk chunk)
     {
-        for (int i = 0; i < wav.Length - 8; i++)
+        int count = chunk.Channels;
+        float[] samples = chunk.Samples;
+        if (count < 1 || samples.Length % count != 0 || chunk.SampleRate <= 0)
         {
-            if (wav[i] == 'd' && wav[i + 1] == 'a' && wav[i + 2] == 't' && wav[i + 3] == 'a')
+            throw new InvalidDataException("Invalid streaming audio format.");
+        }
+        if (count == 1)
+        {
+            // The producer can reuse the input array when the stream advances.
+            return AudioBuffer.FromChannels([samples.ToArray()], chunk.SampleRate);
+        }
+        float[][] channels = new float[count][];
+        for (int c = 0; c < count; c++)
+        {
+            channels[c] = new float[samples.Length / count];
+            for (int i = 0; i < channels[c].Length; i++)
             {
-                int dataSize = BitConverter.ToInt32(wav, i + 4);
-                int dataStart = i + 8;
-                int actualSize = Math.Min(dataSize, wav.Length - dataStart);
-                byte[] pcm = new byte[actualSize];
-                Buffer.BlockCopy(wav, dataStart, pcm, 0, actualSize);
-                return pcm;
+                channels[c][i] = samples[i * count + c];
             }
         }
-        if (wav.Length > 44)
+        return AudioBuffer.FromChannels(channels, chunk.SampleRate);
+    }
+
+    internal static byte[] JoinWav(List<AudioBuffer> chunks)
+    {
+        if (chunks.Count == 0)
         {
-            byte[] pcm = new byte[wav.Length - 44];
-            Buffer.BlockCopy(wav, 44, pcm, 0, pcm.Length);
-            return pcm;
+            throw new InvalidDataException("No streaming audio received.");
         }
-        return wav;
+        AudioBuffer first = chunks[0];
+        if (chunks.Any(c => c.IsEmpty || c.SampleRate != first.SampleRate || c.ChannelCount != first.ChannelCount))
+        {
+            throw new InvalidDataException("Inconsistent streaming audio format.");
+        }
+        float[][] channels = new float[first.ChannelCount][];
+        for (int c = 0; c < channels.Length; c++)
+        {
+            channels[c] = chunks.SelectMany(chunk => chunk.Channels[c]).ToArray();
+        }
+        return WavFile.Encode(channels, first.SampleRate, WavSampleFormat.Pcm16);
     }
 
     /// <summary>Success result for an audio-producing request (TTS / voice-conv / FX / music).</summary>

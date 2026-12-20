@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
@@ -188,9 +187,7 @@ public static class SpeakStreamRoute
                 throw new InvalidOperationException(result["error"]?.ToString() ?? "The provider returned no audio.");
             }
             byte[] wav = Convert.FromBase64String(result["audio_data"]?.ToString() ?? "");
-            (int sourceRate, int channels, int bits) = AudioIo.ReadWavFormat(wav);
-            float[] mono = AudioLabAPI.PcmToMono(AudioIo.StripWavHeader(wav), channels, bits);
-            yield return Encode(mono, sourceRate, targetRate);
+            yield return AudioIo.SpeechPcm(wav, targetRate);
             yield break;
         }
 
@@ -201,44 +198,8 @@ public static class SpeakStreamRoute
             {
                 continue;
             }
-            float[] mono = chunk.Channels > 1 ? Downmix(chunk.Samples, chunk.Channels) : chunk.Samples;
-            yield return Encode(mono, chunk.SampleRate, targetRate);
+            yield return AudioIo.SpeechPcm(chunk, targetRate);
         }
-    }
-
-    /// <summary>Resamples if needed and packs to little-endian signed 16-bit.</summary>
-    /// <remarks>Each chunk is resampled on its own. A resampler carries filter state across a boundary and this
-    /// one does not, so a sentence boundary gets a few samples of edge effect — inaudible next to the silence
-    /// Piper already puts at the end of every sentence, and the alternative is holding state that the
-    /// non-streaming fallback would not have.</remarks>
-    private static byte[] Encode(float[] mono, int sourceRate, int targetRate)
-    {
-        if (sourceRate != targetRate)
-        {
-            mono = HartsyInference.Audio.Io.Resampler.Create(sourceRate, targetRate).Resample(mono);
-        }
-        byte[] pcm = new byte[mono.Length * 2];
-        for (int i = 0; i < mono.Length; i++)
-        {
-            short sample = (short)Math.Clamp(mono[i] * 32767f, short.MinValue, short.MaxValue);
-            BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i * 2, 2), sample);
-        }
-        return pcm;
-    }
-
-    private static float[] Downmix(float[] interleaved, int channels)
-    {
-        float[] mono = new float[interleaved.Length / channels];
-        for (int i = 0; i < mono.Length; i++)
-        {
-            float sum = 0f;
-            for (int c = 0; c < channels; c++)
-            {
-                sum += interleaved[i * channels + c];
-            }
-            mono[i] = sum / channels;
-        }
-        return mono;
     }
 
     /// <summary>Reads the body as text, accepting either a bare string or <c>{"text": "..."}</c>.</summary>
