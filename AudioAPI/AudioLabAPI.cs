@@ -1,7 +1,6 @@
 using System.IO;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
-using FreneticUtilities.FreneticExtensions;
 using Hartsy.Extensions.AudioLab.AudioBackends;
 using Hartsy.Extensions.AudioLab.AudioModels;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
@@ -13,7 +12,6 @@ using SwarmUI.Backends;
 using SwarmUI.Core;
 using SwarmUI.Utils;
 using SwarmUI.WebAPI;
-using System.Text;
 
 namespace Hartsy.Extensions.AudioLab.AudioAPI;
 
@@ -32,8 +30,8 @@ public static class AudioLabPermissions
     /// <summary>Permission for checking audio provider status.</summary>
     public static readonly PermInfo PermCheckStatus = Permissions.Register(new("audio_check_status", "Check Audio Status", "Allows checking the status of audio providers.", PermissionDefault.POWERUSERS, AudioLabPermGroup));
 
-    /// <summary>Permission for saving/loading DAW projects (per-user data).</summary>
-    public static readonly PermInfo PermDawProjects = Permissions.Register(new("audio_daw_projects", "AudioLab DAW Projects", "Allows saving and loading personal AudioLab DAW projects.", PermissionDefault.USER, AudioLabPermGroup));
+    /// <summary>Permission to use the standalone AudioLab application through SwarmUI.</summary>
+    public static readonly PermInfo PermAppAccess = Permissions.Register(new("audio_app_access", "Access AudioLab", "Allows access to the standalone AudioLab application through SwarmUI.", PermissionDefault.USER, AudioLabPermGroup));
 }
 
 /// <summary>AudioLab API endpoints — provider-aware audio processing.</summary>
@@ -68,17 +66,8 @@ public static class AudioLabAPI
             API.RegisterAPICall(AudioLabInstallAllModels, true, AudioLabPermissions.PermManageBackends);
             API.RegisterAPICall(AudioLabUninstallEngine, true, AudioLabPermissions.PermManageBackends);
             API.RegisterAPICall(AudioLabRemoveAllModels, true, AudioLabPermissions.PermManageBackends);
-            API.RegisterAPICall(AudioLabSaveProject, true, AudioLabPermissions.PermDawProjects);
-            API.RegisterAPICall(AudioLabLoadProject, false, AudioLabPermissions.PermDawProjects);
-            API.RegisterAPICall(AudioLabListProjects, false, AudioLabPermissions.PermDawProjects);
-            API.RegisterAPICall(AudioLabDeleteProject, true, AudioLabPermissions.PermDawProjects);
-            API.RegisterAPICall(AudioLabSaveProjectAudio, true, AudioLabPermissions.PermDawProjects);
-            API.RegisterAPICall(AudioLabLoadProjectAudio, false, AudioLabPermissions.PermDawProjects);
-            API.RegisterAPICall(AudioLabListProjectAudio, false, AudioLabPermissions.PermDawProjects);
-            API.RegisterAPICall(AudioLabScoreCapabilities, false, AudioLabPermissions.PermDawProjects);
             API.RegisterAPICall(AudioLabPlanScore, false, AudioLabPermissions.PermProcessAudio);
             API.RegisterAPICall(AudioLabTranscribeScore, false, AudioLabPermissions.PermProcessAudio);
-            API.RegisterAPICall(AudioLabFetchSoundfont, true, AudioLabPermissions.PermManageBackends);
         }
         catch (Exception ex)
         {
@@ -169,325 +158,6 @@ public static class AudioLabAPI
             return AudioLab.CreateErrorResponse($"Time-stretch failed: {ex.Message}", "stretch_failed");
         }
     }
-
-    #region DAW Projects
-
-    /// <summary>Legacy per-user generic-data namespace DAW projects were stored under before moving to files.</summary>
-    private const string DawProjectDataName = "audiolab_daw";
-
-    /// <summary>Max serialized project size accepted (base64 audio inflates ~1.33x).</summary>
-    private const int MaxProjectBytes = 64 * 1024 * 1024;
-
-    /// <summary>One upload at a time per project audio folder, so each quota check sees the files the others have written.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> ProjectAudioGates = new();
-
-    /// <summary>Per-user legacy-project migration, run once and awaited by every project call so none races it.</summary>
-    private static readonly ConcurrentDictionary<string, Lazy<Task>> ProjectMigrations = new();
-
-    /// <summary>Per-user DAW project folder. Kept out of Data/Audio, which core serves to any logged-in user.</summary>
-    private static string ProjectDir(User user)
-    {
-        string dir = Path.Combine(Utilities.CombinePathWithAbsolute(Environment.CurrentDirectory, Program.DataDir, "AudioLabProjects"), user.UserID);
-        Directory.CreateDirectory(dir);
-        return dir;
-    }
-
-    /// <summary>Cleans a project name into its file stem (lowercased like the old generic-data keys), or null if nothing usable remains.</summary>
-    private static string ProjectStem(string name)
-    {
-        string stem = Utilities.StrictFilenameClean(name.ToLowerFast()).Replace('/', '_');
-        return string.IsNullOrWhiteSpace(stem) ? null : stem;
-    }
-
-    /// <summary>Full path of a project file for the given stem.</summary>
-    private static string ProjectPath(User user, string stem) => Path.Combine(ProjectDir(user), $"{stem}.json");
-
-    /// <summary>Writes a project file via temp-then-rename so a crash never leaves a half-written project.</summary>
-    private static async Task WriteProjectFile(string path, string json)
-    {
-        string tmp = $"{path}.{Guid.NewGuid():N}.tmp";
-        await File.WriteAllTextAsync(tmp, json);
-        File.Move(tmp, path, true);
-    }
-
-    /// <summary>Waits for the one-time move of a user's legacy DB-stored projects out to files. A failed run is retried next call.</summary>
-    private static async Task MigrateLegacyProjects(User user)
-    {
-        Lazy<Task> migration = ProjectMigrations.GetOrAdd(user.UserID, _ => new(() => RunLegacyProjectMigration(user)));
-        try
-        {
-            await migration.Value;
-        }
-        catch (Exception ex)
-        {
-            ProjectMigrations.TryRemove(new KeyValuePair<string, Lazy<Task>>(user.UserID, migration));
-            Logs.Error($"[AudioLab] Migrating legacy DAW projects for user '{user.UserID}' failed: {ex.ReadableString()}");
-        }
-    }
-
-    /// <summary>Moves each legacy DB-stored project (embedded audio) to a file, then drops its DB row.</summary>
-    private static async Task RunLegacyProjectMigration(User user)
-    {
-        foreach (SessionHandler.GenericDataStore entry in user.GetAllGenericData(DawProjectDataName))
-        {
-            string name = entry.ID.After("///").After("///");
-            string stem = ProjectStem(name);
-            if (stem is null || string.IsNullOrEmpty(entry.Data))
-            {
-                continue;
-            }
-            string path = ProjectPath(user, stem);
-            for (int i = 2; File.Exists(path); i++)
-            {
-                path = ProjectPath(user, $"{stem}_{i}");
-            }
-            await WriteProjectFile(path, entry.Data);
-            user.DeleteGenericData(DawProjectDataName, name);
-        }
-    }
-
-    /// <summary>Save a DAW project's arrangement JSON under the user's account. Its clip audio is stored separately
-    /// (AudioLabSaveProjectAudio) and listed in the JSON's "audio" map; older projects carry it inline as "blobs".
-    /// A save whose listed audio is not all on the server is refused with "audio_missing" and the keys it lacks.</summary>
-    public static async Task<JObject> AudioLabSaveProject(Session session, JObject input)
-    {
-        try
-        {
-            string name = input["name"]?.ToString()?.Trim();
-            string json = input["project_json"]?.ToString();
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                return AudioLab.CreateErrorResponse("Missing 'name' parameter", "missing_name");
-            }
-            if (string.IsNullOrEmpty(json))
-            {
-                return AudioLab.CreateErrorResponse("Missing 'project_json' parameter", "missing_project");
-            }
-            if (json.Length > MaxProjectBytes)
-            {
-                return AudioLab.CreateErrorResponse($"Project too large ({json.Length / (1024 * 1024)}MB, max {MaxProjectBytes / (1024 * 1024)}MB)", "project_too_large");
-            }
-            string stem = ProjectStem(name);
-            if (stem is null)
-            {
-                return AudioLab.CreateErrorResponse("Project name has no usable characters", "invalid_name");
-            }
-            // Parsed before anything is written, so a malformed body leaves the saved project as it was
-            JObject parsed = JObject.Parse(json);
-            await MigrateLegacyProjects(session.User);
-            // The audio check, the JSON write and the prune run under the upload gate, so a concurrent save cannot
-            // prune audio this one has just checked, and a save never writes references to audio that is gone
-            string dir = ProjectAudioDir(session.User, name);
-            JObject audioRefs = parsed["audio"] as JObject;
-            SemaphoreSlim gate = ProjectAudioGates.GetOrAdd(dir, _ => new SemaphoreSlim(1, 1));
-            await gate.WaitAsync();
-            try
-            {
-                if (audioRefs is not null)
-                {
-                    List<string> missing = DawProjectAudio.MissingKeys(dir, audioRefs.Properties().Select(p => p.Name));
-                    if (missing.Count > 0)
-                    {
-                        JObject refused = AudioLab.CreateErrorResponse($"{missing.Count} clip(s) of this project are no longer on the server", "audio_missing");
-                        refused["missing"] = new JArray(missing);
-                        return refused;
-                    }
-                }
-                await WriteProjectFile(ProjectPath(session.User, stem), json);
-                // Audio stored beside the project that this version no longer uses goes (projects with inline audio keep none)
-                if (audioRefs is not null)
-                {
-                    HashSet<string> keep = [.. audioRefs.Properties().Select(p => p.Name)];
-                    DawProjectAudio.Prune(dir, keep);
-                }
-            }
-            finally
-            {
-                gate.Release();
-            }
-            return AudioLab.CreateSuccessResponse(new JObject() { ["name"] = name, ["size"] = json.Length });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] SaveProject failed: {ex.Message}");
-            return AudioLab.CreateErrorResponse($"Save failed: {ex.Message}", "save_failed");
-        }
-    }
-
-    /// <summary>Load a previously saved DAW project by name.</summary>
-    public static async Task<JObject> AudioLabLoadProject(Session session, JObject input)
-    {
-        try
-        {
-            string name = input["name"]?.ToString()?.Trim();
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                return AudioLab.CreateErrorResponse("Missing 'name' parameter", "missing_name");
-            }
-            await MigrateLegacyProjects(session.User);
-            string stem = ProjectStem(name);
-            string path = stem is null ? null : ProjectPath(session.User, stem);
-            if (path is null || !File.Exists(path))
-            {
-                return AudioLab.CreateErrorResponse($"No project named '{name}'", "not_found");
-            }
-            string json = await File.ReadAllTextAsync(path);
-            return AudioLab.CreateSuccessResponse(new JObject() { ["name"] = name, ["project_json"] = json });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] LoadProject failed: {ex.Message}");
-            return AudioLab.CreateErrorResponse($"Load failed: {ex.Message}", "load_failed");
-        }
-    }
-
-    /// <summary>List the user's saved DAW project names.</summary>
-    public static async Task<JObject> AudioLabListProjects(Session session, JObject input)
-    {
-        try
-        {
-            await MigrateLegacyProjects(session.User);
-            List<string> names = [.. Directory.EnumerateFiles(ProjectDir(session.User), "*.json").Select(Path.GetFileNameWithoutExtension).Order()];
-            return AudioLab.CreateSuccessResponse(new JObject() { ["projects"] = JArray.FromObject(names) });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] ListProjects failed: {ex.Message}");
-            return AudioLab.CreateErrorResponse($"List failed: {ex.Message}", "list_failed");
-        }
-    }
-
-    /// <summary>Delete a saved DAW project.</summary>
-    public static async Task<JObject> AudioLabDeleteProject(Session session, JObject input)
-    {
-        try
-        {
-            string name = input["name"]?.ToString()?.Trim();
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                return AudioLab.CreateErrorResponse("Missing 'name' parameter", "missing_name");
-            }
-            await MigrateLegacyProjects(session.User);
-            string stem = ProjectStem(name);
-            if (stem is not null)
-            {
-                File.Delete(ProjectPath(session.User, stem));
-                DawProjectAudio.DeleteAll(DawProjectAudio.AudioDir(ProjectDir(session.User), stem));
-            }
-            return AudioLab.CreateSuccessResponse(new JObject() { ["name"] = name });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] DeleteProject failed: {ex.Message}");
-            return AudioLab.CreateErrorResponse($"Delete failed: {ex.Message}", "delete_failed");
-        }
-    }
-
-    /// <summary>The audio folder of a named project, or null when the name has no usable characters.</summary>
-    private static string ProjectAudioDir(User user, string name)
-    {
-        string stem = string.IsNullOrWhiteSpace(name) ? null : ProjectStem(name.Trim());
-        return stem is null ? null : DawProjectAudio.AudioDir(ProjectDir(user), stem);
-    }
-
-    /// <summary>Store one clip's audio for a DAW project ({name, key, audio_b64}), as a file beside the project.</summary>
-    public static async Task<JObject> AudioLabSaveProjectAudio(Session session, JObject input)
-    {
-        try
-        {
-            await MigrateLegacyProjects(session.User);
-            string dir = ProjectAudioDir(session.User, input["name"]?.ToString());
-            string key = DawProjectAudio.SafeKey(input["key"]?.ToString());
-            string b64 = input["audio_b64"]?.ToString();
-            if (dir is null || key is null || string.IsNullOrEmpty(b64))
-            {
-                return AudioLab.CreateErrorResponse("name, key (letters, digits, - and _) and audio_b64 are required", "invalid_request");
-            }
-            if (b64.Length / 4L * 3 > DawProjectAudio.MaxFileBytes)
-            {
-                return AudioLab.CreateErrorResponse($"One clip's audio is over {DawProjectAudio.MaxFileBytes / (1024 * 1024)} MB", "audio_too_large");
-            }
-            byte[] data = Convert.FromBase64String(b64);
-            SemaphoreSlim gate = ProjectAudioGates.GetOrAdd(dir, _ => new SemaphoreSlim(1, 1));
-            await gate.WaitAsync();
-            try
-            {
-                long others = DawProjectAudio.List(dir).Where(kv => kv.Key != key).Sum(kv => kv.Value);
-                if (others + data.Length > DawProjectAudio.MaxProjectBytes)
-                {
-                    return AudioLab.CreateErrorResponse($"The project's audio would pass {DawProjectAudio.MaxProjectBytes / (1024 * 1024 * 1024)} GB", "project_too_large");
-                }
-                await DawProjectAudio.Write(dir, key, data);
-            }
-            finally
-            {
-                gate.Release();
-            }
-            return AudioLab.CreateSuccessResponse(new JObject() { ["key"] = key, ["size"] = data.Length });
-        }
-        catch (FormatException)
-        {
-            return AudioLab.CreateErrorResponse("audio_b64 is not valid base64", "invalid_request");
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] SaveProjectAudio failed: {ex.Message}");
-            return AudioLab.CreateErrorResponse($"Saving the audio failed: {ex.Message}", "save_failed");
-        }
-    }
-
-    /// <summary>Load one clip's audio of a DAW project ({name, key}) as base64.</summary>
-    public static async Task<JObject> AudioLabLoadProjectAudio(Session session, JObject input)
-    {
-        try
-        {
-            await MigrateLegacyProjects(session.User);
-            string dir = ProjectAudioDir(session.User, input["name"]?.ToString());
-            string key = DawProjectAudio.SafeKey(input["key"]?.ToString());
-            if (dir is null || key is null)
-            {
-                return AudioLab.CreateErrorResponse("name and key are required", "invalid_request");
-            }
-            byte[] data = await DawProjectAudio.Read(dir, key);
-            if (data is null)
-            {
-                return AudioLab.CreateErrorResponse($"The project has no audio '{key}'", "not_found");
-            }
-            return AudioLab.CreateSuccessResponse(new JObject() { ["key"] = key, ["audio_b64"] = Convert.ToBase64String(data) });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] LoadProjectAudio failed: {ex.Message}");
-            return AudioLab.CreateErrorResponse($"Loading the audio failed: {ex.Message}", "load_failed");
-        }
-    }
-
-    /// <summary>List the audio a DAW project holds ({name}) as key to size, so a save uploads only what is missing.</summary>
-    public static async Task<JObject> AudioLabListProjectAudio(Session session, JObject input)
-    {
-        try
-        {
-            await MigrateLegacyProjects(session.User);
-            string dir = ProjectAudioDir(session.User, input["name"]?.ToString());
-            if (dir is null)
-            {
-                return AudioLab.CreateErrorResponse("name is required", "invalid_request");
-            }
-            JObject audio = [];
-            foreach ((string key, long size) in DawProjectAudio.List(dir))
-            {
-                audio[key] = size;
-            }
-            return AudioLab.CreateSuccessResponse(new JObject() { ["audio"] = audio });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] ListProjectAudio failed: {ex.Message}");
-            return AudioLab.CreateErrorResponse($"Listing the audio failed: {ex.Message}", "list_failed");
-        }
-    }
-
-    #endregion
 
     #region Generic Provider Processing
 
@@ -1127,8 +797,7 @@ public static class AudioLabAPI
     /// planning alone turns the edit loop from minutes into seconds. Arguments here are ENGINE names, not the
     /// T2I parameter names the Generate path uses: <c>genre</c> carries the style, <c>prompt</c> the lyrics.</para>
     ///
-    /// <para>Guarded by the audio-processing permission rather than the DAW-project one: this loads the model
-    /// and runs it on the GPU, which is exactly what that permission is for.</para></summary>
+    /// <para>Planning loads a model on the GPU and requires audio processing permission.</para></summary>
     public static async Task<JObject> AudioLabPlanScore(Session session, JObject input)
     {
         try
@@ -1259,54 +928,6 @@ public static class AudioLabAPI
         {
             Logs.Error($"[AudioLab] Score transcription failed: {ex}");
             return AudioLab.CreateErrorResponse(ex.Message, "transcribe_failed");
-        }
-    }
-
-    /// <summary>Reports whether LLM-assisted score editing can run, so the Score tab can offer it or explain
-    /// why it cannot.
-    ///
-    /// <para>Swarm core has no usable LLM API: <c>LLMAPI.cs</c> exists but <c>Register()</c> is never called and
-    /// both of its endpoints throw, so text generation only exists when the separate LLMAssistant extension is
-    /// installed. Asking the API registry rather than the extension list checks the exact route we intend to
-    /// call, and it is answered per request because extensions initialise in directory order — LLMAssistant may
-    /// not have registered anything yet when AudioLab starts.</para></summary>
-    public static async Task<JObject> AudioLabScoreCapabilities(Session session, JObject input)
-    {
-        await Task.CompletedTask;
-        return new JObject
-        {
-            ["success"] = true,
-            ["llm_available"] = API.APIHandlers.ContainsKey("llmassistanttestinstruction"),
-            ["soundfont_notes"] = ScoreSoundfont.InstalledCount(),
-            ["soundfont_total"] = ScoreSoundfont.NoteNames.Length
-        };
-    }
-
-    /// <summary>Downloads the piano samples the Score tab auditions with, so it stops reaching out to a GitHub
-    /// Pages host on every machine that has not cached them.
-    ///
-    /// <para>Polling <see cref="AudioLabScoreCapabilities"/> while this runs is how the tab shows progress:
-    /// each note becomes readable as it lands, and the count is the truth about what is installed.</para></summary>
-    public static async Task<JObject> AudioLabFetchSoundfont(Session session, JObject input)
-    {
-        try
-        {
-            (int fetched, List<string> failed) = await ScoreSoundfont.FetchAsync();
-            int installed = ScoreSoundfont.InstalledCount();
-            Logs.Info($"[AudioLab] Score soundfont: {installed}/{ScoreSoundfont.NoteNames.Length} notes installed ({fetched} fetched).");
-            return new JObject
-            {
-                ["success"] = true,
-                ["installed"] = installed,
-                ["total"] = ScoreSoundfont.NoteNames.Length,
-                ["fetched"] = fetched,
-                ["failed"] = new JArray(failed.Cast<object>().ToArray())
-            };
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] Score soundfont download failed: {ex}");
-            return AudioLab.CreateErrorResponse(ex.Message, "soundfont_failed");
         }
     }
 

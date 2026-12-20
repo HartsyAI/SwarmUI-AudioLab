@@ -606,10 +606,6 @@ curl -s -H "Content-Type: application/json" -X POST http://localhost:7801/API/Au
 | `AudioLabInstallAllModels` | WebSocket | `audio_manage_backends` | `provider_id` |
 | `AudioLabUninstallEngine` | POST | `audio_manage_backends` | `provider_id`, `delete_weights`, `model_id` |
 | `AudioLabRemoveAllModels` | POST | `audio_manage_backends` | `provider_id` |
-| `AudioLabSaveProject` | POST | `audio_daw_projects` | `name`, `project_json` |
-| `AudioLabLoadProject` | POST | `audio_daw_projects` | `name` |
-| `AudioLabListProjects` | POST | `audio_daw_projects` | none |
-| `AudioLabDeleteProject` | POST | `audio_daw_projects` | `name` |
 | `AudioLabWakeStatus` | POST | `audio_wake_listen` | none |
 | `AudioLabWakeEvents` | WebSocket | `audio_wake_listen` | none |
 | `AudioLabWakeRecentDetections` | POST | `audio_wake_listen` | none |
@@ -640,7 +636,7 @@ AudioLab registers its permissions in an **AudioLab** group, so you can grant th
 | `audio_process` | Power users | Running audio through any provider |
 | `audio_manage_backends` | Power users | Installing and removing engines and model weights |
 | `audio_check_status` | Power users | Listing engines and reading provider status |
-| `audio_daw_projects` | Users | Saving and loading personal DAW projects |
+| `audio_app_access` | Users | Access to the standalone app through the proxy when enabled |
 | `audio_wake_listen` | Users | Reading wake status and subscribing to detections |
 | `audio_wake_manage` | Power users | Starting and stopping the listener, training words, enrolling speakers |
 
