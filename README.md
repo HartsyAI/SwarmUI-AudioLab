@@ -3,11 +3,11 @@
 AudioLab adds speech synthesis, transcription, music and sound generation, voice conversion,
 stem separation and voice tools to [SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI).
 For multitrack editing and projects, use the separate [AudioLab app](https://github.com/HartsyAI/AudioLab).
-Generate and Voice Agent work independently of that app.
+Generate and Voice Agent work independently of that app. The extension has no editor tab or project storage.
+It leaves any existing project files untouched. The standalone app does not import those files.
 
-Everything runs **in process as pure C#** on the [HartsyInference](https://www.nuget.org/packages/HartsyInference)
-engine, which ships with the extension as a NuGet dependency. There is no Python, no virtual environment, and no
-Docker, and nothing to install beyond the extension itself.
+The extension runs inference in the SwarmUI process with [HartsyInference](https://www.nuget.org/packages/HartsyInference).
+The extension build restores the engine from NuGet.
 
 ## Contents
 
@@ -44,9 +44,9 @@ Docker, and nothing to install beyond the extension itself.
 - `ffmpeg` on your PATH, for audio decode and encode and for the video plus audio endpoints.
 - A CUDA or Vulkan GPU is recommended. Several models (Kokoro, Piper, Pocket TTS, Moonshine) run acceptably on CPU.
 
-That is the whole list. The inference engine is a NuGet package AudioLab depends on directly, so it is restored and
-copied into the extension's own output when the extension builds. There is nothing to install alongside it, and no
-other extension to add.
+Voice Agent also needs [LLMAssistant](https://github.com/HartsyAI/SwarmUI-LLMAssistant), a configured language
+model and permission to use the microphone. Browsers require a secure context such as HTTPS or localhost
+for microphone capture.
 
 Audio weights are stored under your Swarm model root, in `<ModelRoot>/audio`. There is no separate path setting to
 keep in sync: AudioLab follows `Server` > `Server Configuration` > `Paths` > `ModelRoot`.
@@ -398,8 +398,8 @@ and spoken audio back, with barge-in (talk over the reply to interrupt it).
 It runs on the engine's `HartsyInference.Voice` package -- the same session shape the phone-call voice agent
 uses -- but answers through **LLMAssistant** instead of a local model: every turn is a loopback call to
 LLMAssistant's own streaming route on the same SwarmUI process, so your reply comes from your own configured
-assistant, its tools, and its permissions. **Installing LLMAssistant is required for this tab to answer** (the
-mic, transport and transcript still work without it; you will just get an error instead of a reply).
+assistant, its tools, and its permissions. If the model or extension is missing, the tab explains what to
+configure before starting a call.
 
 What the call view shows:
 
@@ -633,7 +633,7 @@ AudioLab registers its permissions in an **AudioLab** group, so you can grant th
 
 | Permission | Default | Covers |
 | --- | --- | --- |
-| `audio_process` | Power users | Running audio through any provider |
+| `audio_process` | Power users | Running audio providers and Voice Agent calls |
 | `audio_manage_backends` | Power users | Installing and removing engines and model weights |
 | `audio_check_status` | Power users | Listing engines and reading provider status |
 | `audio_app_access` | Users | Access to the standalone app through the proxy when enabled |
