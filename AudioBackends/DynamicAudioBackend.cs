@@ -957,7 +957,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
         {
             // Streaming TTS always saves as WAV — chunks are PCM-concatenated in C#.
             // Output format param applies to single-shot generation only.
-            byte[] finalWav = AudioIo.JoinWav(pcmChunks);
+            byte[] finalWav = AudioClipCodec.JoinWav(pcmChunks);
             AudioFile finalAudio = new(finalWav, MediaType.AudioWav);
             takeOutput(finalAudio);  // Real output — saved to disk
 
@@ -1015,7 +1015,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     continue;
                 }
 
-                AudioBuffer audio = AudioIo.FromChunk(chunk);
+                AudioBuffer audio = AudioClipCodec.FromChunk(chunk);
                 pcmChunks.Add(audio);
                 totalDuration += audio.Seconds;
                 chunkIndex++;
@@ -1051,7 +1051,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
         if (pcmChunks.Count > 0)
         {
-            byte[] finalWav = AudioIo.JoinWav(pcmChunks);
+            byte[] finalWav = AudioClipCodec.JoinWav(pcmChunks);
             // Before the output: its metadata is captured as it is taken.
             RecordSpeechTurns(turns is null ? null : SpeechTurnJson.ToJson(turns), user_input);
             takeOutput(new AudioFile(finalWav, MediaType.AudioWav));

@@ -1,3 +1,4 @@
+using HartsyInference.Audio.Io;
 using System.IO;
 using System.Net.WebSockets;
 using System.Text;
@@ -18,10 +19,6 @@ namespace Hartsy.Extensions.AudioLab.AudioAPI;
 [API.APIClass("Browser voice agent: a real-time WebSocket session over HartsyInference.Voice, answered through LLMAssistant.")]
 public static class VoiceSessionEndpoints
 {
-    /// <summary>How often the outbound pump checks for new reply audio. Matches the engine's own sender cadence
-    /// (eg <c>PhoneLinkServer</c>'s 20 ms ticks) and <see cref="VoiceAgentOptions.OutboundSampleRate"/>'s frame math.</summary>
-    private static readonly TimeSpan PumpInterval = TimeSpan.FromMilliseconds(20);
-
     /// <summary>Cap on one assembled inbound binary (audio) message: about 1 second of mono PCM16 at 48 kHz (the
     /// highest <c>inputRate</c> a real browser is likely to offer), several times over any sane 20 ms capture
     /// frame. <c>audio_process</c> defaults to power-users, not admins, so this bounds what any authenticated
@@ -32,13 +29,8 @@ public static class VoiceSessionEndpoints
     /// are a handful of bytes; this is generous headroom, not a working budget.</summary>
     internal const int MaxInboundControlMessageBytes = 16 * 1024;
 
-    /// <summary>Shape of <see cref="VoiceAgentSession.ReadOutbound(Span{float}, out int)"/>, extracted so
-    /// <see cref="PumpOutboundAsync"/> can be driven by a fake in <c>VoiceSessionEndpointsPumpTests</c> instead
-    /// of a real session.</summary>
-    internal delegate int ReadOutboundDelegate(Span<float> destination, out int turnId);
-
     /// <summary>Shape of <see cref="VoiceAgentSession.PushInbound(ReadOnlySpan{float})"/>, extracted for the same
-    /// reason as <see cref="ReadOutboundDelegate"/>: <c>VoiceSessionEndpointsReceiveTests</c> drives
+    /// reason as <see cref="VoicePlayback.ReadSamples"/>: <c>VoiceSessionEndpointsReceiveTests</c> drives
     /// <see cref="ReceiveInboundAsync"/> with a fake socket and a recording delegate instead of a real session
     /// (a <see cref="ReadOnlySpan{T}"/> parameter cannot be a generic delegate's type argument, hence the named
     /// delegate rather than a plain <see cref="Action{T}"/>).</summary>
@@ -319,35 +311,10 @@ public static class VoiceSessionEndpoints
         }
     }
 
-    /// <summary>Reads reply audio in ~20 ms steps and sends it as turn-tagged binary frames; never blocks the
-    /// session's own audio threads (<see cref="VoiceAgentSession.ReadOutbound(Span{float}, out int)"/> never
-    /// blocks, and returns one turn's audio at most per call, stopping where the turn changes -- so every frame
-    /// this sends carries exactly the turn id that produced its samples, never two turns under one tag). Drops
-    /// anything tagged at or below the last barge-in's turn, mirroring the engine's own voice-host sender -- the
-    /// flush window the engine's docs describe can hand a tagged straggler to a reader an instant before the
-    /// producer notices the flush moved again. Internal, and <paramref name="readOutbound"/> is a delegate rather
-    /// than a <see cref="VoiceAgentSession"/> directly, so <c>VoiceSessionEndpointsPumpTests</c> can drive this
-    /// with a fake read instead of a real session.</summary>
-    internal static async Task PumpOutboundAsync(ReadOutboundDelegate readOutbound, int outboundSampleRate,
-        Func<int> lastFlushedTurnIdRef, Func<byte[], Task> sendBinaryAsync, CancellationToken cancel)
-    {
-        int frameSamples = Math.Max(1, outboundSampleRate / 50); // 20 ms
-        float[] buffer = new float[frameSamples];
-        while (!cancel.IsCancellationRequested)
-        {
-            await Task.Delay(PumpInterval, cancel).ConfigureAwait(false);
-            int read = readOutbound(buffer, out int turnId);
-            if (read <= 0)
-            {
-                continue;
-            }
-            if (turnId != 0 && turnId <= lastFlushedTurnIdRef())
-            {
-                continue; // a stale turn's straggling audio; the client has already been told to drop this turn.
-            }
-            await sendBinaryAsync(VoiceOutboundFrame.Encode(turnId, buffer.AsSpan(0, read))).ConfigureAwait(false);
-        }
-    }
+    internal static Task PumpOutboundAsync(VoicePlayback.ReadSamples readOutbound, int outboundSampleRate,
+        Func<int> lastFlushedTurnIdRef, Func<byte[], Task> sendBinaryAsync, CancellationToken cancel) =>
+        VoicePlayback.PumpAsync(readOutbound, outboundSampleRate, lastFlushedTurnIdRef,
+            (samples, turnId) => samples.IsEmpty ? Task.CompletedTask : sendBinaryAsync(VoiceOutboundFrame.Encode(turnId, samples.Span)), cancel);
 
     /// <summary>Maps one engine event to this route's JSON event vocabulary. <paramref name="markFlushed"/> is
     /// called for a <see cref="VoiceAgentEventKind.BargeIn"/> so the outbound pump above starts dropping that

@@ -5,7 +5,7 @@ using Xunit;
 namespace Hartsy.Extensions.AudioLab.Tests;
 
 /// <summary>Unit tests for <see cref="VoiceSessionEndpoints.PumpOutboundAsync"/>, driven by a fake
-/// <see cref="VoiceSessionEndpoints.ReadOutboundDelegate"/> instead of a real <c>VoiceAgentSession</c> (which
+/// <see cref="HartsyInference.Voice.VoicePlayback.ReadSamples"/> instead of a real <c>VoiceAgentSession</c> (which
 /// needs a live engine). <c>VoiceAgentSession.ReadOutbound(Span{float}, out int)</c> itself already guarantees
 /// "one turn's audio at most per call, stopping where the turn changes" (HartsyInference.Voice 2.0.0-alpha.238);
 /// what these tests prove is that the pump's own loop passes that through faithfully -- each sent frame gets

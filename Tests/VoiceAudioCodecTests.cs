@@ -1,3 +1,5 @@
+using HartsyInference.Audio.Io;
+using HartsyInference.Audio.Streaming;
 using Hartsy.Extensions.AudioLab.AudioServices.Voice;
 using Xunit;
 
@@ -67,7 +69,7 @@ public class VoiceAudioCodecTests
     [InlineData(44100, 882)]
     public void TryComputeFrameSize_MatchesTheWorkedExamples(int inRate, int expectedFrameSize)
     {
-        bool ok = VoiceAudioFraming.TryComputeFrameSize(inRate, 16000, 64, 20, 8192, out int frameSize, out string error);
+        bool ok = StreamingResampler.TryComputeFrameSize(inRate, 16000, 64, 20, 8192, out int frameSize, out string error);
         Assert.True(ok, error);
         Assert.Equal(expectedFrameSize, frameSize);
     }
@@ -76,7 +78,7 @@ public class VoiceAudioCodecTests
     public void TryComputeFrameSize_RejectsAPathologicalRate_RatherThanReturningAHugeFrame()
     {
         // 16001 Hz is coprime-ish with 16000: down = 16001, forcing an enormous frame before anything could run.
-        bool ok = VoiceAudioFraming.TryComputeFrameSize(16001, 16000, 64, 20, 8192, out _, out string error);
+        bool ok = StreamingResampler.TryComputeFrameSize(16001, 16000, 64, 20, 8192, out _, out string error);
         Assert.False(ok);
         Assert.NotNull(error);
     }
@@ -91,14 +93,15 @@ public class VoiceAudioCodecTests
     }
 
     [Fact]
-    public void VoiceInboundResampler_At48kHz_BuffersUntilOneWholeFrame()
+    public void VoiceInboundResampler_At48kHz_WaitsForFilterContext()
     {
         Assert.True(VoiceInboundResampler.TryCreate(48000, out VoiceInboundResampler resampler, out string error), error);
         // 960 samples/frame at 48k->16k (20 ms); feeding fewer than that yields nothing yet.
         float[] partial = new float[500];
         Assert.Empty(resampler.Push(partial));
         float[] rest = new float[460];
-        float[] output = resampler.Push(rest);
+        Assert.Empty(resampler.Push(rest));
+        float[] output = resampler.Push(new float[960]);
         Assert.Equal(resampler.OutputFrameSize, output.Length);
         Assert.Equal(320, resampler.OutputFrameSize); // 960 samples at 48k is 20 ms = 320 samples at 16k.
     }
