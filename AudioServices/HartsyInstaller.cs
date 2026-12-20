@@ -60,10 +60,43 @@ public static class HartsyInstaller
 
     /// <summary>One install's settings, the files of this model's previous install, and the files it uses.</summary>
     private sealed record InstallRun(string Folder, Dictionary<string, string> Headers, Func<string, Task> OnProgress,
-        CancellationToken Cancel, HashSet<string> Owned, HashSet<string> Shared, List<string> Used, List<string> Created);
+        CancellationToken Cancel, Ownership Ownership, Dictionary<string, string> Hashes, List<string> Used, List<string> Created);
 
-    /// <summary>Where install records live, under the audio models root.</summary>
-    private const string RecordFolder = ".hartsy-installs";
+    /// <summary>Keep verified ownership separate from earlier unverified file lists.</summary>
+    private const string RecordFolder = ".hartsy-packages";
+
+    internal sealed class Ownership
+    {
+        internal readonly HashSet<string> Owned = new(PathComparer);
+        internal readonly Dictionary<string, string> Shared = new(PathComparer);
+
+        internal bool CanReplace(string path, string digest)
+            => Owned.Contains(path) && (!Shared.TryGetValue(path, out string required)
+                || (required != null && string.Equals(required, digest, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Every other consumer must agree on a file's digest before a repair may replace it.</summary>
+    internal static Ownership ReadOwnership(string root, string receipt)
+    {
+        Ownership result = new();
+        foreach (string record in AllRecords(root))
+        {
+            JObject data = JObject.Parse(File.ReadAllText(record));
+            result.Owned.UnionWith(data["owned"].Values<string>().Select(f => LocalPath(root, f)));
+            if (PathComparer.Equals(receipt, record))
+            {
+                continue;
+            }
+            foreach (string relative in data["files"].Values<string>())
+            {
+                string path = LocalPath(root, relative);
+                string hash = data["hashes"]?[relative]?.Value<string>();
+                result.Shared[path] = result.Shared.TryGetValue(path, out string other)
+                    && !string.Equals(other, hash, StringComparison.OrdinalIgnoreCase) ? null : hash;
+            }
+        }
+        return result;
+    }
 
     /// <summary>The subfolder of a provider's weights folder that holds its cards' files.</summary>
     public const string HartsyFolder = "hartsy";
@@ -102,17 +135,8 @@ public static class HartsyInstaller
             string folder = Path.Combine(AudioWeights.WeightsDirectory(AudioProviderRegistry.GetById(HartsyRepacks.FolderOwner(provider.Id)) ?? provider), HartsyFolder);
             folder = LocalPath(root, Path.GetRelativePath(root, folder));
             string receipt = RecordPath(root, provider.Id, modelId);
-            HashSet<string> owned = new(PathComparer);
-            HashSet<string> shared = new(PathComparer);
-            foreach (string record in AllRecords(root))
-            {
-                owned.UnionWith(ReadRecordFiles(record, "owned").Select(f => LocalPath(root, f)));
-                if (!PathComparer.Equals(receipt, record))
-                {
-                    shared.UnionWith(ReadRecordFiles(record).Select(f => LocalPath(root, f)));
-                }
-            }
-            InstallRun run = new(folder, headers, onProgress, cancel, owned, shared, [], created);
+            Ownership ownership = ReadOwnership(root, receipt);
+            InstallRun run = new(folder, headers, onProgress, cancel, ownership, new(PathComparer), [], created);
             long bytes = manifest.Companions.Append(manifest.Main).GroupBy(f => f.Sha256).Sum(g => g.First().Size.Value);
             await AudioWeights.Report(onProgress, $"Checking {manifest.Title} on Hartsy ({bytes / 1048576d:N1} MiB before reuse)...");
             Dictionary<string, string> weightPaths = new(StringComparer.Ordinal);
@@ -168,7 +192,7 @@ public static class HartsyInstaller
             cancel.ThrowIfCancellationRequested();
             await AudioEngineBridge.VerifyLocalAsync(provider.Id, modelId, cancel).ConfigureAwait(false);
             cancel.ThrowIfCancellationRequested();
-            WriteRecord(root, provider.Id, modelId, card, run.Used, run.Owned, requiredLinks);
+            WriteRecord(root, provider.Id, modelId, card, run.Used, run.Ownership.Owned, requiredLinks, run.Hashes);
             created.Clear();
             await AudioWeights.Report(onProgress, $"{manifest.Title} installed from Hartsy ({run.Used.Distinct().Count()} file(s), {linked} new link(s)).");
             Logs.Info($"[AudioLab] Installed '{provider.Id}/{modelId}' from Hartsy card {card}.");
@@ -510,12 +534,14 @@ public static class HartsyInstaller
         foreach (string target in targets)
         {
             run.Used.Add(target);
+            string digest = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+            run.Hashes[target] = digest;
             bool exists = File.Exists(target);
             if (exists && await File.ReadAllTextAsync(target, run.Cancel).ConfigureAwait(false) == text)
             {
                 continue;
             }
-            if (exists && (!run.Owned.Contains(target) || run.Shared.Contains(target)))
+            if (exists && !run.Ownership.CanReplace(target, digest))
             {
                 throw new IOException("A local or shared shard index cannot be replaced.");
             }
@@ -530,7 +556,7 @@ public static class HartsyInstaller
             {
                 File.Delete(temp);
             }
-            run.Owned.Add(target);
+            run.Ownership.Owned.Add(target);
             if (!exists)
             {
                 run.Created.Add(target);
@@ -551,13 +577,18 @@ public static class HartsyInstaller
     private static async Task FetchAsync(InstallRun run, CardFile file, string path)
     {
         bool exists = File.Exists(path);
-        if (await DownloadAsync(_http, file, path, run.Headers, run.Owned.Contains(path) && !run.Shared.Contains(path), run.OnProgress, run.Cancel).ConfigureAwait(false))
+        if (run.Hashes.TryGetValue(path, out string expected) && expected != file.Sha256)
+        {
+            throw new InvalidDataException($"Conflicting Hartsy files at '{file.Name}'.");
+        }
+        run.Hashes[path] = file.Sha256;
+        if (await DownloadAsync(_http, file, path, run.Headers, run.Ownership.CanReplace(path, file.Sha256), run.OnProgress, run.Cancel).ConfigureAwait(false))
         {
             if (!exists)
             {
                 run.Created.Add(path);
             }
-            run.Owned.Add(path);
+            run.Ownership.Owned.Add(path);
         }
     }
 
@@ -682,7 +713,7 @@ public static class HartsyInstaller
     }
 
     /// <summary>Records the files a model uses, relative to the audio models root.</summary>
-    internal static void WriteRecord(string root, string providerId, string modelId, string card, IEnumerable<string> files, HashSet<string> owned = null, Dictionary<string, long> links = null)
+    internal static void WriteRecord(string root, string providerId, string modelId, string card, IEnumerable<string> files, HashSet<string> owned = null, Dictionary<string, long> links = null, Dictionary<string, string> hashes = null)
     {
         string path = RecordPath(root, providerId, modelId);
         Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -693,6 +724,7 @@ public static class HartsyInstaller
             ["model_id"] = modelId,
             ["files"] = new JArray(files.Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Distinct(StringComparer.Ordinal).OrderBy(f => f, StringComparer.Ordinal)),
         };
+        JObject digests = new();
         JObject sizes = new();
         JArray managed = [];
         foreach (string relative in record["files"].Values<string>())
@@ -702,8 +734,10 @@ public static class HartsyInstaller
             {
                 managed.Add(relative);
             }
-            sizes[relative] = new FileInfo(file) is { Exists: true } info ? info.Length : 0;
+            sizes[relative] = new FileInfo(file).Length;
+            digests[relative] = hashes?[file] ?? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)));
         }
+        record["hashes"] = digests;
         record["owned"] = managed;
         record["sizes"] = sizes;
         record["links"] = JObject.FromObject(links ?? new Dictionary<string, long>());

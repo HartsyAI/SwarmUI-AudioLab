@@ -170,6 +170,8 @@ A model marked local only needs files already on disk. The manager explains why 
 ## Engines and models
 
 Use the model name in the manager to open its Hartsy card. The table lists approximate requirements.
+Kokoro requires local pronunciation files before installation. Place `misaki_us_gold.json`,
+`misaki_us_silver.json` and `cmudict.dict` in the audio model root. Other languages can require additional dictionaries.
 Whisper Turbo and Large v3 are local only until their configuration files match the checkpoints.
 
 #### Text to Speech (22 engines, 30 models)

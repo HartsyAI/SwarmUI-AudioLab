@@ -722,10 +722,11 @@ public static class AudioLabAPI
     /// <para>A provider not yet file-backed never consults the index, so for it the weights check is the only evidence
     /// and is used instead. An unavailable engine is not probed for weights at all.</para></summary>
     public static bool InstalledOnDisk(AudioProviderDefinition provider, string modelId, bool available)
-        => HartsyInstaller.HasRecord(provider.Id, modelId)
-            ? HartsyInstaller.Complete(AudioConfiguration.ModelRoot, provider.Id, modelId)
-            : AudioArtifactIndex.IsInstalled(provider.Id, modelId)
-            || (available && !provider.FileBacked && AudioEngineBridge.WeightsPresent(provider.Id, modelId));
+        => HartsyRepacks.LocalRequirement(provider.Id, AudioConfiguration.ModelRoot) == null
+            && (HartsyInstaller.HasRecord(provider.Id, modelId)
+                ? HartsyInstaller.Complete(AudioConfiguration.ModelRoot, provider.Id, modelId)
+                : AudioArtifactIndex.IsInstalled(provider.Id, modelId)
+                    || (available && !provider.FileBacked && AudioEngineBridge.WeightsPresent(provider.Id, modelId)));
 
     /// <summary>Why this provider can't be installed in this build, or null when it can. Mirrors the
     /// <c>available</c> flag AudioLabListEngines sends, so the UI's disabled state and the server's refusal

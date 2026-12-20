@@ -140,8 +140,10 @@ public class AudioFileBackedTests
     public void InstalledOnDisk_IsFalse_ForAFileBackedRowWithNoArtifact_WhileTheRowStaysAvailable()
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
+        string previous = AudioConfiguration.ModelRoot;
         try
         {
+            AudioConfiguration.ModelRoot = dir;
             AudioProviderDefinition kokoro = AudioProviderRegistry.GetById("kokoro_tts");
             Assert.Contains(kokoro.Models, m => m.Id == "default");
 
@@ -149,10 +151,16 @@ public class AudioFileBackedTests
             Assert.False(AudioLabAPI.InstalledOnDisk(kokoro, "default", available: true));
 
             AudioArtifactIndex.Admit([ScannedFile(dir, "kokoro", "kokoro_tts", "default", "main")]);
+            Assert.False(AudioLabAPI.InstalledOnDisk(kokoro, "default", available: true));
+            foreach (string file in new[] { "misaki_us_gold.json", "misaki_us_silver.json", "cmudict.dict" })
+            {
+                File.WriteAllText(Path.Combine(dir, file), "fixture");
+            }
             Assert.True(AudioLabAPI.InstalledOnDisk(kokoro, "default", available: true));
         }
         finally
         {
+            AudioConfiguration.ModelRoot = previous;
             AudioArtifactIndex.Admit([]);
             Directory.Delete(dir, recursive: true);
         }

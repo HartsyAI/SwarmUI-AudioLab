@@ -105,6 +105,47 @@ public sealed class HartsyDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedRepairRequiresAgreementAndProvenOwnership()
+    {
+        File.WriteAllBytes(Target, Payload);
+        string digest = FileSpec.Sha256;
+        string manual = Path.Combine(_root, "manual");
+        File.WriteAllBytes(manual, Payload);
+        HartsyInstaller.WriteRecord(_root, "whisper_stt", "base", "card", [Target, manual], new() { Target });
+        HartsyInstaller.WriteRecord(_root, "whisperstreaming_stt", "base", "card", [Target]);
+        File.WriteAllText(Target, "broken");
+        HartsyInstaller.Ownership ownership = HartsyInstaller.ReadOwnership(_root, "");
+        Assert.True(ownership.CanReplace(Target, digest));
+        Assert.False(ownership.CanReplace(Target, new string('f', 64)));
+        Assert.False(ownership.CanReplace(manual, digest));
+        using HttpClient client = new(new Handler(_ => Ok()));
+        Assert.True(await Download(client, FileSpec, ownership.CanReplace(Target, digest)));
+        Assert.Equal(Payload, File.ReadAllBytes(Target));
+        HartsyInstaller.WriteRecord(_root, "other", "base", "other", [Target], hashes: new() { [Target] = new string('0', 64) });
+        Assert.False(HartsyInstaller.ReadOwnership(_root, "").CanReplace(Target, digest));
+    }
+
+    [Fact]
+    public void OldFileListsCannotAuthorizeOverwriteOrDeletion()
+    {
+        string old = Directory.CreateDirectory(Path.Combine(_root, ".hartsy-installs", "whisper_stt")).FullName;
+        File.WriteAllText(Path.Combine(old, "base.json"), new JObject { ["files"] = new JArray("config.json") }.ToString());
+        Assert.False(HartsyInstaller.ReadOwnership(_root, "").CanReplace(Target, FileSpec.Sha256));
+        Assert.False(HartsyInstaller.Complete(_root, "whisper_stt", "base"));
+    }
+
+    [Fact]
+    public void KokoroNeedsLocalFrontendEvenWithItsCard()
+    {
+        foreach (string name in new[] { "misaki_us_gold.json", "misaki_us_silver.json", "cmudict.dict" })
+        {
+            Assert.Contains(name, HartsyRepacks.LocalRequirement("kokoro_tts", _root));
+            File.WriteAllText(Path.Combine(_root, name), "fixture");
+        }
+        Assert.Null(HartsyRepacks.LocalRequirement("kokoro_tts", _root));
+    }
+
+    [Fact]
     public void RejectsIncompleteOrAmbiguousManifests()
     {
         string id = Guid.NewGuid().ToString();

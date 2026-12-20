@@ -43,7 +43,7 @@ public class LiveInstallTests
     {
         using HttpClient client = new(new SocketsHttpHandler { AllowAutoRedirect = false });
         ConcurrentBag<string> errors = new();
-        await Parallel.ForEachAsync(HartsyRepacks.All().Where(r => HartsyRepacks.InstallIssue(r.ProviderId,r.ModelId)==null)
+        await Parallel.ForEachAsync(HartsyRepacks.All().Where(r => HartsyRepacks.PackageIssue(r.ProviderId,r.ModelId)==null)
             .Select(r=>r.CardId).Distinct(), new ParallelOptions { MaxDegreeOfParallelism = 5 }, async (card,cancel) =>
         {
             try
