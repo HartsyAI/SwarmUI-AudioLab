@@ -416,6 +416,7 @@ function audioLabLoadEngines(callback) {
 /** Renders the engine manager section into the given container element. */
 function audioLabRenderEngineManager(container, engines) {
     container.innerHTML = '';
+    container.appendChild(AudioLabInstaller.controls());
     let header = createDiv(null, 'audiolab-engine-section-header');
     header.innerHTML = `<b>${translate('Available Engines')}</b>`;
     container.appendChild(header);

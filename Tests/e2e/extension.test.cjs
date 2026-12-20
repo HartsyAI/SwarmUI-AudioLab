@@ -9,7 +9,7 @@ const { chromium } = require('playwright-core');
 /** Serve only the browser fixtures and extension assets on an ephemeral loopback origin for AudioWorklet. */
 function createFixture() {
     let read = path => readFileSync(join(__dirname, '../..', path), 'utf8');
-    let scripts = ['Assets/audio-voice-state.js', 'Assets/audio-voice.js', 'Assets/audio-integration.js',
+    let scripts = ['Assets/audio-voice-state.js', 'Assets/audio-voice.js', 'Assets/audio-integration.js', 'Assets/audio-send.js',
         'Assets/audio-wakeword.js', 'Tests/e2e/voice-fake-socket.js'];
     let files = new Map();
     for (let path of [...scripts, 'Assets/audio-voice-worklet.js', 'Assets/audio-lab.css']) {
@@ -23,6 +23,7 @@ function createFixture() {
             let featureSetChangers = [], hideParamCallbacks = [], backendsRevisedCallbacks = [], sessionReadyCallbacks = [];
             let gen_param_types = [], currentModelHelper = { curArch: 'kokoro_tts' }, session_id = 'test';
             let mainGenHandler = { doGenerate: () => 'generate', internalHandleData: () => 'result' };
+            function registerMediaButton() {}
             function translate(s) { return s; }
             function reviseBackendFeatureSet() {}
             function hideUnsupportableParams() {}
@@ -70,6 +71,19 @@ test('Generate works independently and a voice call survives tab changes', async
         featureSetChangers[0]()[0].includes('audiolab_tts'), mainGenHandler.doGenerate(),
         mainGenHandler.internalHandleData({}), typeof WakeWordUI.start
     ]), [true, 'generate', 'result', 'function']);
+
+    // DAW actions stay available even with no inference engines installed, including after a refresh.
+    await page.evaluate(() => {
+        let manager = document.body.appendChild(document.createElement('div'));
+        audioLabRenderEngineManager(manager, []);
+        audioLabRenderEngineManager(manager, []);
+    });
+    assert.equal(await page.getByRole('button', { name: 'Open AudioLab', exact: true }).count(), 1);
+    await page.getByRole('button', { name: 'Install AudioLab DAW' }).click();
+    let dialog = page.getByRole('dialog', { name: 'Install AudioLab DAW' });
+    await dialog.getByRole('button', { name: 'macOS or Linux' }).waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
 
     for (let [arch, required, excluded] of [
         ['breeze_tts', ['breeze_tts_params', 'tts_voice_ref'], ['controlfoley_sfx_params']],

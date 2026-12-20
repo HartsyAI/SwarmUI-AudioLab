@@ -387,8 +387,8 @@
     bottom: 1rem;
     right: 1rem;
     max-width: min(26rem, 92vw);
-    background: var(--background-color, #202329);
-    color: var(--text-color, #eee);
+    background: var(--background, #202329);
+    color: var(--text, #eee);
     border: 1px solid currentColor;
     border-radius: .4rem;
     padding: .8rem;
@@ -396,4 +396,28 @@
 }
 .audiolab-send .basic-button {
     margin-left: .5rem;
+}
+
+.audiolab-daw-actions {
+    display: flex;
+    gap: .5rem;
+    margin: 0 0 .75rem;
+    flex-wrap: wrap;
+}
+.audiolab-install {
+    color: var(--text);
+    background: var(--background);
+    border: 1px solid var(--border-color);
+    border-radius: .4rem;
+    width: min(30rem, 92vw);
+    padding: 1.3rem;
+}
+.audiolab-install::backdrop {
+    background: rgb(0 0 0 / 50%);
+}
+.audiolab-install .basic-button {
+    margin: 0 .5rem .75rem 0;
+}
+.audiolab-install a {
+    margin-right: 1rem;
 }
