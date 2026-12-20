@@ -57,7 +57,7 @@ public sealed class MiniMaxMusic3Provider : IAudioProviderSource
             Id = id,
             Name = name,
             Description = description,
-            SourceUrl = $"https://huggingface.co/{Repo}",
+            CacheRepo = $"{Repo}",
             License = "CC-BY-NC-4.0",
             EstimatedSize = size,
             EstimatedVram = vram,

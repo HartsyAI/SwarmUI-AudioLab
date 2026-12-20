@@ -36,11 +36,11 @@ public enum AudioEngineService
 }
 
 /// <summary>One AudioLab provider's binding to the Engine: which typed service runs it, which Engine catalog id
-/// it resolves to, and whether the Engine downloads its weights itself (HuggingFace cache) or expects a
+/// it resolves to, and whether the Engine resolves weights in its shared cache or expects a
 /// user-placed checkpoint under <c>{Models}/audio/…</c>.</summary>
 /// <param name="EngineId">Engine audio-catalog id — the part before ':' in an Engine model token.</param>
 /// <param name="Service">The Engine service that runs this provider.</param>
-/// <param name="ManagesOwnWeights">True when the Engine HF-auto-downloads the weights on first load.</param>
+/// <param name="ManagesOwnWeights">True when files live in the shared engine cache.</param>
 public sealed record AudioEngineBinding(string EngineId, AudioEngineService Service, bool ManagesOwnWeights);
 
 /// <summary>Runs full-duplex conversations one at a time. The engine allows one open conversation per loaded model and refuses a second, so two answers asked
@@ -96,7 +96,7 @@ public static class AudioEngineBridge
         ["neutts_tts"] = new AudioEngineBinding("neutts", AudioEngineService.Speech, true),
         ["fishspeech_tts"] = new AudioEngineBinding("fishspeech", AudioEngineService.Speech, true),
         ["fishaudio_tts"] = new AudioEngineBinding("fishaudio", AudioEngineService.Speech, true),
-        // Each model id is an engine variant token (native, int4); each model's SourceUrl names its own weights repo.
+        // Each model id is an engine variant token (native, int4); each model's CacheRepo names its own weights repo.
         ["fishaudio_drama3_tts"] = new AudioEngineBinding("fishaudio-drama3", AudioEngineService.Speech, true),
         // Full-duplex speech to speech: it answers a recording of the user (or a live microphone), so the engine runs it through its duplex entry points.
         ["haru_s2s"] = new AudioEngineBinding("haru", AudioEngineService.Duplex, true),
@@ -128,22 +128,18 @@ public static class AudioEngineBridge
         ["heartlib_music"] = new AudioEngineBinding("heartmula", AudioEngineService.Music, true),
         ["stableaudio_music"] = new AudioEngineBinding("stableaudio", AudioEngineService.Music, true),
         ["controlfoley_sfx"] = new AudioEngineBinding("controlfoley", AudioEngineService.Music, true),
-        // Self-downloading: the engine fetches the diffusers-format subfolders on first generation.
+        // The engine resolves diffusers-format subfolders.
         ["minimax_music3"] = new AudioEngineBinding("minimaxmusic3", AudioEngineService.Music, true),
         // Voice conversion.
         ["rvc_clone"] = new AudioEngineBinding("rvc", AudioEngineService.VoiceConversion, false),
         ["openvoice_clone"] = new AudioEngineBinding("openvoice", AudioEngineService.VoiceConversion, true),
         // Effects.
-        // FxCatalog.EnsureDemucsPathAsync auto-downloads both variants from Meta's public CDN on first load.
+        // Demucs uses the engine cache.
         ["demucs_fx"] = new AudioEngineBinding("demucs", AudioEngineService.Separate, true),
         ["resemble_enhance_fx"] = new AudioEngineBinding("resemble-enhance", AudioEngineService.Enhance, true),
     };
 
-    /// <summary>Engine-managed providers whose weights the Engine fetches from a HuggingFace repo that the
-    /// provider's <c>SourceUrl</c> does not name (SourceUrl is a human "learn more" link, usually GitHub).
-    /// Without this the repo can't be resolved, <see cref="GetWeightLocations"/> returns nothing, and
-    /// <see cref="WeightsPresent"/> reports every model installed regardless of what's on disk.
-    /// Values must match the repo the matching engine descriptor downloads from.</summary>
+    /// <summary>Engine cache identifiers for rows without an explicit repository.</summary>
     private static readonly Dictionary<string, string> _engineWeightRepos = new(StringComparer.OrdinalIgnoreCase)
     {
         ["chatterbox_tts"] = "ResembleAI/chatterbox",
@@ -166,7 +162,7 @@ public static class AudioEngineBridge
     };
 
     /// <summary>Extra HuggingFace repos an engine-managed provider cannot run without, beyond the repo named by its
-    /// model's <c>SourceUrl</c>. <see cref="WeightsPresent"/> requires each of these to hold weights too, because
+    /// model's <c>CacheRepo</c>. <see cref="WeightsPresent"/> requires each of these to hold weights too, because
     /// the any-location heuristic would otherwise report AuK installed once only its small transformer repo (or only
     /// the shared Qwen2.5-Omni-3B encoder, which other tools also fetch) was on disk. Deliberately NOT part of
     /// <see cref="GetWeightLocations"/>, so removing one AuK variant never deletes the shared encoder.</summary>
@@ -238,7 +234,7 @@ public static class AudioEngineBridge
     public static bool IsProviderSupported(string providerId)
         => providerId is not null && _bindings.ContainsKey(providerId);
 
-    /// <summary>Whether the Engine downloads/manages this provider's weights itself (HF auto-download).</summary>
+    /// <summary>Whether the engine uses its shared cache for this provider.</summary>
     public static bool ProviderManagesOwnWeights(string providerId)
         => providerId is not null && _bindings.TryGetValue(providerId, out AudioEngineBinding binding) && binding.ManagesOwnWeights;
 
@@ -273,7 +269,7 @@ public static class AudioEngineBridge
         }
         return RunAudioRequestAsync(providerId, async () =>
         {
-            await HartsyInstaller.EnsureOnFirstUseAsync(providerId, AudioIo.Str(args, "__model_id"), cancel).ConfigureAwait(false);
+            using IDisposable localOnly = DownloadPermission.LocalOnly();
             using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
             return await DispatchAsync(providerId, binding, args, cancel).ConfigureAwait(false);
         }, cancel);
@@ -352,8 +348,9 @@ public static class AudioEngineBridge
             {
                 DuplexRespondArgs respond = AudioEngineRequests.DuplexRespond(args);
                 // One conversation per loaded model: a second request waits for the first instead of being refused.
-                DuplexResult result = await DuplexRunGate.RunAsync(() => Engine.Speech
-                    .RespondAsync(spec, respond.Request, respond.User, respond.TailSeconds, cancel), cancel).ConfigureAwait(false);
+                DuplexResult result = await DuplexRunGate.RunAsync(() =>
+                    HartsyInstaller.TrackConversionAsync(providerId, AudioIo.Str(args, "__model_id"), () => Engine.Speech
+                        .RespondAsync(spec, respond.Request, respond.User, respond.TailSeconds, cancel)), cancel).ConfigureAwait(false);
                 return DuplexAudio(result, respond.Stereo);
             }
             default:
@@ -393,7 +390,7 @@ public static class AudioEngineBridge
         }
         try
         {
-            await HartsyInstaller.EnsureOnFirstUseAsync(providerId, AudioIo.Str(args, "__model_id"), cancel).ConfigureAwait(false);
+            using IDisposable localOnly = DownloadPermission.LocalOnly();
             using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
             ModelSpec spec = BuildSpec(providerId, binding, args);
             return AudioIo.ScoreTranscript(await Engine.Transcribe
@@ -425,7 +422,7 @@ public static class AudioEngineBridge
         }
         try
         {
-            await HartsyInstaller.EnsureOnFirstUseAsync(providerId, AudioIo.Str(args, "__model_id"), cancel).ConfigureAwait(false);
+            using IDisposable localOnly = DownloadPermission.LocalOnly();
             using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
             ModelSpec spec = BuildSpec(providerId, binding, args);
             MusicRequest request = LimitedMusicRequest(providerId, binding, args, out MusicDuration duration);
@@ -505,7 +502,7 @@ public static class AudioEngineBridge
         {
             throw new InvalidOperationException($"Provider '{providerId}' has no native streaming Engine binding.");
         }
-        await HartsyInstaller.EnsureOnFirstUseAsync(providerId, AudioIo.Str(args, "__model_id"), cancel).ConfigureAwait(false);
+        using IDisposable localOnly = DownloadPermission.LocalOnly();
         // Held until the caller stops enumerating, so a stream that is still speaking counts as in use.
         using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
         ModelSpec spec = BuildSpec(providerId, binding, args);
@@ -595,47 +592,23 @@ public static class AudioEngineBridge
         }
     }
 
-    /// <summary>Prefetches an HF-auto-download provider's weights ahead of the first generation.
-    ///
-    /// <para><b>Engine gap:</b> the Engine exposes no public "ensure/prefetch this audio model" API — its audio
-    /// catalogs and their repo resolution are internal, and the only way to pull the weights is to load the model,
-    /// which is reachable only through a real generation. So this reports the state truthfully instead of
-    /// pretending to download: the weights fetch inside the Engine's loader on the first generation. Restore the
-    /// install-time download (with progress) once the Engine ships a prefetch entry point.</para></summary>
-    public static async Task<JObject> EnsureWeightsAsync(string providerId, string modelId, Func<string, Task> onProgress, CancellationToken cancel)
+    /// <summary>Verify declared dependencies from disk without loading a model or fetching missing files.</summary>
+    internal static async Task VerifyLocalAsync(string providerId, string modelId, CancellationToken cancel)
     {
-        if (!_bindings.TryGetValue(providerId ?? "", out AudioEngineBinding binding))
+        using IDisposable localOnly = DownloadPermission.LocalOnly();
+        AudioEngineBinding binding = _bindings[providerId];
+        if (binding.ManagesOwnWeights)
         {
-            return AudioIo.Error($"Provider '{providerId}' is not supported by the in-process audio engine yet.");
-        }
-        cancel.ThrowIfCancellationRequested();
-        if (!binding.ManagesOwnWeights)
-        {
-            onProgress?.Invoke($"Place the '{modelId ?? binding.EngineId}' checkpoint; it loads on first generation.");
-            return new JObject { ["success"] = true };
-        }
-        ModelSpec spec = BuildSpec(providerId, binding, new Dictionary<string, object> { ["__model_id"] = modelId ?? "" });
-        try
-        {
-            Progress<AudioFetchProgress> progress = new(p => onProgress?.Invoke($"[{p.FilesDone}/{p.FileCount}] {p.File}"));
-            ModelPrefetchResult result = await Engine.ModelPrefetch.PrefetchAsync(spec, progress, cancel).ConfigureAwait(false);
-            onProgress?.Invoke(result.Message);
-            if (!result.Supported)
+            ModelSpec spec = BuildSpec(providerId, binding, new Dictionary<string, object> { ["__model_id"] = modelId });
+            ModelPrefetchResult result = await Engine.ModelPrefetch.PrefetchAsync(spec, null, cancel).ConfigureAwait(false);
+            if (result.Supported)
             {
-                // Truthful, not fatal: the model still works, its weights just arrive on first generation.
-                return new JObject { ["success"] = true, ["prefetched"] = false, ["detail"] = result.Message };
+                return;
             }
-            AudioArtifactIdentity.WriteSidecar(result.PrimaryPath, providerId, modelId, binding.EngineId);
-            return new JObject { ["success"] = true, ["prefetched"] = true, ["files"] = result.Files.Count };
         }
-        catch (OperationCanceledException)
+        if (GetWeightLocations(providerId, modelId).Count == 0 || !WeightsPresent(providerId, modelId))
         {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab] Prefetch failed for '{providerId}/{modelId}': {ex.Message}");
-            return AudioIo.Error($"Download failed for '{modelId ?? binding.EngineId}': {ex.Message}");
+            throw new InvalidDataException("The installed files do not satisfy this model. Check its Hartsy card and dependencies.");
         }
     }
 
@@ -660,6 +633,7 @@ public static class AudioEngineBridge
             {
                 await onProgress("Converting the weights once (this can take several minutes); later starts take about 30 seconds...").ConfigureAwait(false);
             }
+            using IDisposable localOnly = DownloadPermission.LocalOnly();
             ModelSpec spec = BuildSpec(providerId, binding, WithDuplexModel(providerId, new Dictionary<string, object> { ["__model_id"] = modelId ?? "" }));
             using (await IdleRelease.BeginAsync(cancel).ConfigureAwait(false))
             using (IDuplexSpeechSession session = await Engine.Speech.OpenDuplexAsync(spec, new DuplexSpeechRequest(), cancel).ConfigureAwait(false))
@@ -1029,8 +1003,8 @@ public static class AudioEngineBridge
     #endregion
 
     /// <summary>The provider-private on-disk locations a model occupies (for delete / missing-weights checks).
-    /// HF-auto-download models live in the engine's shared model cache, keyed by the repo named in the model
-    /// definition's <c>SourceUrl</c>; placed checkpoints live in AudioLab's own weights directory. Empty when the
+    /// Cache-backed models live in the engine's shared model cache, keyed by the repo named in the model
+    /// definition's <c>CacheRepo</c>; placed checkpoints live in AudioLab's own weights directory. Empty when the
     /// provider isn't engine-backed. Paths may not exist yet — callers filter by existence.</summary>
     public static IReadOnlyList<string> GetWeightLocations(string providerId, string modelId)
     {
@@ -1057,12 +1031,8 @@ public static class AudioEngineBridge
                     List<string> paths = [];
                     foreach (AudioWeightsRegistry.DownloadSpec spec in specs)
                     {
-                        // Walk the fallback chain: a spec that downloaded from its fallback source is on disk
-                        // under the FALLBACK's filename, and is just as present.
-                        for (AudioWeightsRegistry.DownloadSpec s = spec; s is not null; s = s.Fallback)
-                        {
-                            paths.Add(Path.Combine(dir, s.FileName));
-                        }
+                        paths.Add(Path.Combine(dir, spec.FileName));
+                        paths.AddRange(spec.AlsoSatisfiedBy.Select(name => Path.Combine(dir, name)));
                     }
                     return paths;
                 }
@@ -1082,9 +1052,9 @@ public static class AudioEngineBridge
             }
             AudioModelDefinition model = provider.Models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase))
                 ?? provider.Models.FirstOrDefault();
-            // Prefer the explicit map: a provider's SourceUrl is a docs link, not necessarily its weights repo.
-            string repo = _engineWeightRepos.TryGetValue(providerId, out string mapped) ? mapped : HuggingFaceRepo(model?.SourceUrl);
-            if (repo is null)
+            // Prefer the explicit map: some providers share another family’s local files.
+            string repo = _engineWeightRepos.TryGetValue(providerId, out string mapped) ? mapped : model?.CacheRepo;
+            if (string.IsNullOrWhiteSpace(repo))
             {
                 Logs.Debug($"[AudioLab] No weights location known for engine-managed '{providerId}': presence cannot be determined. Add it to _engineWeightRepos/_engineWeightFolders.");
                 return [];
@@ -1130,18 +1100,6 @@ public static class AudioEngineBridge
             Logs.Debug($"[AudioLab] Listing the converted weights of '{repo}' threw: {ex.Message}");
             return [];
         }
-    }
-
-    /// <summary>The <c>owner/name</c> repo id inside a huggingface.co model URL, or null when it isn't one.</summary>
-    private static string HuggingFaceRepo(string sourceUrl)
-    {
-        if (string.IsNullOrEmpty(sourceUrl) || !sourceUrl.Contains("huggingface.co/", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-        string tail = sourceUrl[(sourceUrl.IndexOf("huggingface.co/", StringComparison.OrdinalIgnoreCase) + "huggingface.co/".Length)..].Trim('/');
-        string[] parts = tail.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 2 ? $"{parts[0]}/{parts[1]}" : null;
     }
 
     /// <summary>True if the model's weights are on disk. Used by the reconcile pass to flag "installed but

@@ -33,7 +33,7 @@ public sealed class BreezeProvider : IAudioProviderSource
             Id = "breeze-tts-2",
             Name = "Breeze TTS 2",
             Description = "Qwen3 backbone with a CSM-style depth decoder over a 12.5 Hz codec at 24 kHz. Voice design from an instruction, or cloning from a reference clip.",
-            SourceUrl = "https://huggingface.co/BreezeBlue/Breeze-TTS-2",
+            CacheRepo = "BreezeBlue/Breeze-TTS-2",
             License = "Research / non-commercial",
             EstimatedSize = "~7GB",
             EstimatedVram = "~10GB",

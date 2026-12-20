@@ -112,33 +112,4 @@ public class YueSingleFileCardTests
             Assert.False(AudioEngineBridge.WeightsPresent("yue_music", "zh-cot"));
         });
     }
-
-    [Fact]
-    public async Task FinishingAnInstall_FetchesNoShardsBesideAMergedCheckpoint()
-    {
-        string root = Path.Combine(Path.GetTempPath(), "audiolab-yue-" + Guid.NewGuid().ToString("N"));
-        string previous = AudioConfiguration.ModelRoot;
-        AudioConfiguration.ModelRoot = root;
-        try
-        {
-            AudioProviderDefinition provider = AudioProviderRegistry.GetById("yue_music");
-            Place(provider, Variant, "model.safetensors");
-            PlaceSidecarsAndCodec(provider, Variant);
-            // Nothing is missing, so this must return at once. The limit only stops a regression from downloading
-            // gigabytes of upstream shards from inside a test.
-            using CancellationTokenSource limit = new(TimeSpan.FromSeconds(2));
-            await AudioWeights.EnsureMissingModelWeightsAsync(provider, Variant, null, limit.Token);
-            string folder = Path.Combine(AudioWeights.WeightsDirectory(provider), Variant);
-            Assert.Empty(Directory.EnumerateFiles(folder, "model-0000*-of-00003.safetensors"));
-            Assert.False(File.Exists(Path.Combine(folder, "model.safetensors.index.json")));
-        }
-        finally
-        {
-            AudioConfiguration.ModelRoot = previous;
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
 }

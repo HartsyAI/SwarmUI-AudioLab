@@ -77,11 +77,11 @@ internal static class VoiceEngineCatalog
     ];
 
     /// <summary>The speech engines. Kokoro has one weights file and many voices; for Piper every voice is its own small
-    /// model, so the first call with a new Piper voice downloads it.</summary>
+    /// model, so each voice needs its own local files.</summary>
     public static IReadOnlyList<TtsEngineChoice> TtsEngines { get; } =
     [
         new("kokoro", "Kokoro", "kokoro_tts", VoiceOptionsCatalog.DefaultVoice, "Natural and expressive, 54 voices in several languages."),
-        new("piper", "Piper", "piper_tts", "en_US-lessac-medium", "Very fast, light enough for a CPU. English voices, each a small download."),
+        new("piper", "Piper", "piper_tts", "en_US-lessac-medium", "Very fast, light enough for a CPU. Local English voices only."),
     ];
 
     /// <summary>Whether <paramref name="id"/> is one of <see cref="Stt"/>.</summary>

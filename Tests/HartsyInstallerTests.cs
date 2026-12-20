@@ -11,10 +11,10 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 /// installed, and deciding where each file goes. Manifests are shaped like the live ones Hartsy serves.</summary>
 public class HartsyInstallerTests
 {
-    private static CardFile Companion(string path, string sha = "ab12") => new(path, 10, sha, $"/download/{Guid.NewGuid()}?type=companion", "completed");
+    private static CardFile Companion(string path, string sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") => new(path, 10, sha, $"/download/{Guid.NewGuid()}?type=companion", "completed");
 
     private static CardManifest Manifest(string mainPath, params CardFile[] companions)
-        => new("card", "Card", null, new CardFile(mainPath, 10, "cd34", "/download/card?type=model", "completed"), companions);
+        => new("3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00", "Card", null, new CardFile(mainPath, 10, "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "/download/3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00?type=model", "completed"), companions);
 
     [Fact]
     public void ParseManifest_ReadsMainAndCompanions()
@@ -25,11 +25,11 @@ public class HartsyInstallerTests
               "title": "HeartMuLa 3B RL",
               "blockedReason": null,
               "main": { "relativePath": "3b-rl/heartmula-3b-rl_fp32-00001-of-00004.safetensors", "fileName": "heartmula-3b-rl_fp32-00001-of-00004.safetensors",
-                        "fileSize": 4933188888, "sha256": "79F122DC2A56", "downloadUrl": "/download/3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00?type=model" },
+                        "fileSize": 4933188888, "sha256": "79F122DC2A56aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "downloadUrl": "/download/3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00?type=model" },
               "sidecar": { "relativePath": "3b-rl/heartmula-3b-rl_fp32-00001-of-00004.swarm.json", "downloadUrl": "/download/3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00/metadata" },
               "files": [
                 { "id": "2d10a45d-9c4d-4f00-9cba-0323ac17ac28", "component": "config", "relativePath": "3b-rl/model.safetensors.index.json",
-                  "fileName": "model.safetensors.index.json", "fileSize": 26913, "sha256": "e9c464e130", "uploadStatus": "completed",
+                  "fileName": "model.safetensors.index.json", "fileSize": 26913, "sha256": "e9c464e130cccccccccccccccccccccccccccccccccccccccccccccccccccccc", "uploadStatus": "completed",
                   "downloadUrl": "/download/2d10a45d-9c4d-4f00-9cba-0323ac17ac28?type=companion" }
               ]
             }
@@ -38,7 +38,7 @@ public class HartsyInstallerTests
         Assert.Equal("HeartMuLa 3B RL", manifest.Title);
         Assert.Null(manifest.BlockedReason);
         Assert.Equal("3b-rl/heartmula-3b-rl_fp32-00001-of-00004.safetensors", manifest.Main.RelativePath);
-        Assert.Equal("79f122dc2a56", manifest.Main.Sha256);
+        Assert.Equal("79f122dc2a56aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", manifest.Main.Sha256);
         Assert.Equal("completed", manifest.Main.UploadStatus);
         Assert.True(manifest.Main.IsWeights);
         Assert.Equal("3b-rl", manifest.Main.Folder);
@@ -87,8 +87,8 @@ public class HartsyInstallerTests
     }
 
     [Theory]
-    [InlineData("/download/abc?type=companion", "https://hartsy.ai/download/abc?type=companion")]
-    [InlineData("https://hartsy.ai/download/abc?type=model", "https://hartsy.ai/download/abc?type=model")]
+    [InlineData("/download/3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00?type=companion", "https://hartsy.ai/download/3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00?type=companion")]
+    [InlineData("https://hartsy.ai/download/3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00?type=model", "https://hartsy.ai/download/3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00?type=model")]
     [InlineData("https://example.com/download/abc", null)]
     [InlineData("//example.com/download/abc", null)]
     [InlineData(null, null)]
@@ -200,6 +200,40 @@ public class HartsyInstallerTests
     }
 
     [Fact]
+    public void HaruRemoval_ReclaimsGeneratedWeightsAfterRepairAndKeepsOtherFiles()
+    {
+        string root = Directory.CreateTempSubdirectory("audiolab-haru-").FullName;
+        string previous = AudioConfiguration.ModelRoot;
+        try
+        {
+            AudioConfiguration.ModelRoot = root;
+            string cache = Directory.CreateDirectory(Path.Combine(root, "tts", "_gguf-cache")).FullName;
+            string generated = Path.Combine(cache, "higurashi-ai_Haru-4B-q8_0-v1.gguf");
+            string replaced = Path.Combine(cache, "higurashi-ai_Haru-4B-q8_0-v2.gguf");
+            string existing = Path.Combine(cache, "higurashi-ai_Haru-4B-q8_0-v3.gguf");
+            string checkpoint = Path.Combine(root, "input.safetensors");
+            foreach (string file in new[] { generated, replaced, existing, checkpoint })
+            {
+                File.WriteAllText(file, "fixture");
+            }
+            HartsyInstaller.WriteRecord(root, "haru_s2s", "q8", "card", [checkpoint]);
+            HartsyInstaller.RecordConversions(root, "haru_s2s", "q8", [generated, replaced]);
+            File.WriteAllText(replaced, "replacement");
+            HartsyInstaller.WriteRecord(root, "haru_s2s", "q8", "card", [checkpoint]);
+            Assert.True(HartsyInstaller.RemoveInstall("haru_s2s", "q8"));
+            Assert.False(File.Exists(checkpoint));
+            Assert.False(File.Exists(generated));
+            Assert.True(File.Exists(existing));
+            Assert.True(File.Exists(replaced));
+        }
+        finally
+        {
+            AudioConfiguration.ModelRoot = previous;
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SharedCard_RemovingOneConsumer_KeepsTheFilesForTheOther()
     {
         string root = Path.Combine(Path.GetTempPath(), "audiolab-shared-" + Guid.NewGuid().ToString("N"));
@@ -212,7 +246,7 @@ public class HartsyInstallerTests
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             File.WriteAllText(file, "weights");
             HartsyInstaller.WriteRecord(root, "whisper_stt", "base", card, [file]);
-            HartsyInstaller.AdoptSiblingRecord(root, "whisperstreaming_stt", "base", card);
+            HartsyInstaller.WriteRecord(root, "whisperstreaming_stt", "base", card, [file]);
 
             Assert.True(HartsyInstaller.RemoveInstall("whisper_stt", "base"));
             Assert.True(File.Exists(file));

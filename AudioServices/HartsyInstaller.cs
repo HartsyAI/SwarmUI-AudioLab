@@ -6,7 +6,7 @@ using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using HartsyInference.Audio.Cache;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using SwarmUI.Backends;
+using System.Text.RegularExpressions;
 using SwarmUI.Utils;
 using SwarmUI.WebAPI;
 
@@ -17,8 +17,6 @@ public enum HartsyInstallStatus
 {
     /// <summary>The model has no Hartsy card.</summary>
     NoCard,
-    /// <summary>The model's upstream files were already on disk, so nothing was downloaded.</summary>
-    UpstreamPresent,
     /// <summary>Every file of the card is on disk and linked into place.</summary>
     Installed,
     /// <summary>The card exists but cannot be used (refused, incomplete or unplaceable).</summary>
@@ -62,10 +60,43 @@ public static class HartsyInstaller
 
     /// <summary>One install's settings, the files of this model's previous install, and the files it uses.</summary>
     private sealed record InstallRun(string Folder, Dictionary<string, string> Headers, Func<string, Task> OnProgress,
-        CancellationToken Cancel, HashSet<string> Owned, List<string> Used);
+        CancellationToken Cancel, Ownership Ownership, Dictionary<string, string> Hashes, List<string> Used, List<string> Created);
 
-    /// <summary>Where install records live, under the audio models root.</summary>
-    private const string RecordFolder = ".hartsy-installs";
+    /// <summary>Keep verified ownership separate from earlier unverified file lists.</summary>
+    private const string RecordFolder = ".hartsy-packages";
+
+    internal sealed class Ownership
+    {
+        internal readonly HashSet<string> Owned = new(PathComparer);
+        internal readonly Dictionary<string, string> Shared = new(PathComparer);
+
+        internal bool CanReplace(string path, string digest)
+            => Owned.Contains(path) && (!Shared.TryGetValue(path, out string required)
+                || (required != null && string.Equals(required, digest, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Every other consumer must agree on a file's digest before a repair may replace it.</summary>
+    internal static Ownership ReadOwnership(string root, string receipt)
+    {
+        Ownership result = new();
+        foreach (string record in AllRecords(root))
+        {
+            JObject data = JObject.Parse(File.ReadAllText(record));
+            result.Owned.UnionWith(data["owned"].Values<string>().Select(f => LocalPath(root, f)));
+            if (PathComparer.Equals(receipt, record))
+            {
+                continue;
+            }
+            foreach (string relative in data["files"].Values<string>())
+            {
+                string path = LocalPath(root, relative);
+                string hash = data["hashes"]?[relative]?.Value<string>();
+                result.Shared[path] = result.Shared.TryGetValue(path, out string other)
+                    && !string.Equals(other, hash, StringComparison.OrdinalIgnoreCase) ? null : hash;
+            }
+        }
+        return result;
+    }
 
     /// <summary>The subfolder of a provider's weights folder that holds its cards' files.</summary>
     public const string HartsyFolder = "hartsy";
@@ -74,45 +105,22 @@ public static class HartsyInstaller
     /// temporary path.</summary>
     private static readonly SemaphoreSlim _installLock = new(1, 1);
 
-    /// <summary>For the manifest only; files go through core's downloader.</summary>
-    private static readonly HttpClient _http = NetworkBackendUtils.MakeHttpClient(2);
+    private static readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 
-    /// <summary>Cards a first-use install already failed on this run, so a broken card is not retried on every
-    /// generation.</summary>
-    private static readonly ConcurrentDictionary<string, string> _firstUseFailures = new();
-
-    /// <summary>Downloads a model's card and links it into place, or checks and repairs an earlier Hartsy install of
-    /// it. A model with no card returns <see cref="HartsyInstallStatus.NoCard"/>, one whose upstream files are already
-    /// on disk <see cref="HartsyInstallStatus.UpstreamPresent"/> (a second copy would only take space), and a card that
-    /// cannot be used <see cref="HartsyInstallStatus.Unavailable"/> with the reason; the caller then installs from
-    /// upstream as before.</summary>
-    /// <param name="apiKey">The user's Hartsy API key, for a card their tier unlocks. Optional.</param>
-    public static Task<HartsyInstallResult> InstallAsync(AudioProviderDefinition provider, string modelId, string apiKey,
+    /// <summary>Install or repair exactly one explicitly selected model.</summary>
+    public static async Task<HartsyInstallResult> InstallAsync(AudioProviderDefinition provider, string modelId, string apiKey,
         Func<string, Task> onProgress, CancellationToken cancel)
-        => InstallCoreAsync(provider, modelId, apiKey, onProgress, cancel, recheck: true);
-
-    /// <param name="recheck">False on first use: a model another caller installed while this one waited is left alone.</param>
-    private static async Task<HartsyInstallResult> InstallCoreAsync(AudioProviderDefinition provider, string modelId, string apiKey,
-        Func<string, Task> onProgress, CancellationToken cancel, bool recheck)
     {
         string card = HartsyRepacks.CardFor(provider.Id, modelId);
-        if (card is null)
+        if (HartsyRepacks.InstallIssue(provider.Id, modelId) is string issue)
         {
-            return new(HartsyInstallStatus.NoCard, $"{provider.Name} '{modelId}' has no Hartsy card.");
+            return new(HartsyInstallStatus.NoCard, issue);
         }
+        string root = Path.GetFullPath(AudioConfiguration.ModelRoot);
+        List<string> created = [];
         await _installLock.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
-            bool recorded = HasRecord(provider.Id, modelId);
-            if (recorded && !recheck)
-            {
-                return new(HartsyInstallStatus.Installed, "");
-            }
-            if (!recorded && AudioEngineBridge.WeightsPresent(provider.Id, modelId))
-            {
-                AdoptSiblingRecord(Path.GetFullPath(AudioConfiguration.ModelRoot), provider.Id, modelId, card);
-                return new(HartsyInstallStatus.UpstreamPresent, $"{provider.Name} '{modelId}' is already on disk.");
-            }
             (CardManifest manifest, bool keyAccepted, string refusal) = await FetchManifestAsync(card, apiKey, cancel).ConfigureAwait(false);
             string problem = refusal ?? Problem(manifest);
             if (problem is not null)
@@ -122,12 +130,15 @@ public static class HartsyInstaller
             Dictionary<string, string> headers = keyAccepted && !string.IsNullOrEmpty(apiKey)
                 ? new() { ["X-API-Key"] = ModelsAPI.TokenTextLimiter.TrimToMatches(apiKey) }
                 : null;
-            string root = Path.GetFullPath(AudioConfiguration.ModelRoot);
             // A folder of its own: a loader that globs its folder (YuE's variant folders) must see only the links
             // named for it there, never the card's files beside them.
             string folder = Path.Combine(AudioWeights.WeightsDirectory(AudioProviderRegistry.GetById(HartsyRepacks.FolderOwner(provider.Id)) ?? provider), HartsyFolder);
-            InstallRun run = new(folder, headers, onProgress, cancel, ReadOwnedFiles(root, provider.Id, modelId), []);
-            await AudioWeights.Report(onProgress, $"Downloading {manifest.Title} from Hartsy...");
+            folder = LocalPath(root, Path.GetRelativePath(root, folder));
+            string receipt = RecordPath(root, provider.Id, modelId);
+            Ownership ownership = ReadOwnership(root, receipt);
+            InstallRun run = new(folder, headers, onProgress, cancel, ownership, new(PathComparer), [], created);
+            long bytes = manifest.Companions.Append(manifest.Main).GroupBy(f => f.Sha256).Sum(g => g.First().Size.Value);
+            await AudioWeights.Report(onProgress, $"Checking {manifest.Title} on Hartsy ({bytes / 1048576d:N1} MiB before reuse)...");
             Dictionary<string, string> weightPaths = new(StringComparer.Ordinal);
             // Weights first and the main file last, so a main file on disk means its weights are too.
             foreach (CardFile file in manifest.Companions.Where(f => f.IsWeights).Append(manifest.Main))
@@ -164,63 +175,104 @@ public static class HartsyInstaller
                 }
             }
             int linked = AudioStandIns.Sync(root);
-            WriteRecord(root, provider.Id, modelId, card, run.Used);
+            Dictionary<string, long> requiredLinks = new(PathComparer);
+            foreach (CardFile weight in manifest.Companions.Where(f => f.IsWeights).Append(manifest.Main))
+            {
+                foreach (string declared in DeclaredFor(weight))
+                {
+                    string relative = SafeRelativePath(declared) ?? throw new InvalidDataException("Invalid weight placement.");
+                    string target = Path.Combine(root, relative);
+                    if (AudioWeights.WeightFileSize(target) != weight.Size)
+                    {
+                        throw new InvalidDataException($"Missing or conflicting engine file '{relative}'.");
+                    }
+                    requiredLinks[relative] = weight.Size.Value;
+                }
+            }
+            cancel.ThrowIfCancellationRequested();
+            await AudioEngineBridge.VerifyLocalAsync(provider.Id, modelId, cancel).ConfigureAwait(false);
+            cancel.ThrowIfCancellationRequested();
+            WriteRecord(root, provider.Id, modelId, card, run.Used, run.Ownership.Owned, requiredLinks, run.Hashes);
+            created.Clear();
             await AudioWeights.Report(onProgress, $"{manifest.Title} installed from Hartsy ({run.Used.Distinct().Count()} file(s), {linked} new link(s)).");
             Logs.Info($"[AudioLab] Installed '{provider.Id}/{modelId}' from Hartsy card {card}.");
             return new(HartsyInstallStatus.Installed, "");
         }
         finally
         {
-            _installLock.Release();
+            try
+            {
+                // Keep existing local files and previously verified repairs. Roll back only new files.
+                foreach (string file in created)
+                {
+                    File.Delete(file);
+                }
+                if (created.Count > 0)
+                {
+                    AudioStandIns.Sync(root);
+                }
+            }
+            finally
+            {
+                _installLock.Release();
+            }
         }
     }
 
-    /// <summary>Installs an engine-managed model from Hartsy before its first generation, so the engine finds the
-    /// repack instead of fetching upstream. Skips models that are on disk already, models with no card, and cards
-    /// that failed earlier this run. Never fails the generation: on any problem the engine fetches as before.</summary>
-    public static async Task EnsureOnFirstUseAsync(string providerId, string modelId, CancellationToken cancel)
+    /// <summary>Only claim conversions this installation created, including deferred first-use conversion.
+    /// The cache is optional and must never be treated as an input required for repair.</summary>
+    internal static async Task<T> TrackConversionAsync<T>(string providerId, string modelId, Func<Task<T>> convert)
     {
-        if (string.IsNullOrEmpty(modelId) || !AudioEngineBridge.ProviderManagesOwnWeights(providerId))
+        string root = Path.GetFullPath(AudioConfiguration.ModelRoot);
+        string receipt = RecordPath(root, providerId, modelId);
+        if (!File.Exists(receipt))
         {
-            return;
+            return await convert().ConfigureAwait(false);
         }
-        string card = HartsyRepacks.CardFor(providerId, modelId);
-        if (card is null || _firstUseFailures.ContainsKey(card) || HasRecord(providerId, modelId))
-        {
-            return;
-        }
-        if (AudioEngineBridge.WeightsPresent(providerId, modelId))
-        {
-            AdoptSiblingRecord(Path.GetFullPath(AudioConfiguration.ModelRoot), providerId, modelId, card);
-            return;
-        }
-        AudioProviderDefinition provider = AudioProviderRegistry.GetById(providerId);
-        if (provider is null)
-        {
-            return;
-        }
+        HashSet<string> before = new(AudioEngineBridge.GetConvertedWeightFiles(providerId, modelId), PathComparer);
         try
         {
-            HartsyInstallResult result = await InstallCoreAsync(provider, modelId, null, msg =>
+            return await convert().ConfigureAwait(false);
+        }
+        finally
+        {
+            string[] created = [.. AudioEngineBridge.GetConvertedWeightFiles(providerId, modelId).Where(f => !before.Contains(f))];
+            if (created.Length > 0)
             {
-                Logs.Info($"[AudioLab] {msg}");
-                return Task.CompletedTask;
-            }, cancel, recheck: false).ConfigureAwait(false);
-            if (result.Status == HartsyInstallStatus.Unavailable)
-            {
-                _firstUseFailures[card] = result.Message;
-                Logs.Warning($"[AudioLab] Hartsy card for '{providerId}/{modelId}' is not usable ({result.Message}); the engine will fetch it upstream.");
+                await _installLock.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    RecordConversions(root, providerId, modelId, created);
+                }
+                finally
+                {
+                    _installLock.Release();
+                }
             }
         }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+    }
+
+    internal static void RecordConversions(string root, string providerId, string modelId, IEnumerable<string> created)
+    {
+        string path = RecordPath(root, providerId, modelId);
+        if (!File.Exists(path))
         {
-            throw;
+            return;
         }
-        catch (Exception ex)
+        JObject record = JObject.Parse(File.ReadAllText(path));
+        JObject conversions = record["conversions"] as JObject ?? new();
+        foreach (string file in created)
         {
-            _firstUseFailures[card] = ex.Message;
-            Logs.Warning($"[AudioLab] Hartsy download for '{providerId}/{modelId}' failed ({ex.Message}); the engine will fetch it upstream.");
+            string relative = SafeRelativePath(Path.GetRelativePath(root, file));
+            if (relative != null && relative.StartsWith("tts/_gguf-cache/", StringComparison.Ordinal)
+                && relative.EndsWith(".gguf", StringComparison.Ordinal) && File.Exists(file))
+            {
+                FileInfo info = new(LocalPath(root, relative));
+                conversions[relative] = $"{info.Length}/{info.LastWriteTimeUtc.Ticks}";
+            }
         }
+        record["conversions"] = conversions;
+        SaveRecord(path, record);
     }
 
     /// <summary>Deletes the files a Hartsy install of this model wrote, except any another installed model still
@@ -228,48 +280,59 @@ public static class HartsyInstaller
     /// from Hartsy.</summary>
     public static bool RemoveInstall(string providerId, string modelId)
     {
+        _installLock.Wait();
+        try
+        {
+            return RemoveLocked(providerId, modelId);
+        }
+        finally
+        {
+            _installLock.Release();
+        }
+    }
+
+    private static bool RemoveLocked(string providerId, string modelId)
+    {
         string root = Path.GetFullPath(AudioConfiguration.ModelRoot);
         string record = RecordPath(root, providerId, modelId);
         if (!File.Exists(record))
         {
             return false;
         }
-        HashSet<string> keep = new(StringComparer.Ordinal);
+        HashSet<string> keep = new(PathComparer);
         foreach (string other in AllRecords(root))
         {
-            if (!string.Equals(Path.GetFullPath(other), Path.GetFullPath(record), StringComparison.Ordinal))
+            if (!PathComparer.Equals(Path.GetFullPath(other), Path.GetFullPath(record)))
             {
                 keep.UnionWith(ReadRecordFiles(other));
             }
         }
-        foreach (string relative in ReadRecordFiles(record))
+        foreach (string relative in ReadRecordFiles(record, "owned"))
         {
             if (keep.Contains(relative))
             {
                 continue;
             }
             string path = LocalPath(root, relative);
-            try
+            File.Delete(path);
+        }
+        if (JObject.Parse(File.ReadAllText(record))["conversions"] is JObject conversions)
+        {
+            foreach (JProperty entry in conversions.Properties())
             {
-                if (File.Exists(path))
+                if (!entry.Name.StartsWith("tts/_gguf-cache/", StringComparison.Ordinal)
+                    || !entry.Name.EndsWith(".gguf", StringComparison.Ordinal) || keep.Contains(entry.Name))
                 {
-                    File.Delete(path);
-                    Logs.Info($"[AudioLab] Deleted Hartsy file: {path}");
+                    continue;
+                }
+                FileInfo file = new(LocalPath(root, entry.Name));
+                if (file.Exists && $"{file.Length}/{file.LastWriteTimeUtc.Ticks}" == (string)entry.Value)
+                {
+                    file.Delete();
                 }
             }
-            catch (Exception ex)
-            {
-                Logs.Warning($"[AudioLab] Could not delete '{path}': {ex.Message}");
-            }
         }
-        try
-        {
-            File.Delete(record);
-        }
-        catch (Exception ex)
-        {
-            Logs.Warning($"[AudioLab] Could not delete install record '{record}': {ex.Message}");
-        }
+        File.Delete(record);
         AudioStandIns.Sync(root);
         return true;
     }
@@ -277,6 +340,26 @@ public static class HartsyInstaller
     /// <summary>Whether this model was installed from its Hartsy card.</summary>
     public static bool HasRecord(string providerId, string modelId)
         => File.Exists(RecordPath(Path.GetFullPath(AudioConfiguration.ModelRoot), providerId, modelId));
+
+    /// <summary>Reject receipts if a required file has vanished or changed size.</summary>
+    internal static bool Complete(string root, string providerId, string modelId)
+    {
+        try
+        {
+            JObject record = JObject.Parse(File.ReadAllText(RecordPath(root, providerId, modelId)));
+            return record.Value<string>("card") == HartsyRepacks.CardFor(providerId, modelId)
+                && record["links"] is JObject links
+                && links.Properties().All(p => SafeRelativePath(p.Name) != null && p.Value.Type == JTokenType.Integer
+                    && (long)p.Value > 0 && AudioWeights.WeightFileSize(Path.Combine(root, p.Name)) == (long)p.Value)
+                && record["sizes"] is JObject sizes && sizes.HasValues
+                && sizes.Properties().All(p => p.Value.Type == JTokenType.Integer && (long)p.Value > 0
+                    && new FileInfo(LocalPath(root, p.Name)).Length == (long)p.Value);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or OverflowException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Reads a card's manifest, retrying without the key when Hartsy rejects it. Returns the refusal reason
     /// instead of a manifest when the card cannot be read.</summary>
@@ -326,15 +409,21 @@ public static class HartsyInstaller
     /// <summary>Reads the JSON <c>GET /download/{id}/manifest</c> answers.</summary>
     internal static CardManifest ParseManifest(string cardId, JObject json)
     {
+        if (json.Value<string>("modelId") != cardId || json["files"] is not JArray ||
+            json["components"] is { Type: not JTokenType.Null } components && components is not JArray { Count: 0 })
+        {
+            throw new JsonException("Mismatched card, missing file list or unsupported component requirements.");
+        }
         List<CardFile> companions = [];
         if (json["files"] is JArray files)
         {
             foreach (JToken token in files)
             {
-                if (token is JObject file)
+                if (token is not JObject file)
                 {
-                    companions.Add(ParseFile(file, "uploadStatus"));
+                    throw new JsonException("Invalid companion entry.");
                 }
+                companions.Add(ParseFile(file, "uploadStatus"));
             }
         }
         return new CardManifest(cardId, json.Value<string>("title") ?? cardId, json.Value<string>("blockedReason"),
@@ -374,19 +463,27 @@ public static class HartsyInstaller
         {
             return $"'{manifest.Title}' ships '{manifest.Main.Name}', not a safetensors repack, so it cannot stand in for the upstream files.";
         }
+        HashSet<string> paths = new(StringComparer.OrdinalIgnoreCase);
         foreach (CardFile file in manifest.Companions.Append(manifest.Main))
         {
-            if (SafeRelativePath(file.RelativePath) is null)
+            if (SafeRelativePath(file.RelativePath) is null || !paths.Add(file.RelativePath))
             {
                 return $"'{manifest.Title}' names an unsafe path '{file.RelativePath}'.";
-            }
-            if (AbsoluteUrl(file.DownloadUrl) is null)
-            {
-                return $"'{file.RelativePath}' of '{manifest.Title}' has no Hartsy download route.";
             }
             if (!string.Equals(file.UploadStatus, "completed", StringComparison.OrdinalIgnoreCase))
             {
                 return $"'{file.RelativePath}' of '{manifest.Title}' is {file.UploadStatus}, not completed.";
+            }
+            if (file.Size is not > 0 || file.Sha256 is not { Length: 64 } || !file.Sha256.All(Uri.IsHexDigit))
+            {
+                return $"Missing size or SHA-256 for '{file.RelativePath}'.";
+            }
+            string url = AbsoluteUrl(file.DownloadUrl);
+            if (url is null || (file == manifest.Main
+                ? url != $"{HartsyRepacks.SiteUrl}/download/{manifest.CardId}?type=model"
+                : !url.EndsWith("?type=companion", StringComparison.Ordinal)))
+            {
+                return $"'{file.RelativePath}' of '{manifest.Title}' has no Hartsy download route.";
             }
         }
         return null;
@@ -401,7 +498,7 @@ public static class HartsyInstaller
             return null;
         }
         string relative = path.Replace('\\', '/');
-        if (Path.IsPathRooted(relative) || relative.Split('/').Any(s => s is "" or "." or ".."))
+        if (Path.IsPathRooted(relative) || relative.Split('/').Any(s => s.Length == 0 || s.EndsWith('.') || s.EndsWith(' ') || s.Contains(':') || s.Any(char.IsControl)))
         {
             return null;
         }
@@ -415,11 +512,9 @@ public static class HartsyInstaller
         {
             return null;
         }
-        if (route.StartsWith('/') && !route.StartsWith("//"))
-        {
-            return HartsyRepacks.SiteUrl + route;
-        }
-        return route.StartsWith(HartsyRepacks.SiteUrl + "/", StringComparison.OrdinalIgnoreCase) ? route : null;
+        string path = route.StartsWith(HartsyRepacks.SiteUrl, StringComparison.Ordinal) ? route[HartsyRepacks.SiteUrl.Length..] : route;
+        return Regex.IsMatch(path, @"\A/download/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\?type=(model|companion)\z")
+            ? HartsyRepacks.SiteUrl + path : null;
     }
 
     /// <summary>Where the engine reads a config or tokenizer: beside the upstream files that every weights file in its
@@ -511,59 +606,158 @@ public static class HartsyInstaller
         foreach (string target in targets)
         {
             run.Used.Add(target);
-            if (File.Exists(target) && !(run.Owned.Contains(target) && await File.ReadAllTextAsync(target, run.Cancel).ConfigureAwait(false) != text))
+            string digest = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+            run.Hashes[target] = digest;
+            bool exists = File.Exists(target);
+            if (exists && await File.ReadAllTextAsync(target, run.Cancel).ConfigureAwait(false) == text)
             {
                 continue;
             }
+            if (exists && !run.Ownership.CanReplace(target, digest))
+            {
+                throw new IOException("A local or shared shard index cannot be replaced.");
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(target));
-            await File.WriteAllTextAsync(target, text, run.Cancel).ConfigureAwait(false);
+            string temp = target + "." + Guid.NewGuid().ToString("N") + ".part";
+            try
+            {
+                await File.WriteAllTextAsync(temp, text, run.Cancel).ConfigureAwait(false);
+                File.Move(temp, target, exists);
+            }
+            finally
+            {
+                File.Delete(temp);
+            }
+            run.Ownership.Owned.Add(target);
+            if (!exists)
+            {
+                run.Created.Add(target);
+            }
         }
     }
 
-    /// <summary>Puts a config or tokenizer at each target. A file already there is kept, since an upstream copy is the
-    /// file the engine has been reading, unless this model's earlier Hartsy install wrote it and the card has changed
-    /// it since.</summary>
+
     private static async Task PlaceSidecarAsync(InstallRun run, CardFile sidecar, IReadOnlyList<string> targets)
     {
-        run.Used.AddRange(targets);
-        List<string> pending = [.. targets.Where(t => !File.Exists(t) || IsStale(run, t, sidecar.Sha256))];
-        if (pending.Count == 0)
+        foreach (string path in targets)
         {
-            return;
-        }
-        // Replaces a stale copy itself: the download fails its hash check and is fetched again.
-        await FetchAsync(run, sidecar, pending[0]).ConfigureAwait(false);
-        foreach (string other in pending.Skip(1))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(other));
-            File.Copy(pending[0], other, overwrite: true);
+            await FetchAsync(run, sidecar, path).ConfigureAwait(false);
+            run.Used.Add(path);
         }
     }
 
-    /// <summary>True for a file this model's earlier Hartsy install wrote whose content no longer matches the card.</summary>
-    private static bool IsStale(InstallRun run, string path, string sha256)
-    {
-        if (sha256 is null || !run.Owned.Contains(path))
-        {
-            return false;
-        }
-        using FileStream stream = File.OpenRead(path);
-        return !string.Equals(Convert.ToHexString(SHA256.HashData(stream)), sha256, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>Downloads one file to <paramref name="path"/>, checked against the card's hash; a file already there
-    /// with that hash is kept.</summary>
     private static async Task FetchAsync(InstallRun run, CardFile file, string path)
     {
-        string directory = Path.GetDirectoryName(path);
-        Directory.CreateDirectory(directory);
-        AudioWeightsRegistry.DownloadSpec spec = new(AbsoluteUrl(file.DownloadUrl), Path.GetFileName(path), file.Sha256 ?? "");
-        await AudioWeights.EnsureWeightAsync(spec, directory, run.OnProgress, run.Cancel, run.Headers).ConfigureAwait(false);
+        bool exists = File.Exists(path);
+        if (run.Hashes.TryGetValue(path, out string expected) && expected != file.Sha256)
+        {
+            throw new InvalidDataException($"Conflicting Hartsy files at '{file.Name}'.");
+        }
+        run.Hashes[path] = file.Sha256;
+        if (await DownloadAsync(_http, file, path, run.Headers, run.Ownership.CanReplace(path, file.Sha256), run.OnProgress, run.Cancel).ConfigureAwait(false))
+        {
+            if (!exists)
+            {
+                run.Created.Add(path);
+            }
+            run.Ownership.Owned.Add(path);
+        }
+    }
+
+    /// <summary>One Hartsy route, optionally one signed storage hop. Never forward the account key.</summary>
+    internal static async Task<bool> DownloadAsync(HttpClient client, CardFile file, string path, Dictionary<string, string> headers,
+        bool replace, Func<string, Task> progress, CancellationToken cancel)
+    {
+        string url = AbsoluteUrl(file.DownloadUrl) ?? throw new InvalidDataException("Invalid Hartsy route.");
+        if (File.Exists(path))
+        {
+            await using FileStream existing = File.OpenRead(path);
+            if (existing.Length == file.Size && Convert.ToHexString(await SHA256.HashDataAsync(existing, cancel).ConfigureAwait(false))
+                .Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            if (!replace)
+            {
+                throw new IOException($"A different local copy of '{file.Name}' is in use. Move it aside before installing.");
+            }
+        }
+        using HttpRequestMessage request = new(HttpMethod.Get, url);
+        if (headers != null)
+        {
+            request.Headers.Add("X-API-Key", headers["X-API-Key"]);
+        }
+        using HttpResponseMessage initial = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);
+        Uri storage = null;
+        if ((int)initial.StatusCode is 301 or 302 or 303 or 307 or 308)
+        {
+            storage = initial.Headers.Location;
+            if (storage is not { IsAbsoluteUri: true, Scheme: "https", Host: "storage.hartsy.ai", IsDefaultPort: true, UserInfo: "" })
+            {
+                throw new InvalidDataException("Hartsy download redirected outside approved storage.");
+            }
+        }
+        using HttpResponseMessage redirected = storage == null ? null :
+            await client.GetAsync(storage, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);
+        HttpResponseMessage response = redirected ?? initial;
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            throw new IOException($"Hartsy returned HTTP {(int)response.StatusCode} for '{file.Name}'.");
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".part";
+        try
+        {
+            await using Stream input = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
+            using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            await using (FileStream output = new(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, true))
+            {
+                byte[] buffer = new byte[131072];
+                long nextReport = 0;
+                int count;
+                while ((count = await input.ReadAsync(buffer, cancel).ConfigureAwait(false)) > 0)
+                {
+                    if (output.Position + count > file.Size)
+                    {
+                        throw new InvalidDataException($"Oversize download for '{file.Name}'.");
+                    }
+                    hash.AppendData(buffer, 0, count);
+                    await output.WriteAsync(buffer.AsMemory(0, count), cancel).ConfigureAwait(false);
+                    if (Environment.TickCount64 >= nextReport)
+                    {
+                        await AudioWeights.Report(progress, $"{file.Name}  {output.Position * 100 / file.Size}%").ConfigureAwait(false);
+                        nextReport = Environment.TickCount64 + 500;
+                    }
+                }
+                if (output.Length != file.Size || !Convert.ToHexString(hash.GetHashAndReset()).Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"Length or SHA-256 mismatch for '{file.Name}'.");
+                }
+            }
+            cancel.ThrowIfCancellationRequested();
+            File.Move(temp, path, replace);
+            return true;
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
     }
 
     /// <summary>A '/'-separated relative path under <paramref name="baseDirectory"/>, as a full local path.</summary>
     private static string LocalPath(string baseDirectory, string relative)
-        => Path.GetFullPath(Path.Combine(baseDirectory, relative.Replace('/', Path.DirectorySeparatorChar)));
+    {
+        string path = Path.GetFullPath(baseDirectory);
+        foreach (string part in (SafeRelativePath(relative) ?? throw new InvalidDataException("Unsafe model path.")).Split('/'))
+        {
+            path = Path.Combine(path, part);
+            if (new FileInfo(path).LinkTarget != null)
+            {
+                throw new IOException($"Refusing a linked installation path at '{part}'.");
+            }
+        }
+        return path;
+    }
 
     private static string Folder(string relative) => relative.Contains('/') ? relative[..relative.LastIndexOf('/')] : "";
 
@@ -571,8 +765,10 @@ public static class HartsyInstaller
 
     #region Install records
 
+    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
     private static string RecordPath(string root, string providerId, string modelId)
-        => Path.Combine(root, RecordFolder, RecordName(providerId), $"{RecordName(modelId)}.json");
+        => LocalPath(root, $"{RecordFolder}/{RecordName(providerId)}/{RecordName(modelId)}.json");
 
     /// <summary>An id as a file name: letters, digits, '.', '-' and '_' kept (model ids like "1.7B-Base" carry dots),
     /// anything else replaced.</summary>
@@ -582,47 +778,6 @@ public static class HartsyInstaller
         return name.Trim('.').Length == 0 ? "_" : name;
     }
 
-    /// <summary>The files this model's previous Hartsy install recorded, as full paths.</summary>
-    private static HashSet<string> ReadOwnedFiles(string root, string providerId, string modelId)
-    {
-        string record = RecordPath(root, providerId, modelId);
-        return File.Exists(record) ? new(ReadRecordFiles(record).Select(f => LocalPath(root, f)), StringComparer.Ordinal) : new(StringComparer.Ordinal);
-    }
-
-    /// <summary>Records this model as a user of the files another model's install of the same card placed, so that
-    /// removing the other model keeps them. Without this a model whose files are already on disk has no record, and
-    /// removing the other model deletes files this one still uses. Writes nothing when no sibling record exists.</summary>
-    internal static void AdoptSiblingRecord(string root, string providerId, string modelId, string card)
-    {
-        if (HasRecord(providerId, modelId))
-        {
-            return;
-        }
-        foreach (string other in AllRecords(root))
-        {
-            if (!string.Equals(RecordCard(other), card, StringComparison.Ordinal))
-            {
-                continue;
-            }
-            WriteRecord(root, providerId, modelId, card, ReadRecordFiles(other).Select(f => LocalPath(root, f)).ToList());
-            Logs.Info($"[AudioLab] '{providerId}/{modelId}' shares Hartsy card {card} with an installed model; recorded its files too.");
-            return;
-        }
-    }
-
-    /// <summary>The card id a record names, or null when the record cannot be read.</summary>
-    private static string RecordCard(string recordPath)
-    {
-        try
-        {
-            return JObject.Parse(File.ReadAllText(recordPath)).Value<string>("card");
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
     private static IEnumerable<string> AllRecords(string root)
     {
         string folder = Path.Combine(root, RecordFolder);
@@ -630,7 +785,7 @@ public static class HartsyInstaller
     }
 
     /// <summary>Records the files a model uses, relative to the audio models root.</summary>
-    internal static void WriteRecord(string root, string providerId, string modelId, string card, IEnumerable<string> files)
+    internal static void WriteRecord(string root, string providerId, string modelId, string card, IEnumerable<string> files, HashSet<string> owned = null, Dictionary<string, long> links = null, Dictionary<string, string> hashes = null)
     {
         string path = RecordPath(root, providerId, modelId);
         Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -641,15 +796,50 @@ public static class HartsyInstaller
             ["model_id"] = modelId,
             ["files"] = new JArray(files.Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Distinct(StringComparer.Ordinal).OrderBy(f => f, StringComparer.Ordinal)),
         };
-        File.WriteAllText(path, record.ToString(Formatting.Indented));
+        JObject digests = new();
+        JObject sizes = new();
+        JArray managed = [];
+        foreach (string relative in record["files"].Values<string>())
+        {
+            string file = LocalPath(root, relative);
+            if (owned == null || owned.Contains(file))
+            {
+                managed.Add(relative);
+            }
+            sizes[relative] = new FileInfo(file).Length;
+            digests[relative] = hashes?[file] ?? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)));
+        }
+        record["hashes"] = digests;
+        record["owned"] = managed;
+        record["sizes"] = sizes;
+        record["links"] = JObject.FromObject(links ?? new Dictionary<string, long>());
+        if (File.Exists(path) && JObject.Parse(File.ReadAllText(path))["conversions"] is JObject conversions)
+        {
+            record["conversions"] = conversions;
+        }
+        SaveRecord(path, record);
     }
 
-    private static IEnumerable<string> ReadRecordFiles(string recordPath)
+    private static void SaveRecord(string path, JObject record)
+    {
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, record.ToString(Formatting.Indented));
+            File.Move(temp, path, true);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
+    private static IEnumerable<string> ReadRecordFiles(string recordPath, string key = "files")
     {
         try
         {
             JObject record = JObject.Parse(File.ReadAllText(recordPath));
-            return record["files"] is JArray files ? [.. files.Select(f => f.ToString()).Where(f => SafeRelativePath(f) is not null)] : [];
+            return record[key] is JArray files ? [.. files.Select(f => f.ToString()).Where(f => SafeRelativePath(f) is not null)] : [];
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {

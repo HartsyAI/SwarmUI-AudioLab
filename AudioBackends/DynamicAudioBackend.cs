@@ -30,7 +30,7 @@ namespace Hartsy.Extensions.AudioLab.AudioBackends;
 /// <summary>A single routing backend for all AudioLab engines.
 /// Engines are installed on-demand via the backend UI — only installed engines
 /// get their models registered into the model browser. Model prefix matching
-/// routes generation requests to the correct provider's Python engine.</summary>
+/// routes generation requests to the correct provider's engine.</summary>
 public class DynamicAudioBackend : AbstractT2IBackend
 {
     #region Static Initialization
@@ -261,7 +261,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     };
 
     /// <summary>Runtime state for initialized providers, keyed by provider ID. Concurrent: reached from Init,
-    /// install/uninstall, reconcile, the background redownloads and every generation — the same unsynchronized
+    /// install/uninstall, reconcile, and every generation — the same unsynchronized
     /// access that previously corrupted RegisteredAudioModels and aborted the process.</summary>
     private readonly ConcurrentDictionary<string, AudioProviderMetadata> _providers = new(StringComparer.Ordinal);
 
@@ -282,7 +282,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     private Dictionary<string, T2IModel> RegisteredAudioModels { get; set; } = [];
 
     /// <summary>Guards <see cref="RemoteModels"/> and <see cref="RegisteredAudioModels"/>. Both are plain
-    /// Dictionaries reached concurrently from engine install, restart-all, and the background redownloads;
+    /// Dictionaries reached concurrently from engine install and restart-all;
     /// unsynchronized writes corrupted the Dictionary and aborted the process.</summary>
     private readonly object _modelsLock = new();
 
@@ -291,11 +291,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// and every enumeration takes a snapshot — iterating it live while an install added to it threw.</summary>
     private HashSet<string> InstalledEngines { get; set; } = [];
 
-    /// <summary>Provider IDs with an auto-redownload currently in flight — guards the startup (reconcile) and
-    /// on-demand (generation) redownload paths from racing/duplicating a fetch for the same engine.</summary>
-    private readonly ConcurrentDictionary<string, byte> _redownloading = new(StringComparer.Ordinal);
-
-    /// <summary>Path to the installed engines config file.</summary>
     private static string InstalledEnginesConfigPath => Path.Combine(Program.DataDir, "AudioLabInstalledEngines.json");
 
     #endregion
@@ -926,13 +921,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     string error = result["error"]?.ToString() ?? "Unknown error";
                     firstError ??= error;
                     Logs.Warning($"[AudioLab] Chunk {i + 1} failed: {error}");
-                    // Abort early on missing dependencies — all subsequent chunks will fail identically
-                    if (error.Contains("No module named") || error.Contains("ModuleNotFoundError"))
-                    {
-                        Logs.Error($"[AudioLab] Missing Python dependency for {provider.Name}: {error}. Install provider dependencies via the AudioLab UI before generating audio.");
-                        meta.LastError = $"Missing dependency: {error}. Install via AudioLab UI.";
-                        break;
-                    }
                     consecutiveFailures++;
                     if (consecutiveFailures >= 3)
                     {
@@ -1156,11 +1144,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
     #region Engine Installation and Management
 
-    /// <summary>Installs an engine: fetches its weights via the in-process C# engine,
-    /// registers models, and persists the installed state. When <paramref name="modelId"/> is given, only
-    /// that model's file set downloads (multi-GB variants are distinct checkpoints — never pull them all).
-    /// A model with a Hartsy card installs from it first; the upstream sources then fill only what it lacks.</summary>
-    /// <param name="hartsyApiKey">The user's Hartsy API key, for a card their tier unlocks. Optional.</param>
     public async Task<bool> InstallAndRegisterEngine(string providerId, Func<string, Task> onProgress = null, CancellationToken cancel = default, string modelId = null, string hartsyApiKey = null)
     {
         AudioProviderDefinition definition = AudioProviderRegistry.GetById(providerId);
@@ -1174,94 +1157,23 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
         try
         {
-            // Engine-backed providers run in-process via the HartsyInference C# engine — no venv, no pip,
-            // no Python server. This is the migration path; it takes precedence over the Python provisioning
-            // below whenever the engine boundary advertises support for the provider.
-            bool engineBacked = !definition.NotImplemented
-                && AudioEngineBridge.IsProviderSupported(definition.Id);
-
-            if (engineBacked)
+            AudioModelDefinition selected = definition.Models.FirstOrDefault(m => m.Id == modelId);
+            if (selected == null || definition.NotImplemented || !AudioEngineBridge.IsProviderSupported(providerId))
             {
-                if (AudioEngineBridge.ProviderManagesOwnWeights(definition.Id))
-                {
-                    // HF-auto-download providers (Whisper, Kokoro, ...). Prefetch now — per distinct weight set —
-                    // so the download AND any load error surface here with progress, not mid-generation. A failure
-                    // aborts install (we don't register a provider whose weights can't be fetched). Handlers that
-                    // must bind a compute device to download (music) no-op here and fetch on first generation.
-                    await AudioWeights.Report(onProgress, $"Downloading weights for {definition.Name} (in-process C# engine)...");
-                    HashSet<string> fetched = new(StringComparer.Ordinal);
-                    // With a model_id, prefetch only that variant — each can be its own multi-GB weight set
-                    // (Whisper alone has 7); a bare provider install prefetches the full registered set.
-                    IEnumerable<AudioModelDefinition> modelsToFetch = string.IsNullOrEmpty(modelId)
-                        ? definition.Models
-                        : definition.Models.Where(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase));
-                    foreach (AudioModelDefinition modelDef in modelsToFetch)
-                    {
-                        cancel.ThrowIfCancellationRequested();
-                        // Dedup models that share one weight set (e.g. multiple voices of one TTS repo).
-                        IReadOnlyList<string> locs = AudioEngineBridge.GetWeightLocations(definition.Id, modelDef.Id);
-                        string dedupKey = locs.Count > 0 ? string.Join("|", locs) : modelDef.Id;
-                        if (!fetched.Add(dedupKey))
-                        {
-                            continue;
-                        }
-                        await InstallFromHartsyAsync(definition, modelDef.Id, hartsyApiKey, onProgress, cancel);
-                        // After a Hartsy install this fetches only what the card lacks, and confirms the set is whole.
-                        JObject result = await AudioEngineBridge.EnsureWeightsAsync(definition.Id, modelDef.Id, onProgress, cancel);
-                        if (result?["success"]?.Value<bool>() != true)
-                        {
-                            string err = result?["error"]?.ToString() ?? "unknown error";
-                            await AudioWeights.Report(onProgress, $"Failed to fetch weights for {definition.Name}: {err}");
-                            Logs.Error($"[AudioLab] Weight prefetch failed for '{definition.Id}'/'{modelDef.Id}': {err}");
-                            return false;
-                        }
-                        // A speech-to-speech model converts its weights on first use; do it now, with progress, instead of in silence later.
-                        if (AudioEngineBridge.NeedsPrepare(definition.Id))
-                        {
-                            await AudioEngineBridge.PrepareAsync(definition.Id, modelDef.Id, onProgress, cancel);
-                        }
-                        // Release the prefetched pipeline so installing many models doesn't pin RAM/VRAM.
-                        AudioEngineBridge.FreeMemory();
-                    }
-                }
-                else
-                {
-                    // Checkpoint providers (music): fetch the .safetensors now. With a model id, only that
-                    // variant's files; a bare provider install pulls the DEFAULT model's set instead of every
-                    // registered variant (each is a distinct multi-GB checkpoint).
-                    string installModel = modelId;
-                    if (string.IsNullOrEmpty(installModel))
-                    {
-                        installModel = definition.Models.FirstOrDefault(m => AudioWeightsRegistry.SpecsFor(definition.Id, m.Id).Length > 0)?.Id;
-                    }
-                    await AudioWeights.Report(onProgress, $"Downloading weights for {definition.Name}{(installModel is null ? "" : $" ({installModel})")} (in-process C# engine)...");
-                    if (installModel is not null && await InstallFromHartsyAsync(definition, installModel, hartsyApiKey, onProgress, cancel))
-                    {
-                        // The card's files are in place; fetch upstream only what it does not carry.
-                        await AudioWeights.EnsureMissingModelWeightsAsync(definition, installModel, onProgress, cancel);
-                    }
-                    else
-                    {
-                        bool registered = await AudioWeights.EnsureProviderWeightsAsync(definition, onProgress, cancel, installModel);
-                        if (!registered)
-                        {
-                            await AudioWeights.Report(onProgress, $"No auto-download is registered for {definition.Name} yet. Place its .safetensors in {AudioWeights.WeightsDirectory(definition)} to enable it.");
-                        }
-                        else
-                        {
-                            AudioArtifactIdentity.StampInstalled(definition, installModel);
-                        }
-                    }
-                }
-            }
-            else
-            {
-                string reason = AudioServices.AudioUnsupportedReasons.Message(definition.Id, definition.Name);
-                Logs.Error($"[AudioLab] {reason}");
-                await AudioWeights.Report(onProgress, reason);
+                await AudioWeights.Report(onProgress, "Select a supported audio model.");
                 return false;
             }
-
+            HartsyInstallResult result = await HartsyInstaller.InstallAsync(definition, selected.Id, hartsyApiKey, onProgress, cancel);
+            if (result.Status != HartsyInstallStatus.Installed)
+            {
+                await AudioWeights.Report(onProgress, result.Message);
+                return false;
+            }
+            if (AudioEngineBridge.NeedsPrepare(providerId))
+            {
+                await HartsyInstaller.TrackConversionAsync(providerId, modelId,
+                    () => AudioEngineBridge.PrepareAsync(providerId, modelId, onProgress, cancel));
+            }
             await AudioWeights.Report(onProgress, $"Registering models for {definition.Name}...");
             AudioProviderMetadata meta = new()
             {
@@ -1307,28 +1219,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
             await AudioWeights.Report(onProgress, $"Error: {ex.Message}");
             return false;
         }
-    }
-
-    /// <summary>Installs one model from its Hartsy card. False when it has no card, or the card cannot be used or
-    /// fails to download; the caller then installs from the upstream source as before.</summary>
-    private static async Task<bool> InstallFromHartsyAsync(AudioProviderDefinition definition, string modelId, string apiKey,
-        Func<string, Task> onProgress, CancellationToken cancel)
-    {
-        HartsyInstallResult result;
-        try
-        {
-            result = await HartsyInstaller.InstallAsync(definition, modelId, apiKey, onProgress, cancel);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            result = new(HartsyInstallStatus.Unavailable, ex.Message);
-        }
-        if (result.Status == HartsyInstallStatus.Unavailable)
-        {
-            Logs.Warning($"[AudioLab] Hartsy install of '{definition.Id}/{modelId}' failed, using the upstream source: {result.Message}");
-            await AudioWeights.Report(onProgress, $"Hartsy download unavailable ({result.Message}); using the upstream source instead.");
-        }
-        return result.Status == HartsyInstallStatus.Installed;
     }
 
     /// <summary>Uninstalls an engine: removes models from registry and persists the change. When
@@ -1405,29 +1295,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
         Logs.Info($"[AudioLab] Engine '{providerName}' unregistered{(deleteWeights ? " (weights deleted)" : "")}.");
     }
 
-    /// <summary>All provider-private weight locations (absolute, deduped) across a provider's models.</summary>
-    private static HashSet<string> WeightLocationsForProvider(string providerId, AudioProviderDefinition definition)
-    {
-        HashSet<string> set = new(StringComparer.OrdinalIgnoreCase);
-        if (definition is null)
-        {
-            return set;
-        }
-        foreach (AudioModelDefinition modelDef in definition.Models)
-        {
-            foreach (string loc in AudioEngineBridge.GetWeightLocations(providerId, modelDef.Id))
-            {
-                if (!string.IsNullOrEmpty(loc))
-                {
-                    try { set.Add(Path.GetFullPath(loc)); } catch { /* unparseable path — skip */ }
-                }
-            }
-        }
-        return set;
-    }
-
-    /// <summary>Deletes a provider's weight files/dirs, skipping any location still referenced by another
-    /// currently-installed provider. Best-effort: logs and continues on per-path failure, never throws.</summary>
     private void DeleteProviderWeights(string providerId, AudioProviderDefinition definition)
     {
         if (definition is not null)
@@ -1437,74 +1304,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 HartsyInstaller.RemoveInstall(providerId, modelDef.Id);
             }
         }
-        HashSet<string> mine = WeightLocationsForProvider(providerId, definition);
-        // A model the engine converts on first use leaves the converted file outside its repo directory.
-        foreach (AudioModelDefinition modelDef in definition?.Models ?? [])
-        {
-            foreach (string converted in AudioEngineBridge.GetConvertedWeightFiles(providerId, modelDef.Id))
-            {
-                try { mine.Add(Path.GetFullPath(converted)); } catch { /* unparseable path — skip */ }
-            }
-        }
-        // The locations above are derived from catalog metadata, which can name a different repo than the one
-        // the engine actually downloaded from. Anything the artifact index admitted is ground truth, so fold in
-        // the directory each admitted artifact really lives in.
-        foreach (AudioArtifact artifact in AudioArtifactIndex.Admitted.Values)
-        {
-            if (artifact.ProviderId != providerId || string.IsNullOrEmpty(artifact.ArtifactPath))
-            {
-                continue;
-            }
-            AudioArtifactIdentity.RemoveSidecar(artifact.ArtifactPath);
-            string dir = Path.GetDirectoryName(artifact.ArtifactPath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                try { mine.Add(Path.GetFullPath(dir)); } catch { /* unparseable path — skip */ }
-            }
-        }
-        if (mine.Count == 0)
-        {
-            Logs.Info($"[AudioLab] No deletable weight locations known for '{providerId}', nothing removed.");
-            return;
-        }
-        // Union of locations still needed by other installed providers (providerId already removed above).
-        HashSet<string> stillNeeded = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string otherId in InstalledEnginesSnapshot())
-        {
-            foreach (string loc in WeightLocationsForProvider(otherId, AudioProviderRegistry.GetById(otherId)))
-            {
-                stillNeeded.Add(loc);
-            }
-        }
-        foreach (string path in mine)
-        {
-            if (stillNeeded.Contains(path))
-            {
-                Logs.Info($"[AudioLab] Retained shared weights (used by another installed engine): {path}");
-                continue;
-            }
-            try
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                    Logs.Info($"[AudioLab] Deleted weight file: {path}");
-                }
-                else if (Directory.Exists(path))
-                {
-                    Directory.Delete(path, recursive: true);
-                    Logs.Info($"[AudioLab] Deleted weight directory: {path}");
-                }
-            }
-            catch (Exception ex)
-            {
-                Logs.Warning($"[AudioLab] Could not delete weights at '{path}': {ex.Message}");
-            }
-        }
     }
 
     /// <summary>Deletes a single model's weights while leaving the engine installed and the model registered
-    /// in the browser (its row flips back to "install"; generation would auto-redownload as usual). Skips any
+    /// in the browser for an explicit reinstall. Skips any
     /// location still referenced by a sibling model of the same provider or by another installed provider —
     /// so shared files survive. Refuses removal while the engine is in use.</summary>
     public void DeleteModelWeights(string providerId, string modelId)
@@ -1519,84 +1322,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
     private void DeleteModelWeightsCore(string providerId, string modelId, AudioProviderDefinition definition)
     {
-        bool removedHartsy = HartsyInstaller.RemoveInstall(providerId, modelId);
-        HashSet<string> mine = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string loc in AudioEngineBridge.GetWeightLocations(providerId, modelId))
-        {
-            if (!string.IsNullOrEmpty(loc))
-            {
-                try { mine.Add(Path.GetFullPath(loc)); } catch { /* unparseable path — skip */ }
-            }
-        }
-        foreach (string converted in AudioEngineBridge.GetConvertedWeightFiles(providerId, modelId))
-        {
-            try { mine.Add(Path.GetFullPath(converted)); } catch { /* unparseable path — skip */ }
-        }
-        if (mine.Count == 0)
-        {
-            if (removedHartsy)
-            {
-                ReconcileWeights();
-                Program.ModelRefreshEvent?.Invoke();
-            }
-            else
-            {
-                Logs.Info($"[AudioLab] No deletable weight locations known for '{providerId}/{modelId}', nothing removed.");
-            }
-            return;
-        }
-        // Locations still needed by a sibling model of THIS provider, or by any other installed provider.
-        HashSet<string> stillNeeded = new(StringComparer.OrdinalIgnoreCase);
-        foreach (AudioModelDefinition sibling in definition.Models)
-        {
-            if (string.Equals(sibling.Id, modelId, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-            foreach (string loc in AudioEngineBridge.GetWeightLocations(providerId, sibling.Id))
-            {
-                if (!string.IsNullOrEmpty(loc))
-                {
-                    try { stillNeeded.Add(Path.GetFullPath(loc)); } catch { /* skip */ }
-                }
-            }
-        }
-        foreach (string otherId in InstalledEnginesSnapshot())
-        {
-            if (string.Equals(otherId, providerId, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-            foreach (string loc in WeightLocationsForProvider(otherId, AudioProviderRegistry.GetById(otherId)))
-            {
-                stillNeeded.Add(loc);
-            }
-        }
-        foreach (string path in mine)
-        {
-            if (stillNeeded.Contains(path))
-            {
-                Logs.Info($"[AudioLab] Retained shared weights (still used by another model/engine): {path}");
-                continue;
-            }
-            try
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                    Logs.Info($"[AudioLab] Deleted weight file: {path}");
-                }
-                else if (Directory.Exists(path))
-                {
-                    Directory.Delete(path, recursive: true);
-                    Logs.Info($"[AudioLab] Deleted weight directory: {path}");
-                }
-            }
-            catch (Exception ex)
-            {
-                Logs.Warning($"[AudioLab] Could not delete weights at '{path}': {ex.Message}");
-            }
-        }
+        HartsyInstaller.RemoveInstall(providerId, modelId);
         ReconcileWeights();
         Program.ModelRefreshEvent?.Invoke();
         Logs.Info($"[AudioLab] Removed weights for '{definition.Name}' model '{modelId}'.");
@@ -1620,15 +1346,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
         }
     }
 
-    /// <summary>Returns the installed provider IDs flagged "weights missing" by the last reconcile pass.</summary>
-
-    /// <summary>Drops any installed provider whose weights are gone, resetting it to exactly the state it had
-    /// before it was ever installed. There is no "repair" concept: with the Python dependency era over, an
-    /// install IS just the weight download, so a provider without weights is simply not installed and the normal
-    /// Install button brings it back.
-    /// <para>Engine-managed providers (<see cref="AudioEngineBridge.ProviderManagesOwnWeights"/>) are
-    /// skipped — the engine fetches their weights lazily on first load, so "not on disk yet" is the normal
-    /// state and says nothing about whether they're installed.</para></summary>
+    /// <summary>Drop empty placed-checkpoint providers. Shared-cache providers can also use externally supplied local files.</summary>
     private void ReconcileWeights()
     {
         // UnregisterEngine republishes models, which routes back here; without this guard a single missing
@@ -1655,7 +1373,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
             bool anyPresent = false;
             foreach (AudioModelDefinition modelDef in def.Models)
             {
-                if (modelDef.SelfManaged || AudioEngineBridge.WeightsPresent(providerId, modelDef.Id))
+                if (AudioEngineBridge.WeightsPresent(providerId, modelDef.Id))
                 {
                     anyPresent = true;
                     break;

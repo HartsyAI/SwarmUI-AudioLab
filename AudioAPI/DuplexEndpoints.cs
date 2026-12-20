@@ -153,7 +153,7 @@ internal static class DuplexOptionsCatalog
                 ["estimated_size"] = model.EstimatedSize,
                 ["estimated_vram"] = model.EstimatedVram,
                 ["license"] = model.License,
-                ["source_url"] = model.SourceUrl,
+                ["hartsy_url"] = HartsyRepacks.PageUrlFor("haru_s2s", model.Id),
                 ["installed"] = weightsPresent(HaruProvider.ProviderId, model.Id),
             });
         }

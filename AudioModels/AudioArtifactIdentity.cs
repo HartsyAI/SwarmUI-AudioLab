@@ -83,23 +83,6 @@ public static class AudioArtifactIdentity
         }
     }
 
-    /// <summary>Stamps the primary file of a model installed from its upstream source. Weights fetched from upstream
-    /// carry no identity, so without this an install that fell back from its Hartsy card would never be admitted.
-    /// A Hartsy install needs no stamp: its card's sidecar already names the model.</summary>
-    public static void StampInstalled(AudioProviderDefinition provider, string modelId)
-    {
-        if (string.IsNullOrEmpty(modelId))
-        {
-            return;
-        }
-        AudioWeightsRegistry.DownloadSpec[] specs = AudioWeightsRegistry.SpecsFor(provider.Id, modelId);
-        if (specs.Length == 0)
-        {
-            return;
-        }
-        WriteSidecar(AudioWeights.FindPlacedFile(provider, specs[0]), provider.Id, modelId, AudioEngineBridge.EngineIdFor(provider.Id));
-    }
-
     /// <summary>Stamps weights a provider placed before it became file-backed, so an existing install stays selectable
     /// instead of vanishing until it is reinstalled. Two kinds of install count: a registry provider's spec file in its
     /// own folder, and an engine-managed model's primary file in the engine's own location for it
@@ -151,24 +134,11 @@ public static class AudioArtifactIdentity
         return adopted;
     }
 
-    /// <summary>Who published the weights, taken from the source repo's owner rather than the provider name.
-    ///
-    /// <para>A provider is AudioLab's integration ("Whisper STT"); the author is whoever released the model
-    /// ("openai"). Getting this from the URL keeps a stamp written here agreeing with the one the repack tool
-    /// embeds, instead of the two disagreeing about the same artifact.</para></summary>
+    /// <summary>Match the publisher in the repack metadata, independently of download links.</summary>
     private static string ResolveAuthor(AudioModelDefinition row, AudioProviderDefinition provider)
     {
-        string url = row?.SourceUrl ?? "";
-        const string HfPrefix = "https://huggingface.co/";
-        if (url.StartsWith(HfPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            string owner = url[HfPrefix.Length..].Split('/')[0];
-            if (!string.IsNullOrWhiteSpace(owner))
-            {
-                return owner;
-            }
-        }
-        return provider.Name;
+        string repo = row?.CacheRepo;
+        return repo?.IndexOf('/') > 0 ? repo[..repo.IndexOf('/')] : provider.Name;
     }
 
     /// <summary>Removes the identity sidecar, so an uninstalled model stops being admitted even if some other

@@ -34,7 +34,7 @@ public class AceMusicFlashProviderTests
         AudioModelDefinition model = Assert.Single(def.Models);
         // The engine refuses every variant name but the family's own.
         Assert.Equal(Family, model.Id);
-        Assert.Equal("https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash", model.SourceUrl);
+        Assert.Equal("Comfy-Org/ACE-Music-V1-Flash", model.CacheRepo);
         Assert.Contains("ACE Music (https://acemusic.ai)", model.Description);
         Assert.Contains("separate licence", model.Description);
     }

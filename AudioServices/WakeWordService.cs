@@ -110,9 +110,6 @@ public static class WakeWordService
     /// <summary>Includes installed heads even while stopped.</summary>
     public static IReadOnlyCollection<string> InstalledHeads => WakeModelSet.InstalledHeads(ModelRoot());
 
-    /// <summary>Stock wake words offered for one-click install.</summary>
-    public static IReadOnlyCollection<string> AvailableStockHeads => AudioWeightsRegistry.ModelsFor("wake_stock_heads");
-
     /// <summary>Whether the RNNoise weights are present, independent of whether suppression is switched on. The
     /// weights are a conversion of upstream's PyTorch checkpoint rather than a downloadable artifact, so this is
     /// how the UI tells "not enabled" apart from "enabled but the file was never produced" — the second silently
@@ -141,6 +138,7 @@ public static class WakeWordService
                     return null;
                 }
                 WakeWordSettings settings = GetSettings();
+                using IDisposable localOnly = HartsyInference.Core.Configuration.DownloadPermission.LocalOnly();
                 WakeService service = new(AudioEngineBridge.Engine, BuildOptions(settings, AudioEngineBridge.IdleRelease, Program.GlobalProgramCancel));
                 service.Detected += OnDetected;
                 service.Start();
@@ -187,7 +185,11 @@ public static class WakeWordService
             HostHandlesTurns = settings.ServerSideTurns,
             // The transcription reaches the engine without passing through the audio backend, so the idle timer
             // only sees it through this gate.
-            TranscribeGate = work => idle.RunAsync(work, cancel),
+            TranscribeGate = work => idle.RunAsync(async () =>
+            {
+                using IDisposable localOnly = HartsyInference.Core.Configuration.DownloadPermission.LocalOnly();
+                return await work().ConfigureAwait(false);
+            }, cancel),
         };
     }
 
@@ -312,115 +314,8 @@ public static class WakeWordService
     /// <summary>Persists a word's threshold, route and speaker restriction, and rolls it out to live sessions.</summary>
     public static void ConfigureWord(string name, WakeWordConfig config) => _service?.ConfigureWord(name, config);
 
-    /// <summary>Downloads the openWakeWord backbone (melspectrogram.onnx + embedding_model.onnx) into
-    /// <c>{ModelRoot}/backbone/</c> if not already present and hash-valid — reuses AudioWeights'
-    /// atomic-download-plus-sha256-verify machinery (AudioLabInstallEngine's checkpoint path), just pointed
-    /// at the wake directory convention instead of a provider's. A fresh install has neither file, and
-    /// <see cref="Start"/> fails closed rather than fetching them itself (see <c>WakeModelSet.Load</c>) —
-    /// this is that missing install step, callable the same way everything else here is: over the API
-    /// (<c>AudioLabWakeInstallBackbone</c>), not by hand-placing files.</summary>
-    public static async Task<bool> InstallBackboneAsync(Func<string, Task> onProgress, CancellationToken cancel = default)
-    {
-        AudioWeightsRegistry.DownloadSpec[] specs = AudioWeightsRegistry.SpecsFor("wake", "backbone");
-        if (specs.Length == 0)
-        {
-            return false;
-        }
-        string dir = Path.Combine(ModelRoot(), "backbone");
-        Directory.CreateDirectory(dir);
-        foreach (AudioWeightsRegistry.DownloadSpec spec in specs)
-        {
-            cancel.ThrowIfCancellationRequested();
-            await AudioWeights.EnsureWeightAsync(spec, dir, onProgress, cancel);
-        }
-        return true;
-    }
-
-    /// <summary>Downloads the RNNoise denoiser from <paramref name="url"/> into <c>{ModelRoot}/denoise/</c>.
-    ///
-    /// <para>Takes a URL rather than reading <see cref="AudioWeightsRegistry"/> like the backbone and heads do,
-    /// because there is no canonical download: the weights are a conversion of upstream's PyTorch checkpoint
-    /// (see <c>tools/convert_pth_to_safetensors.py</c> in the engine repo), so whoever hosts the converted file
-    /// decides where it lives. Configuring it as a setting also means swapping in a re-quantized build later is
-    /// a text edit rather than an extension release.</para>
-    ///
-    /// <para>Reuses the same atomic download-and-verify path as every other weight. With no published hash to
-    /// pin, an interrupted download is caught by the size floor rather than silently accepted.</para></summary>
-    /// <summary>Downloads Silero VAD into <c>{ModelRoot}/vad/</c>, the model that lets an utterance end when the
-    /// speaker stops instead of after a fixed three seconds.
-    ///
-    /// <para>Unlike the denoiser this takes no URL: the file has a canonical home (silero-vad's own repository,
-    /// MIT) and the engine reads that ONNX directly, so there is nothing to convert and nothing for anyone to
-    /// host. Same atomic download-and-verify path as the backbone, against a pinned sha256.</para></summary>
-    public static async Task<bool> InstallVadAsync(Func<string, Task> onProgress, CancellationToken cancel = default)
-    {
-        AudioWeightsRegistry.DownloadSpec[] specs = AudioWeightsRegistry.SpecsFor("wake", "vad");
-        if (specs.Length == 0)
-        {
-            return false;
-        }
-        string dir = Path.Combine(ModelRoot(), "vad");
-        Directory.CreateDirectory(dir);
-        foreach (AudioWeightsRegistry.DownloadSpec spec in specs)
-        {
-            cancel.ThrowIfCancellationRequested();
-            await AudioWeights.EnsureWeightAsync(spec, dir, onProgress, cancel);
-        }
-        return true;
-    }
-
-    /// <summary>Whether the end-of-speech model is on disk.</summary>
+    /// <summary>Whether endpoint detection is available locally.</summary>
     public static bool VadInstalled => WakeModelSet.HasVad(ModelRoot());
-
-    /// <summary>Installs the RNNoise denoiser into <c>{ModelRoot}/denoise/</c>.
-    ///
-    /// <para>With no <paramref name="url"/> configured (the common case now), downloads and converts it from
-    /// xiph's own release through the engine's <see cref="RnnoiseInstaller"/> — a canonical, SHA-256-verified
-    /// source that did not exist when <see cref="WakeWordSettings.DenoiserUrl"/> was added, which is why that
-    /// setting existed at all. Always installs <see cref="RnnoisePrecision.Float"/>: the wake stack loads F32
-    /// (see <see cref="WakeModelSet.LoadDenoiser"/>), never the voice front end's separate, opt-in int8
-    /// tables.</para>
-    ///
-    /// <para>A configured <paramref name="url"/> is still honored exactly as before, for a self-hosted or
-    /// re-quantized build someone points this at directly: the same atomic download-and-verify path every
-    /// other weight here uses, with no published hash to pin so an interrupted download is caught by the size
-    /// floor rather than silently accepted.</para></summary>
-    public static async Task<bool> InstallDenoiserAsync(string url, Func<string, Task> onProgress, CancellationToken cancel = default)
-    {
-        if (string.IsNullOrWhiteSpace(url))
-        {
-            await onProgress("Downloading the RNNoise model from xiph's release (one-time, ~59 MB)...");
-            await RnnoiseInstaller.EnsureAsync(ModelRoot(), cancel, RnnoisePrecision.Float);
-            return true;
-        }
-        AudioWeightsRegistry.DownloadSpec spec = new(Url: url.Trim(), FileName: "rnnoise.safetensors", Sha256: "");
-        string dir = Path.Combine(ModelRoot(), "denoise");
-        Directory.CreateDirectory(dir);
-        await AudioWeights.EnsureWeightAsync(spec, dir, onProgress, cancel);
-        return true;
-    }
-
-    /// <summary>Downloads one of openWakeWord's pretrained stock heads into <c>{ModelRoot}/heads/</c> — the
-    /// quickest way to get the listener past its fail-closed "no heads loaded" check for testing, before a
-    /// real word is trained via <c>AudioLabWakeTrainWord</c>. Returns false for a word not in
-    /// AudioWeightsRegistry's "wake_stock_heads" set (i.e. not actually offered/verified) rather than
-    /// guessing at a URL.</summary>
-    public static async Task<bool> InstallStockHeadAsync(string word, Func<string, Task> onProgress, CancellationToken cancel = default)
-    {
-        AudioWeightsRegistry.DownloadSpec[] specs = AudioWeightsRegistry.SpecsFor("wake_stock_heads", word);
-        if (specs.Length == 0)
-        {
-            return false;
-        }
-        string dir = Path.Combine(ModelRoot(), "heads");
-        Directory.CreateDirectory(dir);
-        foreach (AudioWeightsRegistry.DownloadSpec spec in specs)
-        {
-            cancel.ThrowIfCancellationRequested();
-            await AudioWeights.EnsureWeightAsync(spec, dir, onProgress, cancel);
-        }
-        return true;
-    }
 
     /// <summary>The wake model directory, whether or not the listener is running — the training and speaker routes
     /// need it while stopped.</summary>
@@ -535,25 +430,18 @@ public class WakeWordSettings
     public string AuthToken { get; set; } = "";
 
     /// <summary>Whether to run RNNoise over satellite audio before scoring it, so the wake model hears speech
-    /// rather than the room. Requires the denoiser weights (install them from the Wake Word tab); without them
+    /// rather than the room. Requires the denoiser weights; without them
     /// the listener logs and runs unsuppressed. Costs real compute per connected satellite, so it is opt-in.
     ///
     /// <para>Only the wake scoring sees the cleaned audio — transcription and speaker identification still get
     /// the raw microphone feed.</para></summary>
     public bool NoiseSuppression { get; set; }
 
-    /// <summary>Overrides where <see cref="WakeWordService.InstallDenoiserAsync"/> downloads the RNNoise
-    /// denoiser from. Leave empty (the default) to install the engine's own canonical, SHA-256-verified build
-    /// from xiph's release — no URL needed. Set this only to point at a self-hosted or re-quantized build
-    /// instead; kept as a setting rather than baked into the weights registry so that swap needs no extension
-    /// release.</summary>
-    public string DenoiserUrl { get; set; } = "";
-
     /// <summary>Whether to end an utterance when the speaker stops rather than after a fixed wait.
     ///
     /// <para>Off, transcription starts a fixed three seconds after the word fires — which truncates anyone
     /// whose question runs past that, and makes everyone else wait the full three seconds for a two-word
-    /// command. Needs the VAD installed (<c>AudioLabWakeInstallVad</c>); without it the engine logs and falls
+    /// command. Needs the VAD installed; without it the engine logs and falls
     /// back to the fixed wait rather than refusing to listen.</para></summary>
     public bool UseEndOfSpeech { get; set; } = true;
 

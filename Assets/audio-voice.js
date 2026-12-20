@@ -531,7 +531,7 @@
             parts.push(translate('The agent speaks in its voice\'s language: pick a voice that speaks') + ' ' + els.language.selectedOptions[0].text + '.');
         }
         if (parts.length) {
-            parts.push(translate('The first call with a model not used before downloads it, which takes longer.'));
+            parts.push(translate('Install speech models in Audio Backend before calling. English-only Whisper, Piper and Silero VAD require local files.'));
         }
         els.engineNote.textContent = parts.join(' ');
         els.engineNote.hidden = parts.length === 0;
@@ -708,7 +708,7 @@
                 finish();
             }
         }, 0, (error) => {
-            pushNotice(`${translate('The voice preview needs this voice model downloaded.')} ${error || ''}`.trim(), 'error');
+            pushNotice(`${translate('Install the voice model before previewing it.')} ${error || ''}`.trim(), 'error');
             finish();
         });
     }

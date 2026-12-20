@@ -4,7 +4,7 @@ using Hartsy.Extensions.AudioLab.WebAPI.Models;
 namespace Hartsy.Extensions.AudioLab.AudioProviders;
 
 /// <summary>Stable Audio Open Small provider — Stability AI's fast (8-step, no CFG) text-to-audio/SFX
-/// rectified-flow DiT. Weights auto-download from HuggingFace on first generation.</summary>
+/// rectified-flow DiT. Uses local weights.</summary>
 public sealed class StableAudioProvider : IAudioProviderSource
 {
     /// <summary>Singleton instance of the Stable Audio provider.</summary>
@@ -26,11 +26,11 @@ public sealed class StableAudioProvider : IAudioProviderSource
 
     #region Models
 
-    private const string RepoUrl = "https://huggingface.co/stabilityai/stable-audio-open-small";
+    private const string CacheRepoId = "stabilityai/stable-audio-open-small";
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "open-small", Name = "Stable Audio Open Small", Description = "341M rectified-flow DiT, 8-step pingpong sampling, no CFG. Text-to-audio/SFX up to ~11.89s.", SourceUrl = RepoUrl, License = "Stability AI Community License", EstimatedSize = "~1.9GB", EstimatedVram = "~3GB" },
+        new() { Id = "open-small", Name = "Stable Audio Open Small", Description = "341M rectified-flow DiT, 8-step pingpong sampling, no CFG. Text-to-audio/SFX up to ~11.89s.", CacheRepo = CacheRepoId, License = "Stability AI Community License", EstimatedSize = "~1.9GB", EstimatedVram = "~3GB" },
     ];
 
     #endregion

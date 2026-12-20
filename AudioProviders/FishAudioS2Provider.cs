@@ -32,7 +32,7 @@ public sealed class FishAudioS2Provider : IAudioProviderSource
             Id = "s2-pro",
             Name = "Fish Audio S2 Pro",
             Description = "Dual-AR (36-layer slow + 4-layer fast) over a 10-codebook modified-DAC codec at 44.1 kHz. Voice cloning from a reference clip plus its transcript.",
-            SourceUrl = "https://huggingface.co/fishaudio/s2-pro",
+            CacheRepo = "fishaudio/s2-pro",
             License = "Fish Audio Research License (non-commercial)",
             EstimatedSize = "~11GB",
             EstimatedVram = "~12GB",

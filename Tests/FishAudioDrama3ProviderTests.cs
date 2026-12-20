@@ -25,7 +25,7 @@ public class FishAudioDrama3ProviderTests
         Assert.DoesNotContain("tts_sampling", def.FeatureFlags, StringComparer.OrdinalIgnoreCase);
         // Each id reaches the engine as fishaudio-drama3:{id}, which accepts only build and precision tokens.
         Assert.Equal(new[] { "native", "int4" }, def.Models.Select(m => m.Id).ToArray());
-        Assert.Equal("https://huggingface.co/fishaudio/drama-3-int4", def.Models.Single(m => m.Id == "int4").SourceUrl);
+        Assert.Equal("fishaudio/drama-3-int4", def.Models.Single(m => m.Id == "int4").CacheRepo);
     }
 
     [Fact]

@@ -40,7 +40,7 @@ public sealed class AceMusicFlashProvider : IAudioProviderSource
                 + "48 kHz stereo. Leave the prompt empty for an instrumental. One file holds every stage. "
                 + "Music by ACE Music (https://acemusic.ai): the licence asks you to show this credit with its link, and a service whose main "
                 + "purpose is making music from its users' prompts needs a separate licence from ACE Music.",
-            SourceUrl = "https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash",
+            CacheRepo = "Comfy-Org/ACE-Music-V1-Flash",
             License = "ACE Music v1 Flash Community License",
             EstimatedSize = "~6.9GB",
             EstimatedVram = "~5GB (INT8)",

@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace Hartsy.Extensions.AudioLab.AudioServices;
 
 /// <summary>The Hartsy card each local model installs from, keyed by provider id then model id.
@@ -180,7 +182,7 @@ public static class HartsyRepacks
         ["piper_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {
             // One voice (en_US lessac medium) as a bare .onnx with no stand-in path, so the installer cannot place
-            // it and the engine keeps fetching voices itself.
+            // the package. Existing local voices remain usable.
             ["default"] = "da49c57a-7d01-4f5a-9a11-ec60e2b3ba5d", // Piper TTS
         },
         ["pockettts_tts"] = new(StringComparer.OrdinalIgnoreCase)
@@ -255,7 +257,7 @@ public static class HartsyRepacks
         },
     };
 
-    /// <summary>Local models ("provider/model") with no usable Hartsy card: none yet, or a card withheld until its sidecars are correct. They install from upstream until then.</summary>
+    /// <summary>Local models ("provider/model") with no usable Hartsy card: none yet, or a card withheld until its sidecars are correct.</summary>
     internal static readonly HashSet<string> PendingUpload = new(StringComparer.OrdinalIgnoreCase)
     {
         "acemusicflash_music/acemusicflash",
@@ -287,6 +289,32 @@ public static class HartsyRepacks
         }
         return models.TryGetValue(modelId, out string card) ? card : null;
     }
+
+    /// <summary>Why a model is local-only. Never substitute another variant's files.</summary>
+    public static string InstallIssue(string providerId, string modelId)
+        => PackageIssue(providerId, modelId) ?? LocalRequirement(providerId, AudioConfiguration.ModelRoot);
+
+    // The engine initializes af_heart even when another voice is selected. Its pronunciation data is
+    // absent from the current card. Keep a locally provisioned front end usable.
+    internal static string LocalRequirement(string providerId, string root)
+    {
+        if (providerId != "kokoro_tts")
+        {
+            return null;
+        }
+        string[] dictionaries = ["misaki_us_gold.json", "misaki_us_silver.json", "cmudict.dict"];
+        string[] missing = dictionaries.Where(file => !File.Exists(Path.Combine(root, file)) || AudioWeights.WeightFileSize(Path.Combine(root, file)) == 0).ToArray();
+        return missing.Length == 0 ? null : $"Kokoro requires local pronunciation files in the audio root. Missing {string.Join(", ", missing)}.";
+    }
+
+    internal static string PackageIssue(string providerId, string modelId) => providerId switch
+    {
+        "piper_tts" => "Hartsy has no verified voice and configuration pair for this Piper voice.",
+        "rvc_clone" => "Supply a local RVC voice checkpoint. Shared encoders alone cannot supply a voice.",
+        "whisper_stt" when modelId is "large-v3" or "turbo" => "The Hartsy package contains configuration files for Whisper Base.",
+        _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
+        _ => null,
+    };
 
     /// <summary>Every card id in the table, for tests.</summary>
     internal static IEnumerable<(string ProviderId, string ModelId, string CardId)> All()

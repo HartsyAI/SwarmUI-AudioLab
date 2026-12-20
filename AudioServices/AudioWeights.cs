@@ -54,75 +54,10 @@ public static class AudioWeights
     internal static Task Report(Func<string, Task> onProgress, string message)
         => onProgress?.Invoke(message) ?? Task.CompletedTask;
 
-    /// <summary>Install the selected variant or every registered variant when no model is selected.</summary>
-    public static async Task<bool> EnsureProviderWeightsAsync(AudioProviderDefinition provider, Func<string, Task> onProgress, CancellationToken cancel = default, string modelId = null)
-    {
-        IReadOnlyCollection<AudioWeightsRegistry.DownloadSpec> specs = string.IsNullOrEmpty(modelId)
-            ? AudioWeightsRegistry.DistinctFor(provider.Id)
-            : AudioWeightsRegistry.SpecsFor(provider.Id, modelId);
-        if (specs.Count == 0)
-        {
-            return false;
-        }
-        string dir = WeightsDirectory(provider);
-        Directory.CreateDirectory(dir);
-        foreach (AudioWeightsRegistry.DownloadSpec spec in specs)
-        {
-            cancel.ThrowIfCancellationRequested();
-            await EnsureWeightAsync(spec, dir, onProgress, cancel);
-        }
-        return true;
-    }
-
-    /// <summary>Downloads only the registered files of one model that are on disk under no spelling of the provider's
-    /// folder: the gaps a Hartsy install leaves (YuE's cards do not carry the X-Codec).</summary>
-    public static async Task EnsureMissingModelWeightsAsync(AudioProviderDefinition provider, string modelId, Func<string, Task> onProgress, CancellationToken cancel = default)
-    {
-        AudioWeightsRegistry.DownloadSpec[] specs = AudioWeightsRegistry.SpecsFor(provider.Id, modelId);
-        // Into the folder the checkpoint was found in, since the engine reads a config or latent beside it.
-        string dir = WeightsDirectory(provider);
-        if (specs.Length > 0 && FindPlacedFile(provider, specs[0].FileName) is string primary)
-        {
-            string relative = specs[0].FileName.Replace('/', Path.DirectorySeparatorChar);
-            if (primary.EndsWith(relative, StringComparison.Ordinal))
-            {
-                dir = primary[..^relative.Length].TrimEnd(Path.DirectorySeparatorChar);
-            }
-        }
-        foreach (AudioWeightsRegistry.DownloadSpec spec in specs)
-        {
-            cancel.ThrowIfCancellationRequested();
-            if (FindPlacedFile(provider, spec) is not null)
-            {
-                continue;
-            }
-            Directory.CreateDirectory(dir);
-            await EnsureWeightAsync(spec, dir, onProgress, cancel);
-        }
-    }
-
-    /// <summary>Where a spec, anything in its fallback chain, or any name that also satisfies it
-    /// (<see cref="AudioWeightsRegistry.DownloadSpec.AlsoSatisfiedBy"/>) is on disk under any spelling of the
-    /// provider's folder, or null.</summary>
     public static string FindPlacedFile(AudioProviderDefinition provider, AudioWeightsRegistry.DownloadSpec spec)
     {
-        for (AudioWeightsRegistry.DownloadSpec s = spec; s is not null; s = s.Fallback)
-        {
-            string found = FindPlacedFile(provider, s.FileName);
-            if (found is not null)
-            {
-                return found;
-            }
-            foreach (string alternative in s.AlsoSatisfiedBy)
-            {
-                found = FindPlacedFile(provider, alternative);
-                if (found is not null)
-                {
-                    return found;
-                }
-            }
-        }
-        return null;
+        return FindPlacedFile(provider, spec.FileName)
+            ?? spec.AlsoSatisfiedBy.Select(name => FindPlacedFile(provider, name)).FirstOrDefault(path => path is not null);
     }
 
     /// <summary>A file under the provider's weights folder in any spelling of the folder's name. The engine places
@@ -161,10 +96,6 @@ public static class AudioWeights
         return null;
     }
 
-    /// <summary>A .safetensors/checkpoint smaller than this is treated as truncated/corrupt when there is no
-    /// canonical hash to verify against. Catches the common "interrupted download left a stub" failure.</summary>
-    private const long MinPlausibleCheckpointBytes = 1_000_000;
-
     /// <summary>Size of the weight file at <paramref name="path"/>, following a symlink to its target.</summary>
     /// <remarks><see cref="FileInfo.Length"/> on a symlink reports the length of the stored target PATH, not the
     /// file it points at — a symlinked 7.8 GB checkpoint measures ~85 bytes. Every size heuristic here would then
@@ -186,111 +117,6 @@ public static class AudioWeights
         {
             Logs.Debug($"[AudioLab] Could not size '{path}': {ex.Message}");
             return 0L;
-        }
-    }
-
-    /// <summary>Downloads one checkpoint to <paramref name="dir"/> if not already present. Atomic
-    /// (.tmp stage + move) so an interrupted download never masquerades as complete. An already-present file
-    /// is integrity-checked (hash when the spec has one, else a size floor); a bad file is deleted and
-    /// re-downloaded rather than silently accepted.</summary>
-    /// <param name="headers">Extra request headers for the primary source (a Hartsy API key); never sent to the fallback.</param>
-    public static async Task EnsureWeightAsync(AudioWeightsRegistry.DownloadSpec spec, string dir, Func<string, Task> onProgress, CancellationToken cancel = default, Dictionary<string, string> headers = null)
-    {
-        string targetPath = Path.Combine(dir, spec.FileName);
-        if (File.Exists(targetPath))
-        {
-            bool ok;
-            if (spec.HasHash)
-            {
-                ok = await FileMatchesHashAsync(targetPath, spec.Sha256, cancel);
-                if (!ok)
-                {
-                    Logs.Warning($"[AudioLab] '{spec.FileName}' failed SHA-256 verification, re-downloading.");
-                }
-            }
-            else
-            {
-                // No canonical hash published — at least reject a clearly-truncated file.
-                long len = WeightFileSize(targetPath);
-                ok = len >= MinPlausibleCheckpointBytes;
-                if (!ok)
-                {
-                    Logs.Warning($"[AudioLab] '{spec.FileName}' is implausibly small ({len} bytes), re-downloading.");
-                }
-            }
-            if (ok)
-            {
-                await Report(onProgress, $"{spec.FileName} already present.");
-                return;
-            }
-            await Report(onProgress, $"{spec.FileName} failed integrity check, re-downloading.");
-            try { File.Delete(targetPath); } catch (Exception ex) { Logs.Warning($"[AudioLab] Could not delete bad '{targetPath}': {ex.Message}"); }
-        }
-        string tmpPath = targetPath + ".tmp";
-        if (File.Exists(tmpPath))
-        {
-            try { File.Delete(tmpPath); } catch { }
-        }
-
-        await Report(onProgress, $"Downloading {spec.FileName}...");
-        Logs.Info($"[AudioLab] Downloading audio checkpoint '{spec.FileName}' from {spec.Url}");
-        try
-        {
-            double nextLoggedPct = 0.05;
-            using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            await Utilities.DownloadFile(spec.Url, tmpPath, (bytes, total, perSec) =>
-            {
-                if (total <= 0) return;
-                double pct = bytes / (double)total;
-                if (pct >= nextLoggedPct)
-                {
-                    // DownloadFile's progress hook is a sync Action, so this can't await; percentage
-                    // updates are advisory and must never block or fault the transfer.
-                    _ = Report(onProgress, $"{spec.FileName}: {pct * 100:0.0}% ({bytes / (1024.0 * 1024.0):F0}/{total / (1024.0 * 1024.0):F0} MB, {perSec / (1024.0 * 1024.0):F1} MB/s)");
-                    nextLoggedPct = Math.Round(pct / 0.05) * 0.05 + 0.05;
-                }
-            }, cancel: cts, verifyHash: spec.HasHash ? spec.Sha256 : null, headers: headers is null ? null : new(headers));
-            File.Move(tmpPath, targetPath);
-            await Report(onProgress, $"{spec.FileName} download complete.");
-            Logs.Info($"[AudioLab] Audio checkpoint '{spec.FileName}' downloaded to {targetPath}");
-        }
-        catch (Exception ex)
-        {
-            if (File.Exists(tmpPath))
-            {
-                try { File.Delete(tmpPath); } catch { }
-            }
-            // A genuine download failure (not a user cancel) falls back to the spec's alternate source when it
-            // has one — e.g. prefer a pre-converted repack, but still install off the canonical full checkpoint
-            // if the repack host is down / not yet published.
-            if (spec.Fallback is not null && !cancel.IsCancellationRequested)
-            {
-                Logs.Warning($"[AudioLab] Primary source for '{spec.FileName}' failed ({ex.Message}); falling back to '{spec.Fallback.FileName}'.");
-                await Report(onProgress, $"{spec.FileName} unavailable from the preferred source, using fallback...");
-                await EnsureWeightAsync(spec.Fallback, dir, onProgress, cancel);
-                return;
-            }
-            Logs.Error($"[AudioLab] Failed to download audio checkpoint '{spec.FileName}': {ex.Message}");
-            throw;
-        }
-    }
-
-    /// <summary>Streams the file through SHA-256 and compares (case-insensitive hex) to the expected digest.
-    /// On any read error returns true (don't delete a file we merely failed to read — let load surface it).</summary>
-    private static async Task<bool> FileMatchesHashAsync(string path, string expectedSha256, CancellationToken cancel)
-    {
-        try
-        {
-            await using FileStream fs = File.OpenRead(path);
-            using System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create();
-            byte[] hash = await sha.ComputeHashAsync(fs, cancel).ConfigureAwait(false);
-            string hex = Convert.ToHexString(hash).ToLowerInvariant();
-            return string.Equals(hex, expectedSha256.Trim().ToLowerInvariant(), StringComparison.Ordinal);
-        }
-        catch (Exception ex)
-        {
-            Logs.Warning($"[AudioLab] Hash check of '{path}' failed to run: {ex.Message}");
-            return true;
         }
     }
 }

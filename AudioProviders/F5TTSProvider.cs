@@ -28,7 +28,7 @@ public sealed class F5TTSProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "v1-base", Name = "F5-TTS v1 Base", Description = "Zero-shot voice cloning from ~10s reference audio, flow matching DiT", SourceUrl = "https://huggingface.co/SWivid/F5-TTS", License = "CC-BY-NC-4.0", EstimatedSize = "~1.3GB", EstimatedVram = "~4GB", EngineConfig = new() { ["model_name"] = "SWivid/F5-TTS" } }
+        new() { Id = "v1-base", Name = "F5-TTS v1 Base", Description = "Zero-shot voice cloning from ~10s reference audio, flow matching DiT", CacheRepo = "SWivid/F5-TTS", License = "CC-BY-NC-4.0", EstimatedSize = "~1.3GB", EstimatedVram = "~4GB", EngineConfig = new() { ["model_name"] = "SWivid/F5-TTS" } }
     ];
 
     #endregion
