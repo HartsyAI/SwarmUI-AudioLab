@@ -4,9 +4,7 @@
  * ArrayBuffers. Runs on the audio rendering thread, not the main thread -- the only place Web Audio lets a
  * script see raw samples without blocking UI work.
  *
- * Loaded via audioContext.audioWorklet.addModule(...); never referenced as a <script> tag (see audio-voice.js's
- * own derivation of this file's URL from its own <script src>, same technique audio-daw-score.js uses for its
- * soundfont path).
+ * audio-voice.js loads this module on demand from its own extension asset directory.
  */
 class VoiceCaptureProcessor extends AudioWorkletProcessor {
     constructor(options) {
