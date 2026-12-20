@@ -798,8 +798,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     takeOutput(audio);
                 }
 
-                // Separation returns named stems instead of one clip. Only the DAW's own API read them, so a Demucs
-                // generation from the Generate tab computed every stem and then reported that nothing was generated.
+                // Return every named stem as a separate Generate result.
                 if (result["stems"] is JObject stems && stems.Count > 0)
                 {
                     // Set before the outputs: each output's metadata is captured as it is taken.
@@ -2577,7 +2576,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
             case "acemusicflash_music":
             {
                 // Prompt = lyrics, as for the other song models. The description is Music Style in the Generate tab (core grants its
-                // own Text2Audio Style only to the families it knows) and Text2Audio Style from the DAW and from API callers.
+                // own Text2Audio Style only to the families it knows) and Text2Audio Style from API callers.
                 string style = input.Get(T2IParamTypes.Text2AudioStyle, "");
                 if (string.IsNullOrWhiteSpace(style))
                 {

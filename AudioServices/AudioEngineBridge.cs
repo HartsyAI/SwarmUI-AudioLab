@@ -373,8 +373,7 @@ public static class AudioEngineBridge
     ///
     /// <para>YuE2 composes in two passes — an autoregressive model writes an ABC score, then a second pass turns
     /// that score into sound — and the score is the only editable artifact it exposes. Planning alone takes
-    /// seconds where the full render takes minutes, so the Score tab asks for one, lets the user edit it, and
-    /// feeds it back through <c>yue2_abc</c>.</para></summary>
+    /// seconds where the full render takes minutes. Supply the edited score through <c>yue2_abc</c>.</para></summary>
     public static async Task<JObject> PlanScoreAsync(string providerId, IReadOnlyDictionary<string, object> args, CancellationToken cancel)
         => await SymbolicAsync(providerId, args, cancel,
             (spec, request, ct) => Engine.Music.PlanScoreAsync(spec, request, ct)).ConfigureAwait(false);

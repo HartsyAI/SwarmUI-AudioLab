@@ -4,8 +4,7 @@ using Hartsy.Extensions.AudioLab.WebAPI.Models;
 namespace Hartsy.Extensions.AudioLab.AudioProviders;
 
 /// <summary>SheetSage2 — music transcription. It listens to a recording and writes the two-voice ABC lead sheet
-/// YuE2 plans from, so an existing song can be loaded into the Score tab, edited, and re-rendered in a new
-/// style.</summary>
+/// YuE2 plans from, so the score can be edited and rendered in a new style.</summary>
 /// <remarks>Filed under STT because it is audio→text and rides the transcription service, but it writes a score
 /// rather than a sentence: no language, no translation, and a one-minute clip is a minute of GPU. Its weights
 /// live inside the YuE2 repo and are cached beside it, so a machine that already generates with YuE2 fetches
