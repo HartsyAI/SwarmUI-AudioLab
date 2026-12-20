@@ -1,8 +1,10 @@
+using Hartsy.Extensions.AudioLab.AudioBackends;
 using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using HartsyInference.Engine.Recipes;
 using HartsyInference.Engine.Requests;
+using Newtonsoft.Json.Linq;
 using Xunit;
 
 namespace Hartsy.Extensions.AudioLab.Tests;
@@ -104,11 +106,26 @@ public class AceMusicFlashProviderTests
     }
 
     [Fact]
-    public void GenerateTab_ShowsItsParametersAndReadsTheSharedScoreKeys()
+    public void GenerateTab_ShowsItsParameters()
     {
         // An unmapped model class hides every audio parameter, the required Music Style among them.
         string script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Assets", "audio-integration.js"));
         Assert.Contains($"{Id}: {{ category: 'audiolab_audiogen', providerFlag: 'acemusicflash_music_params', extraFlags: ['music_style_params', 'music_length_param'] }}", script);
-        Assert.Contains("extra?.planned_score ?? extra?.yue2_score", script);
+    }
+
+    [Fact]
+    public void Generate_PreservesPlannedScoreInOutputMetadata()
+    {
+        Dictionary<string, object> metadata = new();
+        JObject result = new()
+        {
+            ["meta"] = new JObject { ["abc"] = "K:C", ["abcTruncated"] = "true", ["budgetSeconds"] = "4.5" }
+        };
+
+        DynamicAudioBackend.RecordPlannedScore(result, metadata);
+
+        Assert.Equal("K:C", metadata["planned_score"]);
+        Assert.Equal(true, metadata["planned_score_truncated"]);
+        Assert.Equal(4.5, metadata["planned_score_budget_seconds"]);
     }
 }

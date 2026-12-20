@@ -406,83 +406,6 @@ function audioLabInstallGenerateHooks(attemptsLeft = 600) {
 }
 audioLabInstallGenerateHooks();
 
-/** The score a generation was planned from, out of its sui_extra_data, or null. Files saved before the keys were shared have yue2_*. */
-function audioLabPlannedScore(extra) {
-    const abc = extra?.planned_score ?? extra?.yue2_score;
-    if (!abc || !String(abc).trim()) {
-        return null;
-    }
-    return {
-        abc: String(abc),
-        truncated: (extra.planned_score_truncated ?? extra.yue2_score_truncated) === true,
-        budgetSeconds: extra.planned_score_budget_seconds ?? extra.yue2_budget_seconds ?? null
-    };
-}
-
-/**
- * A song that was planned from a score carries it in its metadata, where the Generate tab can only
- * print it. Core has no hook for the buttons under the current image (includeButton is a closure inside
- * the handler), so the row is watched and appended to — the same class of thing as the generate hook above.
- */
-function audioLabOfferScoreButton() {
-    try {
-        const row = document.querySelector('#current_image .current-image-buttons');
-        if (!row || row.querySelector('.audiolab-score-btn')) {
-            return;
-        }
-        const img = document.getElementById('current_image_img');
-        const meta = JSON.parse(img?.dataset?.metadata || '{}');
-        const planned = audioLabPlannedScore(meta?.sui_extra_data);
-        if (!planned) {
-            return;
-        }
-        const btn = document.createElement('button');
-        btn.className = 'basic-button audiolab-score-btn';
-        btn.textContent = translate('Open score');
-        btn.title = translate('Open the score this was planned from, in the Audio Lab Score tab');
-        btn.addEventListener('click', () => audioLabOpenScore(planned, meta, img.dataset.src));
-        row.appendChild(btn);
-    }
-    catch (e) {
-        // Metadata we cannot read is not a reason to break the Generate tab.
-    }
-}
-
-async function audioLabOpenScore(planned, meta, src) {
-    if (typeof AudioDaw === 'undefined' || typeof AudioDawScore === 'undefined') {
-        return;
-    }
-    try {
-        await AudioDaw.open(src);
-        const params = meta.sui_image_params || {};
-        AudioDawScore.loadScore(planned.abc, {
-            source: 'planned',                      // internal id, never translated
-            label: 'From the Generate tab',          // persisted into clip metadata and read back raw elsewhere - never translated, same as other stored labels
-            style: params.textaudiostyle || params.musicstyle || '',
-            lyrics: params.prompt || '',
-            truncated: planned.truncated,
-            budgetSeconds: planned.budgetSeconds
-        });
-        document.querySelector('#daw_bbar_tabs .nav-link[data-tab="score"]')?.click();
-    }
-    catch (e) {
-        console.error('[audiolab] Could not open the planned score', e);
-    }
-}
-
-function audioLabWatchCurrentImage(attemptsLeft = 600) {
-    const host = document.getElementById('current_image');
-    if (!host) {
-        if (attemptsLeft > 0) {
-            requestAnimationFrame(() => audioLabWatchCurrentImage(attemptsLeft - 1));
-        }
-        return;
-    }
-    new MutationObserver(audioLabOfferScoreButton).observe(host, { childList: true, subtree: true });
-    audioLabOfferScoreButton();
-}
-audioLabWatchCurrentImage();
-
 // Run the first pass once the param list exists, rather than at a guessed moment after load.
 function audioLabInitialParamPass(attemptsLeft = 600) {
     if (typeof gen_param_types == 'undefined' || !gen_param_types) {
@@ -1093,9 +1016,6 @@ function audioLabRefreshEngineManager() {
         }
     });
 }
-
-// 'Audio Lab' is the extension's own name, so it is left as-is; the tooltip beside it is prose.
-registerMediaButton('Audio Lab', (src) => AudioLab.open(src), translate('Open Audio Lab for editing, voice cloning setup, and export'), ['audio'], true);
 
 /** Injects engine manager UI into Audio Backend cards via backendsRevisedCallbacks. */
 backendsRevisedCallbacks.push(() => {

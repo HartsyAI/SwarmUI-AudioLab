@@ -2,8 +2,7 @@
  * Browser e2e fixture for the Voice Agent tab: stands in for the microphone and the server's AudioLabVoiceSession
  * socket, so every call state, bubble, notice and the exports can be driven with no speech models and no LLM.
  *
- * Usage (paste into the browser console or the browser tool's JavaScript runner on a page with the Audio Lab tab,
- * then open the DAW and the Voice Agent tab):
+ * Usage (paste into the browser console or the browser tool's JavaScript runner on the Voice Agent tab):
  *   1. voiceFake.install()                       // fake getUserMedia + a WebSocket stub for the voice route only
  *   2. press Start                                // the stub records the setup frame in voiceFake.setup
  *   3. drive the server side:
