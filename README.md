@@ -79,6 +79,16 @@ image. Audio specific parameters appear automatically for whichever model you se
 
 ![Audio parameters in the Generate tab](Assets/readme/generate-params.png)
 
+### Send to AudioLab
+
+Start the [standalone DAW](https://github.com/HartsyAI/AudioLab) on the computer running your browser.
+Select **Send to AudioLab** on an audio result in Generate or History. Choose or create a project in the new tab,
+choose a track, check the source and confirm. The file is placed at the start of the timeline.
+
+Offers expire after five minutes. WAV works directly. MP3, M4A, FLAC and OGG require the DAW decoder.
+The limit is 128 MiB. The handoff sends only the selected file to `http://127.0.0.1:5280`.
+Your SwarmUI login stays in SwarmUI.
+
 ## The Audio Backend
 
 AudioLab adds one backend type, **Audio Backend**. Add a single instance; it routes every audio category.

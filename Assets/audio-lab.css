@@ -381,3 +381,19 @@
 .voice-agent-tool { padding: 0.15rem 0.5rem; }
 .voice-agent-head { flex-wrap: wrap; }
 .voice-agent-export { width: auto; font: inherit; font-size: 0.8rem; padding: 0.15rem 0.4rem; border: 1px solid var(--shadow); border-radius: 0.25rem; background: var(--background); color: var(--text); }
+
+.audiolab-send {
+    position: fixed;
+    bottom: 1rem;
+    right: 1rem;
+    max-width: min(26rem, 92vw);
+    background: var(--background-color, #202329);
+    color: var(--text-color, #eee);
+    border: 1px solid currentColor;
+    border-radius: .4rem;
+    padding: .8rem;
+    z-index: 1080;
+}
+.audiolab-send .basic-button {
+    margin-left: .5rem;
+}

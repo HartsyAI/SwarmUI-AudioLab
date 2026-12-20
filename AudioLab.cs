@@ -66,6 +66,7 @@ public class AudioLab : Extension
         ScriptFiles.Add("Assets/audio-voice-state.js");
         ScriptFiles.Add("Assets/audio-voice.js");
         ScriptFiles.Add("Assets/audio-integration.js");
+        ScriptFiles.Add("Assets/audio-send.js");
         ScriptFiles.Add("Assets/audio-wakeword.js");
         StyleSheetFiles.Add("Assets/audio-lab.css");
         // AudioWorklet loads this module on demand.
