@@ -59,18 +59,24 @@ public class AudioLab : Extension
             // from UserUpstreamApiKeys.KeysByType, so unregistered types have no input field at all.
             AudioApiKeys.RegisterAll();
 
-            ScriptFiles.Add("Assets/audio-voice-state.js");
-            ScriptFiles.Add("Assets/audio-voice.js");
-            ScriptFiles.Add("Assets/audio-integration.js");
-            ScriptFiles.Add("Assets/audio-wakeword.js");
-            StyleSheetFiles.Add("Assets/audio-lab.css");
-            // AudioWorklet loads this module on demand.
-            OtherAssets.Add("Assets/audio-voice-worklet.js");
+            RegisterWebAssets();
         }
         catch (Exception ex)
         {
             Logs.Error($"[AudioLab] Critical error during pre-initialization: {ex.Message}");
         }
+    }
+
+    /// <summary>Register the browser files without starting providers or touching model storage.</summary>
+    internal void RegisterWebAssets()
+    {
+        ScriptFiles.Add("Assets/audio-voice-state.js");
+        ScriptFiles.Add("Assets/audio-voice.js");
+        ScriptFiles.Add("Assets/audio-integration.js");
+        ScriptFiles.Add("Assets/audio-wakeword.js");
+        StyleSheetFiles.Add("Assets/audio-lab.css");
+        // AudioWorklet loads this module on demand.
+        OtherAssets.Add("Assets/audio-voice-worklet.js");
     }
 
     /// <summary>Main initialization — registers backend, T2I params, feature flags, and API endpoints.</summary>

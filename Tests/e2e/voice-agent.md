@@ -1,5 +1,12 @@
 # E2E: Voice Agent call view
 
+Run `node --test Tests/e2e/extension.test.cjs` from the extension root with Node.js, `playwright-core`
+and its matching Chromium available. This optional test uses the extension scripts and a loopback fixture
+with simulated SwarmUI callbacks. It checks Generate, tab activation, microphone denial, starting and stopping
+a fake call, and the transcript across tab changes. The fixture uses no live microphone or models.
+
+## Manual checks in SwarmUI
+
 No speech models or LLM needed: `Tests/e2e/voice-fake-socket.js` replaces the microphone and the `AudioLabVoiceSession`
 socket. Open the Voice Agent main tab, paste the fixture into the page, run `voiceFake.install()`, press
 Start, then drive the server side with `voiceFake.state(...)`, `say(...)`, `pcm(...)`, `send(...)`, `drop(...)` or the whole
