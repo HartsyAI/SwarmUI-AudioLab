@@ -171,7 +171,9 @@ test('Install uses the selected Hartsy model and exposes local-only, repair and 
     assert.deepEqual(await modal.locator('a').evaluateAll(links => links.map(a => a.href)), ['https://hartsy.ai/card']);
     assert.equal(await modal.locator('tr[data-model-id="large"] button').count(), 0);
     assert.equal(await modal.locator('tr[data-model-id="local"] button').count(), 0);
-    assert.equal(await modal.locator('tr[data-model-id="base"] button').innerText(), 'Repair');
+    let incomplete = modal.locator('tr[data-model-id="base"]');
+    assert.equal(await incomplete.locator('[data-model-status]').innerText(), 'Incomplete');
+    assert.deepEqual(await incomplete.locator('button').allInnerTexts(), ['Remove', 'Repair']);
     await modal.locator('tr[data-model-id="tiny"] button').click();
     assert.deepEqual(await page.evaluate(() => window.install),
         {route: 'AudioLabInstallEngine', args: { provider_id: 'whisper_stt', model_id: 'tiny' }});

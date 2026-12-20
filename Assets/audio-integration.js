@@ -651,6 +651,11 @@ function audioLabRenderModelRow(engine, model, row) {
             badge.innerText = translate('Local file');
             return;
         }
+    }
+    else if (model.managed) {
+        statusCell.innerText = translate('Incomplete');
+    }
+    if (model.managed) {
         const removeBtn = document.createElement('button');
         removeBtn.className = 'basic-button audiolab-model-btn';
         removeBtn.innerText = translate('Remove');
@@ -792,7 +797,10 @@ function audioLabDownloadAll(engine, modal, button) {
     const flipRow = (modelId, installed) => {
         const model = (engine.models || []).find(m => m.id === modelId);
         const row = modal.querySelector(`tr[data-model-id="${cssEscape(modelId)}"]`);
-        if (model) model.installed = model.managed = installed;
+        if (model) {
+            model.installed = installed;
+            if (installed) model.managed = true;
+        }
         if (model && row) audioLabRenderModelRow(engine, model, row);
     };
     audioLabInstallSocket('AudioLabInstallAllModels', { provider_id: engine.id }, data => {
@@ -881,7 +889,7 @@ function audioLabUpdateManageFooter(engine) {
     if (allInstalled) {
         btn.className = 'btn btn-danger basic-button';
         btn.innerText = translate('Remove All');
-        btn.title = translate('Delete every installed model\'s weights from disk');
+        btn.title = translate('Remove files managed by AudioLab');
         btn.addEventListener('click', () => audioLabRemoveAll(engine, modal, btn));
     } else {
         btn.className = 'btn btn-primary basic-button';
