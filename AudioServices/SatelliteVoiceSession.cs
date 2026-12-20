@@ -1,3 +1,4 @@
+using HartsyInference.Audio.Io;
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Hartsy.Extensions.AudioLab.AudioServices.Voice;
@@ -477,14 +478,14 @@ internal sealed class SatelliteVoiceCall
             {
                 Logs.Warning($"[AudioLab][Session] '{_deviceId}': a status send did not finish; disposing anyway.");
             }
+        }
+        finally
+        {
             if (session is not null)
             {
                 try { await session.DisposeAsync().ConfigureAwait(false); }
                 catch (Exception ex) { Logs.Debug($"[AudioLab][Session] '{_deviceId}': ending the session threw: {ex.Message}"); }
             }
-        }
-        finally
-        {
             _onFinished(this);
             _cts.Dispose();
             _completion.TrySetResult();
@@ -630,7 +631,6 @@ internal sealed class SatelliteVoiceCall
     /// last barge-in's turn is dropped, as in the browser route's pump.</summary>
     private async Task PumpOutboundAsync(ISatelliteVoiceSession session, CancellationToken cancel)
     {
-        float[] buffer = new float[SatelliteVoiceSessionManager.DeviceSampleRate / 50];
         ISatelliteAudioSink sink = null;
         int streamTurn = 0;
         long lastAudio = 0;
@@ -646,59 +646,63 @@ internal sealed class SatelliteVoiceCall
             try
             {
                 await closing.CompleteAsync(CancellationToken.None).ConfigureAwait(false);
-                await closing.DisposeAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 Logs.Debug($"[AudioLab][Session] '{_deviceId}': closing a reply stream threw: {ex.Message}");
             }
+            finally
+            {
+                await closing.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        async Task DeliverAsync(ReadOnlyMemory<float> samples, int turnId)
+        {
+            int flushed = Volatile.Read(ref _flushedTurn);
+            if (sink is not null && streamTurn <= flushed)
+            {
+                await CloseSinkAsync().ConfigureAwait(false);
+            }
+            if (samples.IsEmpty)
+            {
+                TimeSpan gap = _busy ? _options.BusyStreamGap : _options.StreamIdleGap;
+                if (sink is not null && (Volatile.Read(ref _completedTurn) >= streamTurn
+                    || _options.NowMs() - lastAudio > gap.TotalMilliseconds))
+                {
+                    await CloseSinkAsync().ConfigureAwait(false);
+                }
+                return;
+            }
+            if (turnId != 0)
+            {
+                InterlockedMax(ref _lastSeenTurn, turnId);
+                if (turnId <= flushed)
+                {
+                    return;
+                }
+            }
+            if (sink is not null && turnId != streamTurn)
+            {
+                await CloseSinkAsync().ConfigureAwait(false);
+            }
+            if (sink is null)
+            {
+                sink = _link.OpenAudioSink(_deviceId, SatelliteVoiceSessionManager.DeviceSampleRate);
+                if (sink is null)
+                {
+                    return; // the satellite dropped; this audio has nowhere to go.
+                }
+                streamTurn = turnId;
+            }
+            lastAudio = _options.NowMs();
+            await sink.WriteAsync(Pcm16.ToBytes(samples.Span), cancel).ConfigureAwait(false);
         }
 
         try
         {
-            while (!cancel.IsCancellationRequested)
-            {
-                await Task.Delay(_options.PumpInterval, cancel).ConfigureAwait(false);
-                int flushed = Volatile.Read(ref _flushedTurn);
-                if (sink is not null && streamTurn <= flushed)
-                {
-                    await CloseSinkAsync().ConfigureAwait(false);
-                }
-                int read = session.ReadOutbound(buffer, out int turnId);
-                if (read <= 0)
-                {
-                    TimeSpan gap = _busy ? _options.BusyStreamGap : _options.StreamIdleGap;
-                    if (sink is not null && (Volatile.Read(ref _completedTurn) >= streamTurn
-                        || _options.NowMs() - lastAudio > gap.TotalMilliseconds))
-                    {
-                        await CloseSinkAsync().ConfigureAwait(false);
-                    }
-                    continue;
-                }
-                if (turnId != 0)
-                {
-                    InterlockedMax(ref _lastSeenTurn, turnId);
-                    if (turnId <= flushed)
-                    {
-                        continue;
-                    }
-                }
-                if (sink is not null && turnId != streamTurn)
-                {
-                    await CloseSinkAsync().ConfigureAwait(false);
-                }
-                if (sink is null)
-                {
-                    sink = _link.OpenAudioSink(_deviceId, SatelliteVoiceSessionManager.DeviceSampleRate);
-                    if (sink is null)
-                    {
-                        continue; // the satellite dropped; this audio has nowhere to go.
-                    }
-                    streamTurn = turnId;
-                }
-                lastAudio = _options.NowMs();
-                await sink.WriteAsync(Pcm16.ToBytes(buffer.AsSpan(0, read)), cancel).ConfigureAwait(false);
-            }
+            await VoicePlayback.PumpAsync(session.ReadOutbound, SatelliteVoiceSessionManager.DeviceSampleRate,
+                () => Volatile.Read(ref _flushedTurn), DeliverAsync, cancel, _options.PumpInterval).ConfigureAwait(false);
         }
         finally
         {

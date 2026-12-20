@@ -1,3 +1,4 @@
+using HartsyInference.Audio.Streaming;
 using Newtonsoft.Json.Linq;
 
 namespace Hartsy.Extensions.AudioLab.AudioServices.Voice;
@@ -52,7 +53,7 @@ internal static class VoiceSessionStart
             return false;
         }
         if (inputRate != 16000
-            && !VoiceAudioFraming.TryComputeFrameSize(inputRate, 16000, VoiceInboundResampler.NumTaps, VoiceInboundResampler.TargetFrameMs,
+            && !StreamingResampler.TryComputeFrameSize(inputRate, 16000, VoiceInboundResampler.NumTaps, VoiceInboundResampler.TargetFrameMs,
                 VoiceInboundResampler.MaxFrameSamples, out _, out string frameError))
         {
             error = frameError;

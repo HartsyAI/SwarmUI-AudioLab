@@ -105,33 +105,10 @@ public static class WakeWordService
 
     /// <summary>Whether the shared backbone is on disk. The listener fails closed without it, so the UI needs
     /// to tell "not installed yet" apart from a real fault.</summary>
-    public static bool BackboneInstalled
-    {
-        get
-        {
-            string dir = Path.Combine(ModelRoot(), "backbone");
-            return File.Exists(Path.Combine(dir, "melspectrogram.onnx"))
-                && File.Exists(Path.Combine(dir, "embedding_model.onnx"));
-        }
-    }
+    public static bool BackboneInstalled => WakeModelSet.HasBackbone(ModelRoot());
 
-    /// <summary>Wake-word heads present on disk, whether or not the listener is running. <see cref="Words"/>
-    /// only reports loaded heads, which is empty while stopped — and "no words" is exactly what a user needs to
-    /// see before starting.</summary>
-    public static IReadOnlyCollection<string> InstalledHeads
-    {
-        get
-        {
-            string dir = Path.Combine(ModelRoot(), "heads");
-            if (!Directory.Exists(dir)) return [];
-            return [.. Directory.EnumerateFiles(dir)
-                .Where(f => f.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase)
-                         || f.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase))
-                .Select(Path.GetFileNameWithoutExtension)
-                .Distinct()
-                .OrderBy(n => n)];
-        }
-    }
+    /// <summary>Includes installed heads even while stopped.</summary>
+    public static IReadOnlyCollection<string> InstalledHeads => WakeModelSet.InstalledHeads(ModelRoot());
 
     /// <summary>Stock wake words offered for one-click install.</summary>
     public static IReadOnlyCollection<string> AvailableStockHeads => AudioWeightsRegistry.ModelsFor("wake_stock_heads");
@@ -141,7 +118,7 @@ public static class WakeWordService
     /// how the UI tells "not enabled" apart from "enabled but the file was never produced" — the second silently
     /// runs unsuppressed.</summary>
     public static bool DenoiserAvailable =>
-        File.Exists(Path.Combine(ModelRoot(), "denoise", "rnnoise.safetensors"));
+        WakeModelSet.HasDenoiser(ModelRoot(), RnnoisePrecision.Float);
 
     /// <summary>Per-word settings as the engine has them persisted.</summary>
     public static IReadOnlyDictionary<string, WakeWordConfig> WordSettings =>
@@ -393,9 +370,7 @@ public static class WakeWordService
     }
 
     /// <summary>Whether the end-of-speech model is on disk.</summary>
-    public static bool VadInstalled =>
-        File.Exists(Path.Combine(ModelRoot(), "vad", "silero_vad.onnx"))
-        || File.Exists(Path.Combine(ModelRoot(), "vad", "silero_vad_16k.safetensors"));
+    public static bool VadInstalled => WakeModelSet.HasVad(ModelRoot());
 
     /// <summary>Installs the RNNoise denoiser into <c>{ModelRoot}/denoise/</c>.
     ///

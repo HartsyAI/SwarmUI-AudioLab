@@ -1,3 +1,4 @@
+using HartsyInference.Audio.Io;
 using System.Net.WebSockets;
 using Hartsy.Extensions.AudioLab.AudioAPI;
 using Hartsy.Extensions.AudioLab.AudioServices.Voice;

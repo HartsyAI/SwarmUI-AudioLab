@@ -191,14 +191,10 @@ public static class SpeakStreamRoute
             yield break;
         }
 
-        await foreach (AudioChunk chunk in AudioEngineBridge.ProcessStreamAsync(provider.Id, args, cancel)
+        await foreach (byte[] pcm in AudioIo.SpeechPcm(AudioEngineBridge.ProcessStreamAsync(provider.Id, args, cancel), targetRate)
             .ConfigureAwait(false))
         {
-            if (chunk.Samples is null || chunk.Samples.Length == 0)
-            {
-                continue;
-            }
-            yield return AudioIo.SpeechPcm(chunk, targetRate);
+            yield return pcm;
         }
     }
 

@@ -366,14 +366,10 @@ internal sealed class SatelliteTurnRunner
         }
         await using (stream.ConfigureAwait(false))
         {
-            await foreach (AudioChunk chunk in AudioEngineBridge.ProcessStreamAsync(provider.Id, args, cancel)
+            await foreach (byte[] pcm in AudioIo.SpeechPcm(AudioEngineBridge.ProcessStreamAsync(provider.Id, args, cancel), DeviceSampleRate)
                 .ConfigureAwait(false))
             {
-                if (chunk.Samples is null || chunk.Samples.Length == 0)
-                {
-                    continue;
-                }
-                await stream.WriteAsync(AudioIo.SpeechPcm(chunk, DeviceSampleRate), cancel).ConfigureAwait(false);
+                await stream.WriteAsync(pcm, cancel).ConfigureAwait(false);
             }
             await stream.CompleteAsync(cancel).ConfigureAwait(false);
             return stream.BytesSent;

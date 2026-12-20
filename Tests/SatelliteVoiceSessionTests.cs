@@ -756,16 +756,19 @@ public class SatelliteVoiceSessionTests
     [Fact]
     public async Task AStaleTurnCompleted_FromABargedInTurn_DoesNotMarkTheNewTurnIdle()
     {
-        var (manager, _, _, factory) = Build(Opts(idleMs: 50));
+        long now = 0;
+        var (manager, _, _, factory) = Build(Opts(idleMs: 50, nowMs: () => Interlocked.Read(ref now)));
         manager.TryStart("sat-1");
         await WaitUntilAsync(() => factory.Session.Started, "the session to start");
         factory.Session.Raise(new SatelliteSessionEvent(SatelliteSessionEventKind.Thinking, 2));
         factory.Session.Raise(new SatelliteSessionEvent(SatelliteSessionEventKind.TurnCompleted, 1)); // stale
 
-        await Task.Delay(300);
+        Interlocked.Add(ref now, 300);
+        await Task.Delay(100);
 
         Assert.Equal(1, manager.ActiveCount); // turn 2 is still thinking
         factory.Session.Raise(new SatelliteSessionEvent(SatelliteSessionEventKind.TurnCompleted, 2));
+        Interlocked.Add(ref now, 100);
         await WaitUntilAsync(() => manager.ActiveCount == 0, "the call to end after the real completion");
     }
 

@@ -1,5 +1,4 @@
 using System.IO;
-using Hartsy.Extensions.AudioLab.AudioServices.Voice;
 using HartsyInference.Audio.Io;
 using HartsyInference.Audio.Streaming;
 using HartsyInference.Engine.Audio;
@@ -36,58 +35,39 @@ public static class AudioIo
 
     internal static byte[] SpeechPcm(byte[] wav, int rate) => Pcm16.ToBytes(DecodeMono(wav, rate));
 
-    internal static byte[] SpeechPcm(AudioChunk chunk, int rate)
+    /// <summary>Keep filter state across chunks. Interruption drops the tail with the rest of the reply.</summary>
+    internal static async IAsyncEnumerable<byte[]> SpeechPcm(IAsyncEnumerable<AudioChunk> chunks, int rate)
     {
-        float[] mono = FromChunk(chunk).ToMono();
-        return Pcm16.ToBytes(chunk.SampleRate == rate ? mono : Resampler.Create(chunk.SampleRate, rate).Resample(mono));
-    }
-
-    /// <summary>Streaming samples are interleaved. The engine WAV codec takes one array per channel.</summary>
-    internal static AudioBuffer FromChunk(AudioChunk chunk)
-    {
-        int count = chunk.Channels;
-        float[] samples = chunk.Samples;
-        if (count < 1 || samples.Length % count != 0 || chunk.SampleRate <= 0)
+        ChunkResampler converter = null;
+        int sourceRate = 0;
+        await foreach (AudioChunk chunk in chunks.ConfigureAwait(false))
         {
-            throw new InvalidDataException("Invalid streaming audio format.");
-        }
-        if (count == 1)
-        {
-            // The producer can reuse the input array when the stream advances.
-            return AudioBuffer.FromChannels([samples.ToArray()], chunk.SampleRate);
-        }
-        float[][] channels = new float[count][];
-        for (int c = 0; c < count; c++)
-        {
-            channels[c] = new float[samples.Length / count];
-            for (int i = 0; i < channels[c].Length; i++)
+            if (chunk.Samples is null || chunk.Samples.Length == 0)
             {
-                channels[c][i] = samples[i * count + c];
+                continue;
+            }
+            float[] mono = AudioClipCodec.FromChunk(chunk).ToMono();
+            if (sourceRate == 0)
+            {
+                sourceRate = chunk.SampleRate;
+                converter = sourceRate == rate ? null : new ChunkResampler(sourceRate, rate);
+            }
+            if (sourceRate != chunk.SampleRate)
+            {
+                throw new InvalidDataException("Speech sample rate changed within a stream.");
+            }
+            float[] samples = converter?.Push(mono) ?? mono;
+            if (samples.Length > 0)
+            {
+                yield return Pcm16.ToBytes(samples);
             }
         }
-        return AudioBuffer.FromChannels(channels, chunk.SampleRate);
+        if (converter?.Complete() is { Length: > 0 } tail)
+        {
+            yield return Pcm16.ToBytes(tail);
+        }
     }
 
-    internal static byte[] JoinWav(List<AudioBuffer> chunks)
-    {
-        if (chunks.Count == 0)
-        {
-            throw new InvalidDataException("No streaming audio received.");
-        }
-        AudioBuffer first = chunks[0];
-        if (chunks.Any(c => c.IsEmpty || c.SampleRate != first.SampleRate || c.ChannelCount != first.ChannelCount))
-        {
-            throw new InvalidDataException("Inconsistent streaming audio format.");
-        }
-        float[][] channels = new float[first.ChannelCount][];
-        for (int c = 0; c < channels.Length; c++)
-        {
-            channels[c] = chunks.SelectMany(chunk => chunk.Channels[c]).ToArray();
-        }
-        return WavFile.Encode(channels, first.SampleRate, WavSampleFormat.Pcm16);
-    }
-
-    /// <summary>Success result for an audio-producing request (TTS / voice-conv / FX / music).</summary>
     public static JObject AudioResult(string audioBase64, string outputFormat, double durationSeconds,
         IReadOnlyDictionary<string, string> meta = null)
     {
