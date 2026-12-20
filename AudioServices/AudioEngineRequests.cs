@@ -327,7 +327,7 @@ public static class AudioEngineRequests
     /// <summary>Maps an emotion preset name onto Zonos's 8-way vector, in the reference order
     /// (Happiness, Sadness, Disgust, Fear, Surprise, Anger, Other, Neutral). The engine renormalizes it to
     /// sum 1. Null (unknown/empty preset) leaves the model default in place.</summary>
-    private static IReadOnlyList<double>? ZonosEmotionVector(string preset) => (preset ?? "").ToLowerInvariant() switch
+    private static IReadOnlyList<double> ZonosEmotionVector(string preset) => (preset ?? "").ToLowerInvariant() switch
     {
         //                   happy  sad   disg  fear  surp  ang   other neut
         "happy" =>        [0.80, 0.02, 0.02, 0.02, 0.05, 0.02, 0.05, 0.02],

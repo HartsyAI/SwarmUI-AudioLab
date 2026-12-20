@@ -726,7 +726,6 @@ public static class AudioLabAPI
                 .Select(b => b.AbstractBackend as DynamicAudioBackend)
                 .FirstOrDefault(b => b is not null);
             IReadOnlySet<string> installedIds = backend?.GetInstalledEngineIds() ?? new HashSet<string>();
-            bool engineAvailable = AudioEngineBridge.Available;
 
             JObject providerStatuses = [];
             foreach (AudioProviderDefinition provider in AudioProviderRegistry.All)
@@ -737,8 +736,7 @@ public static class AudioLabAPI
             return new JObject
             {
                 ["success"] = true,
-                ["engine_available"] = engineAvailable,
-                ["engine_ready"] = engineAvailable && AudioEngineBridge.EngineReady(),
+                ["engine_ready"] = AudioEngineBridge.EngineReady(),
                 ["providers"] = providerStatuses
             };
         }

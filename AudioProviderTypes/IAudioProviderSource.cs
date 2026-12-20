@@ -1,3 +1,5 @@
+using Hartsy.Extensions.AudioLab.AudioProviders;
+
 namespace Hartsy.Extensions.AudioLab.AudioProviderTypes;
 
 /// <summary>Interface for provider sources that supply audio provider definitions.</summary>
@@ -10,22 +12,15 @@ public interface IAudioProviderSource
 /// <summary>Registry that aggregates all audio provider sources.</summary>
 public static class AudioProviderRegistry
 {
-    private static readonly List<IAudioProviderSource> _sources = [];
+    public static IReadOnlyList<AudioProviderDefinition> All { get; } =
+        Array.AsReadOnly(AudioProviderDefinitions.All.Select(source => source.GetProvider()).ToArray());
 
-    /// <summary>Registers an audio provider source.</summary>
-    public static void Register(IAudioProviderSource source) => _sources.Add(source);
+    private static readonly Dictionary<string, AudioProviderDefinition> ById =
+        All.ToDictionary(provider => provider.Id, StringComparer.Ordinal);
 
-    /// <summary>Gets all registered provider definitions.</summary>
-    public static IReadOnlyList<AudioProviderDefinition> All => _sources.ConvertAll(s => s.GetProvider());
+    public static IEnumerable<AudioProviderDefinition> GetByCategory(AudioCategory category)
+        => All.Where(provider => provider.Category == category);
 
-    /// <summary>Gets all providers matching a specific category.</summary>
-    public static IReadOnlyList<AudioProviderDefinition> GetByCategory(AudioCategory category)
-        => All.Where(p => p.Category == category).ToList().AsReadOnly();
-
-    /// <summary>Gets a provider by its unique ID, or null if not found.</summary>
     public static AudioProviderDefinition GetById(string id)
-        => All.FirstOrDefault(p => p.Id == id);
-
-    /// <summary>Clears all registered sources (for testing).</summary>
-    public static void Clear() => _sources.Clear();
+        => id is null ? null : ById.GetValueOrDefault(id);
 }

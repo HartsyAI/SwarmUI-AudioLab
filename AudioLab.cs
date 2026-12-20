@@ -1,7 +1,6 @@
 using Hartsy.Extensions.AudioLab.AudioAPI;
 using Hartsy.Extensions.AudioLab.AudioBackends;
 using Hartsy.Extensions.AudioLab.AudioModels;
-using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using Newtonsoft.Json.Linq;
@@ -51,9 +50,7 @@ public class AudioLab : Extension
             // touch it, so downloads land under the configured Swarm model root instead of ~/.cache.
             AudioEngineBridge.AlignModelsRoot();
 
-            // Register all built-in audio providers
-            AudioProviderDefinitions.RegisterAll();
-            Logs.Info($"[AudioLab] Registered {AudioProviderDefinitions.All.Count} audio providers");
+            Logs.Info($"[AudioLab] Loaded {AudioProviderRegistry.All.Count} audio providers");
 
             // Must run before the user-settings page first renders — its key-entry table is generated
             // from UserUpstreamApiKeys.KeysByType, so unregistered types have no input field at all.

@@ -206,9 +206,6 @@ public static class AudioEngineBridge
     private static IInferenceEngine _engine;
     private static readonly object _engineLock = new();
 
-    /// <summary>Always true — the Engine is compiled in. Device readiness is <see cref="EngineReady"/>.</summary>
-    public static bool Available => true;
-
     /// <summary>The shared Engine instance, constructed on first use. The Engine picks and owns the compute
     /// backend itself ("auto" = CUDA → Vulkan → CPU) and constructs it lazily on the first generation.</summary>
     public static IInferenceEngine Engine

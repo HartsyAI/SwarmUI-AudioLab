@@ -1947,7 +1947,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
         {
             return voice;
         }
-        double weight = Math.Clamp(input.TryGet(AudioLabParams.KokoroBlendWeight, out double bw) ? bw : 0.5, 0.0, 1.0);
+        double weight = Math.Clamp(input.Get(AudioLabParams.KokoroBlendWeight, 0.5), 0.0, 1.0);
         if (weight <= 0.0)
         {
             return voice;
@@ -1965,9 +1965,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     {
         Dictionary<string, object> args = [];
 
-        // Model-variant hint (consumed by the C# engine routing gate to resolve the exact checkpoint;
-        // ignored by the Python path and by the engine's process methods). Prefixed to avoid colliding
-        // with real engine kwargs.
+        // Variant hint for resolving the exact checkpoint.
         if (modelDef is not null)
         {
             args["__model_id"] = modelDef.Id;
@@ -1978,18 +1976,13 @@ public class DynamicAudioBackend : AbstractT2IBackend
         {
             case AudioCategory.TTS:
                 args["text"] = input.Get(T2IParamTypes.Prompt, "Hello world");
-                args["volume"] = input.TryGet(AudioLabParams.Volume, out double vol) ? vol : 0.8;
+                args["volume"] = input.Get(AudioLabParams.Volume, 0.8);
                 // Shared sampling params (tts_sampling flag)
-                if (input.TryGet(AudioLabParams.Temperature, out double sharedTemp))
-                    args["temperature"] = sharedTemp;
-                if (input.TryGet(AudioLabParams.TopP, out double sharedTopP))
-                    args["top_p"] = sharedTopP;
-                if (input.TryGet(AudioLabParams.RepetitionPenalty, out double sharedRepPen))
-                    args["repetition_penalty"] = sharedRepPen;
-                if (input.TryGet(AudioLabParams.TopK, out int sharedTopK))
-                    args["top_k"] = sharedTopK;
-                if (input.TryGet(AudioLabParams.MinP, out double sharedMinP))
-                    args["min_p"] = sharedMinP;
+                CopyIfSet(input, AudioLabParams.Temperature, args, "temperature");
+                CopyIfSet(input, AudioLabParams.TopP, args, "top_p");
+                CopyIfSet(input, AudioLabParams.RepetitionPenalty, args, "repetition_penalty");
+                CopyIfSet(input, AudioLabParams.TopK, args, "top_k");
+                CopyIfSet(input, AudioLabParams.MinP, args, "min_p");
                 // NOTE: no shared cfg_scale here. Core's CFGScale is hidden for audio models, yet it always
                 // carries a default, so setting it unconditionally sent an unrequested cfg_scale to Kokoro,
                 // Piper, Bark, Orpheus, CSM, CosyVoice, PocketTTS, KyutaiTTS and Zonos, none of which take one.
@@ -2019,12 +2012,12 @@ public class DynamicAudioBackend : AbstractT2IBackend
                         + "add the transcript of the Reference Audio clip in 'Reference Text'.");
                 }
                 // Seed for reproducibility (pipelines that accept one). SwarmUI resolves -1 to a concrete value upstream.
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long ttsSeed) ? ttsSeed : -1L;
+                args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
                 break;
 
             case AudioCategory.STT:
                 args["audio_data"] = GetBase64Audio(input, AudioLabParams.AudioInput);
-                args["language"] = input.TryGet(AudioLabParams.Language, out string sttLang) ? sttLang : "en";
+                args["language"] = input.Get(AudioLabParams.Language, "en");
                 // AssemblyAI reads `language_code` and takes the same bare ISO-639-1 code AudioLabParams.Language
                 // offers. Google/Azure also read `language_code` but require a BCP-47 region subtag ("en-US"),
                 // which this param can't express yet — forwarding a bare "en" there would be worse than their
@@ -2054,14 +2047,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     args["duration"] = duration;
                 }
                 // Shared AudioCraft sampling (audiocraft_sampling flag)
-                if (input.TryGet(AudioLabParams.GuidanceScale, out double genGuidance))
-                    args["cfg_coef"] = genGuidance;
-                if (input.TryGet(AudioLabParams.AudioCraftTemperature, out double genTemp))
-                    args["temperature"] = genTemp;
-                if (input.TryGet(AudioLabParams.AudioCraftTopK, out int genTopK))
-                    args["top_k"] = genTopK;
-                if (input.TryGet(AudioLabParams.AudioCraftTopP, out double genTopP))
-                    args["top_p"] = genTopP;
+                CopyIfSet(input, AudioLabParams.GuidanceScale, args, "cfg_coef");
+                CopyIfSet(input, AudioLabParams.AudioCraftTemperature, args, "temperature");
+                CopyIfSet(input, AudioLabParams.AudioCraftTopK, args, "top_k");
+                CopyIfSet(input, AudioLabParams.AudioCraftTopP, args, "top_p");
                 break;
 
             case AudioCategory.SpeechToSpeech:
@@ -2076,25 +2065,16 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 string haruRef = GetBase64Audio(input, AudioLabParams.HaruReferenceVoice);
                 if (!string.IsNullOrEmpty(haruRef))
                     args["reference_audio"] = haruRef;
-                if (input.TryGet(AudioLabParams.HaruGuidance, out double haruGuidance))
-                    args["guidance"] = haruGuidance;
-                if (input.TryGet(AudioLabParams.HaruTemperature, out double haruTemp))
-                    args["temperature"] = haruTemp;
-                if (input.TryGet(AudioLabParams.HaruTopK, out int haruTopK))
-                    args["top_k"] = haruTopK;
-                if (input.TryGet(AudioLabParams.HaruTopP, out double haruTopP))
-                    args["top_p"] = haruTopP;
-                if (input.TryGet(AudioLabParams.HaruNoRepeat, out bool haruNoRepeat))
-                    args["repetition_penalty"] = haruNoRepeat;
-                if (input.TryGet(AudioLabParams.HaruAnswerSooner, out double haruSooner))
-                    args["eop_bias"] = haruSooner;
-                if (input.TryGet(AudioLabParams.HaruSpeakFirst, out bool haruFirst))
-                    args["speak_first"] = haruFirst;
-                if (input.TryGet(AudioLabParams.HaruTailSeconds, out int haruTail))
-                    args["tail_seconds"] = haruTail;
-                if (input.TryGet(AudioLabParams.HaruIncludeMyAudio, out bool haruStereo))
-                    args["stereo"] = haruStereo;
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long haruSeed) ? haruSeed : -1L;
+                CopyIfSet(input, AudioLabParams.HaruGuidance, args, "guidance");
+                CopyIfSet(input, AudioLabParams.HaruTemperature, args, "temperature");
+                CopyIfSet(input, AudioLabParams.HaruTopK, args, "top_k");
+                CopyIfSet(input, AudioLabParams.HaruTopP, args, "top_p");
+                CopyIfSet(input, AudioLabParams.HaruNoRepeat, args, "repetition_penalty");
+                CopyIfSet(input, AudioLabParams.HaruAnswerSooner, args, "eop_bias");
+                CopyIfSet(input, AudioLabParams.HaruSpeakFirst, args, "speak_first");
+                CopyIfSet(input, AudioLabParams.HaruTailSeconds, args, "tail_seconds");
+                CopyIfSet(input, AudioLabParams.HaruIncludeMyAudio, args, "stereo");
+                args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
                 break;
 
             case AudioCategory.VoiceConversion:
@@ -2119,8 +2099,8 @@ public class DynamicAudioBackend : AbstractT2IBackend
             // category, not just text2audio models, and carries a bit depth core's four values cannot express.
             args["output_format"] = input.TryGet(T2IParamTypes.AudioFormat, out string coreFmt) && !string.IsNullOrEmpty(coreFmt)
                 ? (coreFmt == "wav" ? "wav_16" : coreFmt)
-                : input.TryGet(AudioLabParams.AudioOutputFormat, out string fmt) ? fmt : "wav_16";
-            args["output_quality"] = input.TryGet(AudioLabParams.AudioQuality, out string qual) ? qual : "high";
+                : input.Get(AudioLabParams.AudioOutputFormat, "wav_16");
+            args["output_quality"] = input.Get(AudioLabParams.AudioQuality, "high");
         }
 
         // 2. Merge model's EngineConfig (model_name, model_size, mode, etc.)
@@ -2132,28 +2112,43 @@ public class DynamicAudioBackend : AbstractT2IBackend
             }
         }
 
-        // 3. Provider-specific params (only the active provider's params are populated)
+        ApplyProviderArgs(input, provider, modelDef, args);
+        return args;
+    }
+
+    /// <summary>Forward only values supplied by the user. Absent values leave the engine's defaults intact.</summary>
+    private static void CopyIfSet<T>(T2IParamInput input, T2IRegisteredParam<T> param, Dictionary<string, object> args, string key)
+    {
+        if (input.TryGet(param, out T value))
+        {
+            args[key] = value;
+        }
+    }
+
+    internal static void ApplyProviderArgs(T2IParamInput input, AudioProviderDefinition provider,
+        AudioModelDefinition modelDef, Dictionary<string, object> args)
+    {
         switch (provider.Id)
         {
             case "chatterbox_tts":
-                args["exaggeration"] = input.TryGet(AudioLabParams.Exaggeration, out double exag) ? exag : 0.5;
+                args["exaggeration"] = input.Get(AudioLabParams.Exaggeration, 0.5);
                 // Engine's SpeechRequest field is CfgScale, read via the "cfg_scale" key by AudioEngineRequests.Speech
                 // — "cfg_weight" was silently dropped at this boundary and the value never arrived.
-                args["cfg_scale"] = input.TryGet(AudioLabParams.CFGWeight, out double cfgw) ? cfgw : 0.5;
+                args["cfg_scale"] = input.Get(AudioLabParams.CFGWeight, 0.5);
                 break;
 
             case "kokoro_tts":
                 args["voice"] = KokoroVoiceSpec(input);
-                args["speed"] = input.TryGet(AudioLabParams.KokoroSpeed, out double ks) ? ks : 1.0;
+                args["speed"] = input.Get(AudioLabParams.KokoroSpeed, 1.0);
                 break;
 
             case "piper_tts":
-                args["voice"] = input.TryGet(AudioLabParams.PiperVoice, out string pv) ? pv : "en_US-amy-medium";
-                args["speed"] = input.TryGet(AudioLabParams.PiperSpeed, out double ps) ? ps : 1.0;
+                args["voice"] = input.Get(AudioLabParams.PiperVoice, "en_US-amy-medium");
+                args["speed"] = input.Get(AudioLabParams.PiperSpeed, 1.0);
                 break;
 
             case "orpheus_tts":
-                args["voice"] = input.TryGet(AudioLabParams.OrpheusVoice, out string ov) ? ov : "tara";
+                args["voice"] = input.Get(AudioLabParams.OrpheusVoice, "tara");
                 break;
 
             case "hurston_tts":
@@ -2162,50 +2157,49 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 break;
 
             case "csm_tts":
-                args["speaker_id"] = input.TryGet(AudioLabParams.Speaker, out string sp) ? sp : "0";
+                args["speaker_id"] = input.Get(AudioLabParams.Speaker, "0");
                 break;
 
             case "bark_tts":
-                args["voice"] = input.TryGet(AudioLabParams.BarkVoice, out string bv) ? bv : "v2/en_speaker_6";
-                args["temperature"] = input.TryGet(AudioLabParams.TextTemp, out double tt) ? tt : 0.7;
-                args["waveform_temp"] = input.TryGet(AudioLabParams.WaveformTemp, out double wt) ? wt : 0.7;
+                args["voice"] = input.Get(AudioLabParams.BarkVoice, "v2/en_speaker_6");
+                args["temperature"] = input.Get(AudioLabParams.TextTemp, 0.7);
+                args["waveform_temp"] = input.Get(AudioLabParams.WaveformTemp, 0.7);
                 break;
 
             case "vibevoice_tts":
-                args["nfe_step"] = input.TryGet(AudioLabParams.DiffusionSteps, out int diffSteps) ? diffSteps : 10;
-                args["cfg_scale"] = input.TryGet(AudioLabParams.VibeVoiceCFG, out double vvCfg) ? vvCfg : 1.3;
+                args["nfe_step"] = input.Get(AudioLabParams.DiffusionSteps, 10);
+                args["cfg_scale"] = input.Get(AudioLabParams.VibeVoiceCFG, 1.3);
                 break;
 
             case "dia_tts":
-                args["top_k"] = input.TryGet(AudioLabParams.CFGFilterTopK, out int cfgTopK) ? cfgTopK : 45;
-                args["cfg_scale"] = input.TryGet(AudioLabParams.DiaCFGScale, out double diaCfg) ? diaCfg : 3.0;
+                args["top_k"] = input.Get(AudioLabParams.CFGFilterTopK, 45);
+                args["cfg_scale"] = input.Get(AudioLabParams.DiaCFGScale, 3.0);
                 break;
 
             case "f5_tts":
-                args["nfe_step"] = input.TryGet(AudioLabParams.NFEStep, out int nfeStep) ? nfeStep : 32;
-                args["speed"] = input.TryGet(AudioLabParams.F5Speed, out double f5spd) ? f5spd : 1.0;
-                args["cfg_scale"] = input.TryGet(AudioLabParams.F5CFG, out double f5Cfg) ? f5Cfg : 2.0;
-                if (input.TryGet(AudioLabParams.F5SwaySampling, out double f5Sway))
-                    args["sway_sampling_coef"] = f5Sway;
+                args["nfe_step"] = input.Get(AudioLabParams.NFEStep, 32);
+                args["speed"] = input.Get(AudioLabParams.F5Speed, 1.0);
+                args["cfg_scale"] = input.Get(AudioLabParams.F5CFG, 2.0);
+                CopyIfSet(input, AudioLabParams.F5SwaySampling, args, "sway_sampling_coef");
                 break;
 
             case "zipvoice_tts":
-                args["nfe_step"] = input.TryGet(AudioLabParams.ZipVoiceSteps, out int zvSteps) ? zvSteps : 16;
-                args["speed"] = input.TryGet(AudioLabParams.ZipVoiceSpeed, out double zvSpd) ? zvSpd : 1.0;
-                args["cfg_scale"] = input.TryGet(AudioLabParams.ZipVoiceCFG, out double zvCfg) ? zvCfg : 1.0;
+                args["nfe_step"] = input.Get(AudioLabParams.ZipVoiceSteps, 16);
+                args["speed"] = input.Get(AudioLabParams.ZipVoiceSpeed, 1.0);
+                args["cfg_scale"] = input.Get(AudioLabParams.ZipVoiceCFG, 1.0);
                 break;
 
             case "indextts2_tts":
                 if (input.TryGet(AudioLabParams.IndexTts2EmotionText, out string ixEmo) && !string.IsNullOrWhiteSpace(ixEmo))
                 {
                     args["emotion_text"] = ixEmo;
-                    args["emotion_alpha"] = input.TryGet(AudioLabParams.IndexTts2EmotionAlpha, out double ixAlpha) ? ixAlpha : 1.0;
+                    args["emotion_alpha"] = input.Get(AudioLabParams.IndexTts2EmotionAlpha, 1.0);
                 }
                 break;
 
             case "auk_tts":
-                args["nfe_step"] = input.TryGet(AudioLabParams.AukSteps, out int aukSteps) ? aukSteps : 32;
-                args["cfg_scale"] = input.TryGet(AudioLabParams.AukCFG, out double aukCfg) ? aukCfg : 2.0;
+                args["nfe_step"] = input.Get(AudioLabParams.AukSteps, 32);
+                args["cfg_scale"] = input.Get(AudioLabParams.AukCFG, 2.0);
                 if (input.TryGet(AudioLabParams.AukDuration, out double aukDur) && aukDur > 0)
                     args["duration_seconds"] = aukDur;
                 if (input.TryGet(AudioLabParams.AukInstruction, out string aukInst) && !string.IsNullOrEmpty(aukInst))
@@ -2215,23 +2209,21 @@ public class DynamicAudioBackend : AbstractT2IBackend
             case "breeze_tts":
                 if (input.TryGet(AudioLabParams.BreezeInstruction, out string breezeInst) && !string.IsNullOrEmpty(breezeInst))
                     args["instruction"] = breezeInst;
-                args["cfg_scale"] = input.TryGet(AudioLabParams.BreezeCFG, out double breezeCfg) ? breezeCfg : 1.0;
+                args["cfg_scale"] = input.Get(AudioLabParams.BreezeCFG, 1.0);
                 break;
 
             case "zonos_tts":
-                if (input.TryGet(AudioLabParams.ZonosLanguage, out string zl))
-                    args["language"] = zl;
-                if (input.TryGet(AudioLabParams.ZonosEmotion, out string ze))
-                    args["emotion"] = ze;
-                args["speaking_rate"] = input.TryGet(AudioLabParams.SpeakingRate, out double sr) ? sr : 15.0;
-                args["pitch_std"] = input.TryGet(AudioLabParams.ZonosPitchStd, out double zps) ? zps : 20.0;
+                CopyIfSet(input, AudioLabParams.ZonosLanguage, args, "language");
+                CopyIfSet(input, AudioLabParams.ZonosEmotion, args, "emotion");
+                args["speaking_rate"] = input.Get(AudioLabParams.SpeakingRate, 15.0);
+                args["pitch_std"] = input.Get(AudioLabParams.ZonosPitchStd, 20.0);
                 break;
 
             case "fishspeech_tts":
-                args["max_new_tokens"] = input.TryGet(AudioLabParams.FishSpeechMaxTokens, out int fsMaxTok) ? fsMaxTok : 0;
-                args["chunk_length"] = input.TryGet(AudioLabParams.FishSpeechChunkLength, out int fsChunk) ? fsChunk : 200;
+                args["max_new_tokens"] = input.Get(AudioLabParams.FishSpeechMaxTokens, 0);
+                args["chunk_length"] = input.Get(AudioLabParams.FishSpeechChunkLength, 200);
                 args["normalize_loudness"] = input.TryGet(AudioLabParams.FishSpeechNormalize, out string fsNorm) ? fsNorm == "true" : true;
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long fsSeed) ? fsSeed : -1L;
+                args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
                 break;
 
             case "fishaudio_drama3_tts":
@@ -2242,8 +2234,8 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 break;
 
             case "qwen3_tts":
-                args["qwen3_language"] = input.TryGet(AudioLabParams.Qwen3Language, out string q3Lang) ? q3Lang : "Auto";
-                args["voice"] = input.TryGet(AudioLabParams.Qwen3Speaker, out string q3Spk) ? q3Spk : "Ryan";
+                args["qwen3_language"] = input.Get(AudioLabParams.Qwen3Language, "Auto");
+                args["voice"] = input.Get(AudioLabParams.Qwen3Speaker, "Ryan");
                 if (input.TryGet(AudioLabParams.Qwen3Instruct, out string q3Inst) && !string.IsNullOrEmpty(q3Inst))
                     args["qwen3_instruct"] = q3Inst;
                 if (input.TryGet(AudioLabParams.Qwen3XVectorOnly, out string q3Xv))
@@ -2251,23 +2243,20 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 break;
 
             case "cosyvoice_tts":
-                if (input.TryGet(AudioLabParams.CosyVoiceVoice, out string cvv))
-                    args["voice"] = cvv;
+                CopyIfSet(input, AudioLabParams.CosyVoiceVoice, args, "voice");
                 break;
 
             case "pockettts_tts":
-                if (input.TryGet(AudioLabParams.PocketTTSVoice, out string pttv))
-                    args["voice"] = pttv;
+                CopyIfSet(input, AudioLabParams.PocketTTSVoice, args, "voice");
                 break;
 
             case "kyutaitts_tts":
-                if (input.TryGet(AudioLabParams.KyutaiTTSVoice, out string ktv))
-                    args["voice"] = ktv;
+                CopyIfSet(input, AudioLabParams.KyutaiTTSVoice, args, "voice");
                 break;
 
             case "melotts_tts":
                 // The engine takes a numeric slot; these are the checkpoint's spk2id values.
-                args["speaker_id"] = (input.TryGet(AudioLabParams.MeloSpeaker, out string meloSpk) ? meloSpk : "EN-US") switch
+                args["speaker_id"] = (input.Get(AudioLabParams.MeloSpeaker, "EN-US")) switch
                 {
                     "EN-BR" => 1,
                     "EN_INDIA" => 2,
@@ -2275,17 +2264,15 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     "EN-Default" => 4,
                     _ => 0,
                 };
-                args["speed"] = input.TryGet(AudioLabParams.MeloSpeed, out double meloSpd) ? meloSpd : 1.0;
+                args["speed"] = input.Get(AudioLabParams.MeloSpeed, 1.0);
                 break;
 
             case "styletts2_tts":
-                args["diffusion_steps"] = input.TryGet(AudioLabParams.StyleTTS2DiffusionSteps, out int st2Steps) ? st2Steps : 10;
-                args["embedding_scale"] = input.TryGet(AudioLabParams.StyleTTS2EmbeddingScale, out double st2Emb) ? st2Emb : 1.0;
+                args["diffusion_steps"] = input.Get(AudioLabParams.StyleTTS2DiffusionSteps, 10);
+                args["embedding_scale"] = input.Get(AudioLabParams.StyleTTS2EmbeddingScale, 1.0);
                 // alpha/beta only mean anything against a reference clip (multi-speaker checkpoints).
-                if (input.TryGet(AudioLabParams.StyleTTS2Alpha, out double st2Alpha))
-                    args["alpha"] = st2Alpha;
-                if (input.TryGet(AudioLabParams.StyleTTS2Beta, out double st2Beta))
-                    args["beta"] = st2Beta;
+                CopyIfSet(input, AudioLabParams.StyleTTS2Alpha, args, "alpha");
+                CopyIfSet(input, AudioLabParams.StyleTTS2Beta, args, "beta");
                 break;
 
             case "sparktts_tts":
@@ -2293,15 +2280,15 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 // then ignored upstream, so only send them when no reference was supplied.
                 if (string.IsNullOrEmpty(GetBase64Audio(input, AudioLabParams.ReferenceAudio)))
                 {
-                    args["gender"] = input.TryGet(AudioLabParams.SparkGender, out string spkGen) ? spkGen : "female";
-                    args["pitch"] = input.TryGet(AudioLabParams.SparkPitch, out string spkPitch) ? spkPitch : "moderate";
-                    args["speed"] = input.TryGet(AudioLabParams.SparkSpeed, out string spkSpeed) ? spkSpeed : "moderate";
+                    args["gender"] = input.Get(AudioLabParams.SparkGender, "female");
+                    args["pitch"] = input.Get(AudioLabParams.SparkPitch, "moderate");
+                    args["speed"] = input.Get(AudioLabParams.SparkSpeed, "moderate");
                 }
                 break;
 
             case "openai_tts":
-                args["voice"] = input.TryGet(AudioLabParams.OpenAIVoice, out string oaVoice) ? oaVoice : "alloy";
-                args["speed"] = input.TryGet(AudioLabParams.OpenAISpeed, out double oaSpeed) ? oaSpeed : 1.0;
+                args["voice"] = input.Get(AudioLabParams.OpenAIVoice, "alloy");
+                args["speed"] = input.Get(AudioLabParams.OpenAISpeed, 1.0);
                 // Only gpt-4o-mini-tts accepts instructions; sending it to tts-1 is an API error.
                 if (modelDef?.Id == "gpt-4o-mini-tts"
                     && input.TryGet(AudioLabParams.OpenAIInstructions, out string oaInstr) && !string.IsNullOrEmpty(oaInstr))
@@ -2310,10 +2297,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 }
                 break;
 
-            case "google_tts":
-                args["voice_name"] = input.TryGet(AudioLabParams.GoogleVoiceName, out string gVoice) ? gVoice : "en-US-Neural2-F";
-                args["speaking_rate"] = input.TryGet(AudioLabParams.GoogleSpeakingRate, out double gRate) ? gRate : 1.0;
-                args["pitch"] = input.TryGet(AudioLabParams.GooglePitch, out double gPitch) ? gPitch : 0.0;
+            case "google_cloud_tts":
+                args["voice_name"] = input.Get(AudioLabParams.GoogleVoiceName, "en-US-Neural2-F");
+                args["speaking_rate"] = input.Get(AudioLabParams.GoogleSpeakingRate, 1.0);
+                args["pitch"] = input.Get(AudioLabParams.GooglePitch, 0.0);
                 break;
 
             case "deepgram_tts":
@@ -2326,42 +2313,42 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     args["voice_id"] = ctVoice;
                 if (input.TryGet(AudioLabParams.CartesiaModel, out string ctModel) && !string.IsNullOrEmpty(ctModel))
                     args["model_id"] = ctModel;
-                args["speed"] = input.TryGet(AudioLabParams.CartesiaSpeed, out double ctSpd) ? ctSpd : 1.0;
+                args["speed"] = input.Get(AudioLabParams.CartesiaSpeed, 1.0);
                 break;
 
             case "playht_tts":
                 if (input.TryGet(AudioLabParams.PlayHTVoice, out string phVoice) && !string.IsNullOrEmpty(phVoice))
                     args["voice"] = phVoice;
-                args["quality"] = input.TryGet(AudioLabParams.PlayHTQuality, out string phQual) ? phQual : "medium";
-                args["voice_engine"] = input.TryGet(AudioLabParams.PlayHTEngine, out string phEng) ? phEng : "PlayHT2.0";
-                args["speed"] = input.TryGet(AudioLabParams.PlayHTSpeed, out double phSpd) ? phSpd : 1.0;
+                args["quality"] = input.Get(AudioLabParams.PlayHTQuality, "medium");
+                args["voice_engine"] = input.Get(AudioLabParams.PlayHTEngine, "PlayHT2.0");
+                args["speed"] = input.Get(AudioLabParams.PlayHTSpeed, 1.0);
                 break;
 
             case "dolby_audioproc":
-                args["preset"] = input.TryGet(AudioLabParams.DolbyPreset, out string dbPreset) ? dbPreset : "speech";
+                args["preset"] = input.Get(AudioLabParams.DolbyPreset, "speech");
                 break;
 
             case "elevenlabs_sfx":
                 // 0 = omit so the API picks the optimal duration, which is its documented default.
-                double sfxDurVal = input.TryGet(AudioLabParams.ElevenSFXDuration, out double sfxDur) ? sfxDur : 0.0;
+                double sfxDurVal = input.Get(AudioLabParams.ElevenSFXDuration, 0.0);
                 if (sfxDurVal > 0) args["duration_seconds"] = sfxDurVal;
-                args["prompt_influence"] = input.TryGet(AudioLabParams.ElevenSFXInfluence, out double sfxInf) ? sfxInf : 0.3;
+                args["prompt_influence"] = input.Get(AudioLabParams.ElevenSFXInfluence, 0.3);
                 break;
 
-            case "elevenlabs_vc":
-                args["remove_background_noise"] = input.TryGet(AudioLabParams.ElevenRemoveNoise, out string elRn) && elRn == "true";
+            case "elevenlabs_voice_changer":
+                args["remove_background_noise"] = input.Get(AudioLabParams.ElevenRemoveNoise, "") == "true";
                 break;
 
             case "azure_stt":
-                args["profanity"] = input.TryGet(AudioLabParams.AzureProfanity, out string azProf) ? azProf : "masked";
+                args["profanity"] = input.Get(AudioLabParams.AzureProfanity, "masked");
                 break;
 
             case "deepgram_stt":
-                args["model_id"] = input.TryGet(AudioLabParams.DeepgramSTTModel, out string dgm) ? dgm : "nova-3";
+                args["model_id"] = input.Get(AudioLabParams.DeepgramSTTModel, "nova-3");
                 break;
 
             case "google_cloud_stt":
-                args["model_id"] = input.TryGet(AudioLabParams.GoogleSTTModel, out string gsm) ? gsm : "latest_long";
+                args["model_id"] = input.Get(AudioLabParams.GoogleSTTModel, "latest_long");
                 break;
 
             case "openai_stt":
@@ -2370,14 +2357,14 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 break;
 
             case "assemblyai_stt":
-                args["speaker_labels"] = input.TryGet(AudioLabParams.AssemblySpeakerLabels, out string aaLbl) && aaLbl == "true";
-                args["sentiment_analysis"] = input.TryGet(AudioLabParams.AssemblySentiment, out string aaSent) && aaSent == "true";
+                args["speaker_labels"] = input.Get(AudioLabParams.AssemblySpeakerLabels, "") == "true";
+                args["sentiment_analysis"] = input.Get(AudioLabParams.AssemblySentiment, "") == "true";
                 break;
 
             case "elevenlabs_tts":
-                args["stability"] = input.TryGet(AudioLabParams.ElevenStability, out double elStab) ? elStab : 0.5;
-                args["similarity_boost"] = input.TryGet(AudioLabParams.ElevenSimilarity, out double elSim) ? elSim : 0.75;
-                args["style"] = input.TryGet(AudioLabParams.ElevenStyle, out double elStyle) ? elStyle : 0.0;
+                args["stability"] = input.Get(AudioLabParams.ElevenStability, 0.5);
+                args["similarity_boost"] = input.Get(AudioLabParams.ElevenSimilarity, 0.75);
+                args["style"] = input.Get(AudioLabParams.ElevenStyle, 0.0);
                 args["use_speaker_boost"] = !input.TryGet(AudioLabParams.ElevenSpeakerBoost, out string elBoost) || elBoost == "true";
                 break;
 
@@ -2385,18 +2372,18 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 if (input.TryGet(AudioLabParams.AzureStyle, out string azStyle) && !string.IsNullOrEmpty(azStyle))
                 {
                     args["style"] = azStyle;
-                    args["style_degree"] = input.TryGet(AudioLabParams.AzureStyleDegree, out double azDeg) ? azDeg : 1.0;
+                    args["style_degree"] = input.Get(AudioLabParams.AzureStyleDegree, 1.0);
                 }
                 break;
 
             case "amazon_polly":
-                args["engine"] = input.TryGet(AudioLabParams.PollyEngine, out string polEng) ? polEng : "neural";
-                args["voice_id"] = input.TryGet(AudioLabParams.PollyVoice, out string polVoice) ? polVoice : "Joanna";
+                args["engine"] = input.Get(AudioLabParams.PollyEngine, "neural");
+                args["voice_id"] = input.Get(AudioLabParams.PollyVoice, "Joanna");
                 break;
 
             case "controlfoley_sfx":
-                args["infer_step"] = input.TryGet(AudioLabParams.ControlFoleySteps, out int cfSteps) ? cfSteps : 25;
-                args["cfg_scale"] = input.TryGet(AudioLabParams.ControlFoleyCFG, out double cfCfg) ? cfCfg : 4.5;
+                args["infer_step"] = input.Get(AudioLabParams.ControlFoleySteps, 25);
+                args["cfg_scale"] = input.Get(AudioLabParams.ControlFoleyCFG, 4.5);
                 if (input.TryGet(AudioLabParams.ControlFoleyNegativePrompt, out string cfNegative) && !string.IsNullOrWhiteSpace(cfNegative))
                 {
                     args["negative_prompt"] = cfNegative;
@@ -2415,7 +2402,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 break;
 
             case "stableaudio_music":
-                args["infer_step"] = input.TryGet(AudioLabParams.StableAudioSteps, out int saSteps) ? saSteps : 8;
+                args["infer_step"] = input.Get(AudioLabParams.StableAudioSteps, 8);
                 break;
 
             case "suno_music":
@@ -2439,14 +2426,14 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 args["genre"] = input.Get(T2IParamTypes.Text2AudioStyle, "");
                 string aceLyrics = input.Get(T2IParamTypes.Prompt, "");
                 args["prompt"] = string.IsNullOrWhiteSpace(aceLyrics) ? "[Instrumental]" : aceLyrics;
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long aceSeed) ? aceSeed : -1L;
-                args["infer_step"] = input.TryGet(AudioLabParams.InferStep, out int infStep) ? infStep : 0;   // 0 = model default
+                args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
+                args["infer_step"] = input.Get(AudioLabParams.InferStep, 0);   // 0 = model default
                 // turbo* variants are distilled for no-CFG sampling, so the 7.0 default actively degrades them.
                 // An explicit user value always wins; only the fallback is variant-aware.
                 bool aceIsTurbo = modelDef?.Id?.StartsWith("turbo", StringComparison.OrdinalIgnoreCase) == true
                     || modelDef?.Id?.StartsWith("xl-turbo", StringComparison.OrdinalIgnoreCase) == true;
                 args["guidance_scale"] = input.TryGet(AudioLabParams.ACEGuidanceScale, out double aceGuide) ? aceGuide : (aceIsTurbo ? 1.0 : 7.0);
-                args["instrumental"] = input.TryGet(AudioLabParams.Instrumental, out string aceInst) ? aceInst : "false";
+                args["instrumental"] = input.Get(AudioLabParams.Instrumental, "false");
                 // Core owns these four outright now (flag "text2audio,audio_ace_inputs", granted to the
                 // ace-step-1_5 compat class this provider reports). They are toggleable, so an untouched panel
                 // leaves them absent and the engine keeps its own defaults.
@@ -2470,34 +2457,34 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     _ => 0.0,
                 };
                 args["shift"] = input.TryGet(AudioLabParams.ACEShift, out double aceShift) ? aceShift : aceShiftDefault;
-                args["infer_method"] = input.TryGet(AudioLabParams.InferMethod, out string aceIm) ? aceIm : "ode";
-                args["use_adg"] = input.TryGet(AudioLabParams.UseADG, out string aceAdg) ? aceAdg : "false";
-                args["cfg_interval_start"] = input.TryGet(AudioLabParams.CFGIntervalStart, out double aceCfgS) ? aceCfgS : 0.0;
-                args["cfg_interval_end"] = input.TryGet(AudioLabParams.CFGIntervalEnd, out double aceCfgE) ? aceCfgE : 1.0;
+                args["infer_method"] = input.Get(AudioLabParams.InferMethod, "ode");
+                args["use_adg"] = input.Get(AudioLabParams.UseADG, "false");
+                args["cfg_interval_start"] = input.Get(AudioLabParams.CFGIntervalStart, 0.0);
+                args["cfg_interval_end"] = input.Get(AudioLabParams.CFGIntervalEnd, 1.0);
                 // LM planner params (acestep_lm_params) — TODO: integrate with SwarmUI AbstractLLMBackend
-                args["lm_model"] = input.TryGet(AudioLabParams.ACELMModel, out string aceLm) ? aceLm : "none";
-                args["thinking"] = input.TryGet(AudioLabParams.Thinking, out string aceThink) ? aceThink : "true";
-                args["lm_temperature"] = input.TryGet(AudioLabParams.LMTemperature, out double aceLmTemp) ? aceLmTemp : 0.85;
-                args["lm_cfg_scale"] = input.TryGet(AudioLabParams.LMCFGScale, out double aceLmCfg) ? aceLmCfg : 2.0;
-                args["lm_top_k"] = input.TryGet(AudioLabParams.LMTopK, out int aceLmTopK) ? aceLmTopK : 0;
-                args["lm_top_p"] = input.TryGet(AudioLabParams.LMTopP, out double aceLmTopP) ? aceLmTopP : 0.9;
+                args["lm_model"] = input.Get(AudioLabParams.ACELMModel, "none");
+                args["thinking"] = input.Get(AudioLabParams.Thinking, "true");
+                args["lm_temperature"] = input.Get(AudioLabParams.LMTemperature, 0.85);
+                args["lm_cfg_scale"] = input.Get(AudioLabParams.LMCFGScale, 2.0);
+                args["lm_top_k"] = input.Get(AudioLabParams.LMTopK, 0);
+                args["lm_top_p"] = input.Get(AudioLabParams.LMTopP, 0.9);
                 if (input.TryGet(AudioLabParams.LMNegativePrompt, out string aceLmNeg) && !string.IsNullOrEmpty(aceLmNeg))
                     args["lm_negative_prompt"] = aceLmNeg;
-                args["use_cot_metas"] = input.TryGet(AudioLabParams.UseCotMetas, out string aceCotM) ? aceCotM : "true";
-                args["use_cot_caption"] = input.TryGet(AudioLabParams.UseCotCaption, out string aceCotC) ? aceCotC : "true";
-                args["use_cot_language"] = input.TryGet(AudioLabParams.UseCotLanguage, out string aceCotL) ? aceCotL : "true";
+                args["use_cot_metas"] = input.Get(AudioLabParams.UseCotMetas, "true");
+                args["use_cot_caption"] = input.Get(AudioLabParams.UseCotCaption, "true");
+                args["use_cot_language"] = input.Get(AudioLabParams.UseCotLanguage, "true");
                 // Task params (acestep_task_params)
-                args["task_type"] = input.TryGet(AudioLabParams.ACETaskType, out string aceTask) ? aceTask : "text2music";
+                args["task_type"] = input.Get(AudioLabParams.ACETaskType, "text2music");
                 string aceSrcAudio = GetBase64Audio(input, AudioLabParams.ACESourceAudio);
                 if (!string.IsNullOrEmpty(aceSrcAudio))
                     args["src_audio"] = aceSrcAudio;
                 string aceRefAudio = GetBase64Audio(input, AudioLabParams.ACEReferenceAudio);
                 if (!string.IsNullOrEmpty(aceRefAudio))
                     args["reference_audio"] = aceRefAudio;
-                args["repaint_start"] = input.TryGet(AudioLabParams.RepaintStart, out double aceRpS) ? aceRpS : 0.0;
-                args["repaint_end"] = input.TryGet(AudioLabParams.RepaintEnd, out double aceRpE) ? aceRpE : -1.0;
-                args["cover_strength"] = input.TryGet(AudioLabParams.CoverStrength, out double aceCovStr) ? aceCovStr : 1.0;
-                args["cover_noise_strength"] = input.TryGet(AudioLabParams.CoverNoiseStrength, out double aceCovNs) ? aceCovNs : 0.0;
+                args["repaint_start"] = input.Get(AudioLabParams.RepaintStart, 0.0);
+                args["repaint_end"] = input.Get(AudioLabParams.RepaintEnd, -1.0);
+                args["cover_strength"] = input.Get(AudioLabParams.CoverStrength, 1.0);
+                args["cover_noise_strength"] = input.Get(AudioLabParams.CoverNoiseStrength, 0.0);
                 break;
 
 
@@ -2515,14 +2502,14 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     args["prompt"] = input.Get(T2IParamTypes.Prompt, "");
                     args["genre"] = input.Get(T2IParamTypes.Text2AudioStyle, "");
                 }
-                args["max_new_tokens"] = input.TryGet(AudioLabParams.YuEMaxTokens, out int yueTokens) ? yueTokens : 3000;
-                args["quantization"] = input.TryGet(AudioLabParams.YuEQuantization, out string yueQuant) ? yueQuant : "fp16";
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long yueSeed) ? yueSeed : -1L;
-                args["stage2_batch_size"] = input.TryGet(AudioLabParams.YuEStage2BatchSize, out int yueS2Bs) ? yueS2Bs : 4;
-                args["temperature"] = input.TryGet(AudioLabParams.YuETemperature, out double yueTemp) ? yueTemp : 0.9;
-                args["top_p"] = input.TryGet(AudioLabParams.YuETopP, out double yueTopP) ? yueTopP : 0.93;
-                args["repetition_penalty"] = input.TryGet(AudioLabParams.YuERepetitionPenalty, out double yueRepPen) ? yueRepPen : 1.2;
-                args["run_n_segments"] = input.TryGet(AudioLabParams.YuESegments, out int yueSegs) ? yueSegs : 2;
+                args["max_new_tokens"] = input.Get(AudioLabParams.YuEMaxTokens, 3000);
+                args["quantization"] = input.Get(AudioLabParams.YuEQuantization, "fp16");
+                args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
+                args["stage2_batch_size"] = input.Get(AudioLabParams.YuEStage2BatchSize, 4);
+                args["temperature"] = input.Get(AudioLabParams.YuETemperature, 0.9);
+                args["top_p"] = input.Get(AudioLabParams.YuETopP, 0.93);
+                args["repetition_penalty"] = input.Get(AudioLabParams.YuERepetitionPenalty, 1.2);
+                args["run_n_segments"] = input.Get(AudioLabParams.YuESegments, 2);
                 break;
 
             case "yue2_music":
@@ -2531,30 +2518,25 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 // engine on its own release defaults rather than on this file's guesses.
                 args["genre"] = input.Get(T2IParamTypes.Text2AudioStyle, "");
                 args["prompt"] = input.Get(T2IParamTypes.Prompt, "");
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long y2Seed) ? y2Seed : -1L;
+                args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
                 if (input.TryGet(AudioLabParams.Yue2PlanningMode, out string y2Cot) && !string.IsNullOrWhiteSpace(y2Cot))
                     args["yue2_cot"] = y2Cot;
                 if (input.TryGet(AudioLabParams.Yue2Score, out string y2Score) && !string.IsNullOrWhiteSpace(y2Score))
                     args["yue2_abc"] = y2Score;
-                if (input.TryGet(AudioLabParams.Yue2Guidance, out double y2Cfg)) args["cfg_scale"] = y2Cfg;
-                if (input.TryGet(AudioLabParams.Yue2AcousticSteps, out int y2Steps)) args["infer_step"] = y2Steps;
-                if (input.TryGet(AudioLabParams.Yue2Temperature, out double y2Temp)) args["temperature"] = y2Temp;
-                if (input.TryGet(AudioLabParams.Yue2TopP, out double y2TopP)) args["top_p"] = y2TopP;
-                if (input.TryGet(AudioLabParams.Yue2TopK, out int y2TopK)) args["top_k"] = y2TopK;
-                if (input.TryGet(AudioLabParams.Yue2RepetitionPenalty, out double y2RepPen))
-                    args["repetition_penalty"] = y2RepPen;
-                if (input.TryGet(AudioLabParams.Yue2PenaltyWindow, out int y2Window)) args["yue2_penalty_window"] = y2Window;
-                if (input.TryGet(AudioLabParams.Yue2MinTokens, out int y2MinTok)) args["yue2_min_tokens"] = y2MinTok;
-                if (input.TryGet(AudioLabParams.Yue2ScoreTemperature, out double y2AbcTemp))
-                    args["yue2_abc_temperature"] = y2AbcTemp;
-                if (input.TryGet(AudioLabParams.Yue2ScoreTopP, out double y2AbcTopP)) args["yue2_abc_top_p"] = y2AbcTopP;
-                if (input.TryGet(AudioLabParams.Yue2ScoreTopK, out int y2AbcTopK)) args["yue2_abc_top_k"] = y2AbcTopK;
-                if (input.TryGet(AudioLabParams.Yue2ScoreRepetitionPenalty, out double y2AbcRepPen))
-                    args["yue2_abc_repetition_penalty"] = y2AbcRepPen;
-                if (input.TryGet(AudioLabParams.Yue2ScoreMaxTokens, out int y2AbcMaxTok))
-                    args["yue2_abc_max_tokens"] = y2AbcMaxTok;
-                if (input.TryGet(AudioLabParams.Yue2ScorePenaltyWindow, out int y2AbcWindow))
-                    args["yue2_abc_penalty_window"] = y2AbcWindow;
+                CopyIfSet(input, AudioLabParams.Yue2Guidance, args, "cfg_scale");
+                CopyIfSet(input, AudioLabParams.Yue2AcousticSteps, args, "infer_step");
+                CopyIfSet(input, AudioLabParams.Yue2Temperature, args, "temperature");
+                CopyIfSet(input, AudioLabParams.Yue2TopP, args, "top_p");
+                CopyIfSet(input, AudioLabParams.Yue2TopK, args, "top_k");
+                CopyIfSet(input, AudioLabParams.Yue2RepetitionPenalty, args, "repetition_penalty");
+                CopyIfSet(input, AudioLabParams.Yue2PenaltyWindow, args, "yue2_penalty_window");
+                CopyIfSet(input, AudioLabParams.Yue2MinTokens, args, "yue2_min_tokens");
+                CopyIfSet(input, AudioLabParams.Yue2ScoreTemperature, args, "yue2_abc_temperature");
+                CopyIfSet(input, AudioLabParams.Yue2ScoreTopP, args, "yue2_abc_top_p");
+                CopyIfSet(input, AudioLabParams.Yue2ScoreTopK, args, "yue2_abc_top_k");
+                CopyIfSet(input, AudioLabParams.Yue2ScoreRepetitionPenalty, args, "yue2_abc_repetition_penalty");
+                CopyIfSet(input, AudioLabParams.Yue2ScoreMaxTokens, args, "yue2_abc_max_tokens");
+                CopyIfSet(input, AudioLabParams.Yue2ScorePenaltyWindow, args, "yue2_abc_penalty_window");
                 break;
 
             case "acemusicflash_music":
@@ -2574,7 +2556,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 string lyrics = input.Get(T2IParamTypes.Prompt, "");
                 args["genre"] = style;
                 args["prompt"] = string.IsNullOrWhiteSpace(lyrics) ? "[Instrumental]" : lyrics;
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long afSeed) ? afSeed : -1L;
+                args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
                 if (input.TryGet(AudioLabParams.AceFlashWriteScore, out bool afScore) && afScore) args["yue2_cot"] = "full";
                 if (input.TryGet(AudioLabParams.AceFlashWholeSong, out bool afWhole) && afWhole) args["whole_song"] = true;
                 break;
@@ -2596,10 +2578,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     args["prompt"] = input.Get(T2IParamTypes.Prompt, "");
                     args["genre"] = input.Get(T2IParamTypes.Text2AudioStyle, "");
                 }
-                args["cfg_scale"] = input.TryGet(AudioLabParams.HeartLibCFGScale, out double hlCfg) ? hlCfg : 1.5;
-                args["temperature"] = input.TryGet(AudioLabParams.HeartLibTemperature, out double hlTemp) ? hlTemp : 1.0;
-                args["topk"] = input.TryGet(AudioLabParams.HeartLibTopK, out int hlTopK) ? hlTopK : 50;
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long hlSeed) ? hlSeed : -1L;
+                args["cfg_scale"] = input.Get(AudioLabParams.HeartLibCFGScale, 1.5);
+                args["temperature"] = input.Get(AudioLabParams.HeartLibTemperature, 1.0);
+                args["topk"] = input.Get(AudioLabParams.HeartLibTopK, 50);
+                args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
                 break;
 
             case "minimax_music3":
@@ -2607,24 +2589,24 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 // carries the words (prompt), Text2Audio Style carries the music description (genre).
                 args["genre"] = input.Get(T2IParamTypes.Text2AudioStyle, "");
                 args["prompt"] = input.Get(T2IParamTypes.Prompt, "");
-                args["cfg_scale"] = input.TryGet(AudioLabParams.MiniMaxMusic3CFGScale, out double mmCfg) ? mmCfg : 1.7;
-                args["infer_step"] = input.TryGet(AudioLabParams.MiniMaxMusic3Steps, out int mmSteps) ? mmSteps : 30;
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long mmSeed) ? mmSeed : -1L;
+                args["cfg_scale"] = input.Get(AudioLabParams.MiniMaxMusic3CFGScale, 1.7);
+                args["infer_step"] = input.Get(AudioLabParams.MiniMaxMusic3Steps, 30);
+                args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
                 break;
 
             case "whisper_stt":
-                args["task"] = input.TryGet(AudioLabParams.WhisperTask, out string whisperTask) ? whisperTask : "transcribe";
-                args["beam_size"] = input.TryGet(AudioLabParams.WhisperBeamSize, out int wBeam) ? wBeam : 5;
+                args["task"] = input.Get(AudioLabParams.WhisperTask, "transcribe");
+                args["beam_size"] = input.Get(AudioLabParams.WhisperBeamSize, 5);
                 if (input.TryGet(AudioLabParams.WhisperInitialPrompt, out string wPrompt) && !string.IsNullOrEmpty(wPrompt))
                     args["initial_prompt"] = wPrompt;
                 break;
 
             case "rvc_clone":
-                args["pitch_shift"] = input.TryGet(AudioLabParams.PitchShift, out int pitchShift) ? pitchShift : 0;
-                args["f0method"] = input.TryGet(AudioLabParams.F0Method, out string f0m) ? f0m : "rmvpe";
-                args["index_rate"] = input.TryGet(AudioLabParams.IndexRate, out double idxRate) ? idxRate : 0.5;
-                args["rms_mix_rate"] = input.TryGet(AudioLabParams.RMSMixRate, out double rmsMix) ? rmsMix : 1.0;
-                args["protect"] = input.TryGet(AudioLabParams.Protect, out double prot) ? prot : 0.33;
+                args["pitch_shift"] = input.Get(AudioLabParams.PitchShift, 0);
+                args["f0method"] = input.Get(AudioLabParams.F0Method, "rmvpe");
+                args["index_rate"] = input.Get(AudioLabParams.IndexRate, 0.5);
+                args["rms_mix_rate"] = input.Get(AudioLabParams.RMSMixRate, 1.0);
+                args["protect"] = input.Get(AudioLabParams.Protect, 0.33);
                 break;
 
             case "gptsovits_clone":
@@ -2645,33 +2627,31 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 // aligns the reference clip against. As "prompt_text" it was silently dropped.
                 if (input.TryGet(AudioLabParams.ClonePromptText, out string gpt) && !string.IsNullOrEmpty(gpt))
                     args["ref_text"] = gpt;
-                args["language"] = input.TryGet(AudioLabParams.CloneLanguage, out string gl) ? gl : "en";
+                args["language"] = input.Get(AudioLabParams.CloneLanguage, "en");
                 break;
             }
 
             case "demucs_fx":
-                args["overlap"] = input.TryGet(AudioLabParams.Overlap, out double overlap) ? overlap : 0.25;
-                args["shifts"] = input.TryGet(AudioLabParams.Shifts, out int shifts) ? shifts : 0;
-                args["segment"] = input.TryGet(AudioLabParams.DemucsSegment, out double demSeg) ? demSeg : 7.8;
-                args["seed"] = input.TryGet(T2IParamTypes.Seed, out long demSeed) ? demSeed : 0L;
+                args["overlap"] = input.Get(AudioLabParams.Overlap, 0.25);
+                args["shifts"] = input.Get(AudioLabParams.Shifts, 0);
+                args["segment"] = input.Get(AudioLabParams.DemucsSegment, 7.8);
+                args["seed"] = input.Get(T2IParamTypes.Seed, 0L);
                 break;
 
             case "resemble_enhance_fx":
                 // The Denoise row runs only the denoiser; without this it ran the full enhancer, same as Enhance.
                 args["denoise_only"] = modelDef?.Id == "denoise";
-                args["nfe"] = input.TryGet(AudioLabParams.EnhanceNFE, out int nfe) ? nfe : 64;
-                args["solver"] = input.TryGet(AudioLabParams.EnhanceSolver, out string solver) ? solver : "midpoint";
-                args["lambd"] = input.TryGet(AudioLabParams.EnhanceLambda, out double lambd) ? lambd : 0.1;
-                args["tau"] = input.TryGet(AudioLabParams.EnhanceTau, out double tau) ? tau : 0.5;
+                args["nfe"] = input.Get(AudioLabParams.EnhanceNFE, 64);
+                args["solver"] = input.Get(AudioLabParams.EnhanceSolver, "midpoint");
+                args["lambd"] = input.Get(AudioLabParams.EnhanceLambda, 0.1);
+                args["tau"] = input.Get(AudioLabParams.EnhanceTau, 0.5);
                 break;
         }
-
-        return args;
     }
 
     #endregion
 
-    #region Chunk Splitting and WAV Helpers
+    #region Chunk Splitting
 
     /// <summary>Common abbreviations whose trailing period should NOT be treated as a sentence boundary.</summary>
     private static readonly HashSet<string> Abbreviations = new(StringComparer.OrdinalIgnoreCase)

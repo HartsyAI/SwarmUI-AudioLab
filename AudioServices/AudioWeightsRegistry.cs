@@ -1,4 +1,3 @@
-using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using HartsyInference.Engine;
 using HartsyInference.Engine.Audio;
@@ -122,8 +121,8 @@ public static class AudioWeightsRegistry
         {
             ["hey_jarvis"] = [StockHead("hey_jarvis", "94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb")],
         },
-        ["yue_music"] = Music(YuEProvider.Instance.GetProvider()),
-        ["acestep_music"] = Music(AceStepProvider.Instance.GetProvider()),
+        ["yue_music"] = Music(AudioProviderRegistry.GetById("yue_music")),
+        ["acestep_music"] = Music(AudioProviderRegistry.GetById("acestep_music")),
     };
 
     /// <summary>Every file needed to run a specific model (weights, sidecars). Empty when unregistered.</summary>

@@ -90,13 +90,4 @@ public static class AudioProviderDefinitions
         ElevenLabsVoiceIsolatorProvider.Instance,
         DolbyIOProvider.Instance
     ];
-
-    /// <summary>Registers all built-in providers with the AudioProviderRegistry.</summary>
-    public static void RegisterAll()
-    {
-        foreach (IAudioProviderSource source in All)
-        {
-            AudioProviderRegistry.Register(source);
-        }
-    }
 }
