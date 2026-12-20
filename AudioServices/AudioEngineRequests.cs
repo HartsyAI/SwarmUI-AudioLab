@@ -8,10 +8,7 @@ public sealed record DuplexRespondArgs(DuplexSpeechRequest Request, AudioClip Us
 
 /// <summary>Maps AudioLab's untyped request args (built by <c>DynamicAudioBackend.BuildEngineArgs</c> and by the
 /// <c>AudioAPI</c> endpoints) onto the Engine's typed audio requests. This is the ONLY translation layer between
-/// AudioLab and HartsyInference — everything past it is Engine-owned.
-///
-/// <para>The args dict stays as the interchange because the cloud API handlers (<see cref="IApiEngineHandler"/>)
-/// consume the exact same dict; only the local-engine branch converts to typed requests.</para></summary>
+/// AudioLab and HartsyInference — everything past it is Engine-owned.</summary>
 public static class AudioEngineRequests
 {
     /// <summary>Builds the text-to-speech request. Params AudioLab collects but the Engine's

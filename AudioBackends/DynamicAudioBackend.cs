@@ -423,13 +423,9 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     continue;
                 }
 
-                // Engines with no C# implementation, and every cloud API engine (all untested, so all held
-                // back), can't run in this build. Skip a stale saved install rather than register a provider
-                // that would fail on use.
-                if (definition.NotImplemented || definition.IsApiProvider)
+                if (definition.NotImplemented)
                 {
-                    string why = definition.NotImplemented ? "not built in the C# engine yet" : "a cloud API engine, currently disabled";
-                    Logs.Warning($"[AudioLab] Skipping installed provider {definition.Name}: {why}.");
+                    Logs.Warning($"[AudioLab] Skipping installed provider {definition.Name}: not implemented.");
                     continue;
                 }
 
@@ -469,10 +465,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
             ReconcileWeights();
             Program.ModelRefreshEvent += ReRegisterModelsAfterRefresh;
             Program.ModelPathsChangedEvent += ReRegisterModelsAfterPathChange;
-
-            // Nothing to start — local inference is delegated to HartsyInference.Engine (via
-            // AudioEngineBridge) and cloud providers to their API handlers. The backend is ready as soon
-            // as installed engines' models are registered.
 
             Status = BackendStatus.RUNNING;
             if (_providers.Count > 0)
@@ -711,7 +703,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
         // No weights means not installed — reset it and say so. Engine-managed providers fetch lazily inside
         // their own loader, so their on-disk state before a first generation says nothing.
-        if (!provider.IsApiProvider && !AudioEngineBridge.ProviderManagesOwnWeights(provider.Id)
+        if (!AudioEngineBridge.ProviderManagesOwnWeights(provider.Id)
             && !AudioEngineBridge.WeightsPresent(provider.Id, modelDef?.Id))
         {
             Logs.Debug($"[AudioLab] '{provider.Name}' has no weights on disk, resetting it to not-installed.");
@@ -765,7 +757,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
         try
         {
-            JObject result = await AudioServerManager.Instance.ProcessAsync(provider, args, user_input.SourceSession?.User, user_input.InterruptToken);
+            JObject result = await AudioEngineBridge.ProcessAsync(provider.Id, args, user_input.InterruptToken);
 
             if (result["cancelled"]?.Value<bool>() == true)
             {
@@ -904,7 +896,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
             try
             {
-                JObject result = await AudioServerManager.Instance.ProcessAsync(provider, args, user_input.SourceSession?.User, user_input.InterruptToken);
+                JObject result = await AudioEngineBridge.ProcessAsync(provider.Id, args, user_input.InterruptToken);
 
                 if (result["cancelled"]?.Value<bool>() == true)
                 {
@@ -1185,7 +1177,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
             // Engine-backed providers run in-process via the HartsyInference C# engine — no venv, no pip,
             // no Python server. This is the migration path; it takes precedence over the Python provisioning
             // below whenever the engine boundary advertises support for the provider.
-            bool engineBacked = !definition.IsApiProvider && !definition.NotImplemented
+            bool engineBacked = !definition.NotImplemented
                 && AudioEngineBridge.IsProviderSupported(definition.Id);
 
             if (engineBacked)
@@ -1262,17 +1254,8 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     }
                 }
             }
-            else if (definition.IsApiProvider)
-            {
-                // API providers use external cloud APIs — no venv, no deps, no model downloads needed.
-                // The lightweight "api" group server starts lazily on first request via EnsureGroupRunningAsync.
-                await AudioWeights.Report(onProgress, $"Registering {definition.Name} (cloud API, no local setup needed)...");
-            }
             else
             {
-                // Not an API provider and not yet supported by the C# engine: with Python removed there is
-                // no way to run it. Refuse cleanly, naming the specific blocker, rather than registering a model
-                // that can't generate.
                 string reason = AudioServices.AudioUnsupportedReasons.Message(definition.Id, definition.Name);
                 Logs.Error($"[AudioLab] {reason}");
                 await AudioWeights.Report(onProgress, reason);
@@ -1643,7 +1626,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// before it was ever installed. There is no "repair" concept: with the Python dependency era over, an
     /// install IS just the weight download, so a provider without weights is simply not installed and the normal
     /// Install button brings it back.
-    /// <para>Engine-managed (<see cref="AudioEngineBridge.ProviderManagesOwnWeights"/>) and API providers are
+    /// <para>Engine-managed providers (<see cref="AudioEngineBridge.ProviderManagesOwnWeights"/>) are
     /// skipped — the engine fetches their weights lazily on first load, so "not on disk yet" is the normal
     /// state and says nothing about whether they're installed.</para></summary>
     private void ReconcileWeights()
@@ -1663,7 +1646,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
         foreach (string providerId in InstalledEnginesSnapshot())
         {
             AudioProviderDefinition def = AudioProviderRegistry.GetById(providerId);
-            if (def is null || def.IsApiProvider || def.Models.Count == 0
+            if (def is null || def.Models.Count == 0
                 || AudioEngineBridge.ProviderManagesOwnWeights(providerId))
             {
                 continue;
@@ -2018,21 +2001,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
             case AudioCategory.STT:
                 args["audio_data"] = GetBase64Audio(input, AudioLabParams.AudioInput);
                 args["language"] = input.Get(AudioLabParams.Language, "en");
-                // AssemblyAI reads `language_code` and takes the same bare ISO-639-1 code AudioLabParams.Language
-                // offers. Google/Azure also read `language_code` but require a BCP-47 region subtag ("en-US"),
-                // which this param can't express yet — forwarding a bare "en" there would be worse than their
-                // own defaults, so they keep them until the Language param gains region-qualified values.
-                if (provider.Id == "assemblyai_stt" && (string)args["language"] != "auto")
-                {
-                    args["language_code"] = args["language"];
-                }
-                // "default" is a single-model sentinel, not a real API model name — leaving model_id unset
-                // there keeps each handler's own correct default (e.g. Deepgram nova-3). Local providers
-                // carry their real name via EngineConfig["model_name"] instead.
-                if (provider.IsApiProvider && modelDef is not null && modelDef.Id != "default")
-                {
-                    args["model_id"] = modelDef.Id;
-                }
                 break;
 
             case AudioCategory.AudioGeneration:
@@ -2041,8 +2009,8 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 // fall back to AudioLab's own "Max Duration" for existing AudioLab-UI workflows. With neither, an
                 // engine family gets no length, so its recipe default applies; the bridge caps a length past the
                 // model's limit (Stable Audio Open Small's DiT physically caps at 11.89s, AudioGen was trained on
-                // 10s clips) and says so. A cloud provider gets 30s, as before.
-                if (MusicDurationLimit.ArgFor(RequestedDuration(input), provider.Id) is double duration)
+                // 10s clips) and says so.
+                if (RequestedDuration(input) is double duration)
                 {
                     args["duration"] = duration;
                 }
@@ -2286,101 +2254,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 }
                 break;
 
-            case "openai_tts":
-                args["voice"] = input.Get(AudioLabParams.OpenAIVoice, "alloy");
-                args["speed"] = input.Get(AudioLabParams.OpenAISpeed, 1.0);
-                // Only gpt-4o-mini-tts accepts instructions; sending it to tts-1 is an API error.
-                if (modelDef?.Id == "gpt-4o-mini-tts"
-                    && input.TryGet(AudioLabParams.OpenAIInstructions, out string oaInstr) && !string.IsNullOrEmpty(oaInstr))
-                {
-                    args["instructions"] = oaInstr;
-                }
-                break;
-
-            case "google_cloud_tts":
-                args["voice_name"] = input.Get(AudioLabParams.GoogleVoiceName, "en-US-Neural2-F");
-                args["speaking_rate"] = input.Get(AudioLabParams.GoogleSpeakingRate, 1.0);
-                args["pitch"] = input.Get(AudioLabParams.GooglePitch, 0.0);
-                break;
-
-            case "deepgram_tts":
-                if (input.TryGet(AudioLabParams.DeepgramVoice, out string dgVoice) && !string.IsNullOrEmpty(dgVoice))
-                    args["model_id"] = dgVoice;
-                break;
-
-            case "cartesia_tts":
-                if (input.TryGet(AudioLabParams.CartesiaVoice, out string ctVoice) && !string.IsNullOrEmpty(ctVoice))
-                    args["voice_id"] = ctVoice;
-                if (input.TryGet(AudioLabParams.CartesiaModel, out string ctModel) && !string.IsNullOrEmpty(ctModel))
-                    args["model_id"] = ctModel;
-                args["speed"] = input.Get(AudioLabParams.CartesiaSpeed, 1.0);
-                break;
-
-            case "playht_tts":
-                if (input.TryGet(AudioLabParams.PlayHTVoice, out string phVoice) && !string.IsNullOrEmpty(phVoice))
-                    args["voice"] = phVoice;
-                args["quality"] = input.Get(AudioLabParams.PlayHTQuality, "medium");
-                args["voice_engine"] = input.Get(AudioLabParams.PlayHTEngine, "PlayHT2.0");
-                args["speed"] = input.Get(AudioLabParams.PlayHTSpeed, 1.0);
-                break;
-
-            case "dolby_audioproc":
-                args["preset"] = input.Get(AudioLabParams.DolbyPreset, "speech");
-                break;
-
-            case "elevenlabs_sfx":
-                // 0 = omit so the API picks the optimal duration, which is its documented default.
-                double sfxDurVal = input.Get(AudioLabParams.ElevenSFXDuration, 0.0);
-                if (sfxDurVal > 0) args["duration_seconds"] = sfxDurVal;
-                args["prompt_influence"] = input.Get(AudioLabParams.ElevenSFXInfluence, 0.3);
-                break;
-
-            case "elevenlabs_voice_changer":
-                args["remove_background_noise"] = input.Get(AudioLabParams.ElevenRemoveNoise, "") == "true";
-                break;
-
-            case "azure_stt":
-                args["profanity"] = input.Get(AudioLabParams.AzureProfanity, "masked");
-                break;
-
-            case "deepgram_stt":
-                args["model_id"] = input.Get(AudioLabParams.DeepgramSTTModel, "nova-3");
-                break;
-
-            case "google_cloud_stt":
-                args["model_id"] = input.Get(AudioLabParams.GoogleSTTModel, "latest_long");
-                break;
-
-            case "openai_stt":
-                if (input.TryGet(AudioLabParams.OpenAISTTPrompt, out string oaP) && !string.IsNullOrEmpty(oaP))
-                    args["prompt"] = oaP;
-                break;
-
-            case "assemblyai_stt":
-                args["speaker_labels"] = input.Get(AudioLabParams.AssemblySpeakerLabels, "") == "true";
-                args["sentiment_analysis"] = input.Get(AudioLabParams.AssemblySentiment, "") == "true";
-                break;
-
-            case "elevenlabs_tts":
-                args["stability"] = input.Get(AudioLabParams.ElevenStability, 0.5);
-                args["similarity_boost"] = input.Get(AudioLabParams.ElevenSimilarity, 0.75);
-                args["style"] = input.Get(AudioLabParams.ElevenStyle, 0.0);
-                args["use_speaker_boost"] = !input.TryGet(AudioLabParams.ElevenSpeakerBoost, out string elBoost) || elBoost == "true";
-                break;
-
-            case "azure_tts":
-                if (input.TryGet(AudioLabParams.AzureStyle, out string azStyle) && !string.IsNullOrEmpty(azStyle))
-                {
-                    args["style"] = azStyle;
-                    args["style_degree"] = input.Get(AudioLabParams.AzureStyleDegree, 1.0);
-                }
-                break;
-
-            case "amazon_polly":
-                args["engine"] = input.Get(AudioLabParams.PollyEngine, "neural");
-                args["voice_id"] = input.Get(AudioLabParams.PollyVoice, "Joanna");
-                break;
-
             case "controlfoley_sfx":
                 args["infer_step"] = input.Get(AudioLabParams.ControlFoleySteps, 25);
                 args["cfg_scale"] = input.Get(AudioLabParams.ControlFoleyCFG, 4.5);
@@ -2403,20 +2276,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
             case "stableaudio_music":
                 args["infer_step"] = input.Get(AudioLabParams.StableAudioSteps, 8);
-                break;
-
-            case "suno_music":
-            case "udio_music":
-                // Both cloud handlers read `text`, not the category block's `prompt`.
-                args["text"] = input.Get(T2IParamTypes.Prompt, "");
-                if (input.TryGet(AudioLabParams.MusicStyle, out string musicStyle) && !string.IsNullOrEmpty(musicStyle))
-                {
-                    args["style"] = musicStyle;
-                }
-                if (input.TryGet(AudioLabParams.Instrumental, out string musicInst))
-                {
-                    args["instrumental"] = musicInst;
-                }
                 break;
 
             case "acestep_music":

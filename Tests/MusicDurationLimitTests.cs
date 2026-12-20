@@ -197,25 +197,4 @@ public class MusicDurationLimitTests
         Assert.Null(MusicDurationLimit.CeilingFor("yue2_music"));
         Assert.Null(MusicDurationLimit.CeilingFor(null));
     }
-
-    [Theory]
-    [InlineData("suno_music")]
-    [InlineData("udio_music")]
-    [InlineData("elevenlabs_sfx")]
-    public void ACloudProviderKeepsItsThirtySecondDefault(string providerId)
-    {
-        Assert.Equal(30.0, MusicDurationLimit.ArgFor(null, providerId));
-        Assert.Equal(45.0, MusicDurationLimit.ArgFor(45.0, providerId));
-    }
-
-    [Theory]
-    [InlineData("yue2_music")]
-    [InlineData("acestep_music")]
-    [InlineData("minimax_music3")]
-    [InlineData("audiogen_sfx")]
-    public void AnEngineFamilySendsNoLengthWhenNoneWasSet(string providerId)
-    {
-        Assert.Null(MusicDurationLimit.ArgFor(null, providerId));
-        Assert.Equal(45.0, MusicDurationLimit.ArgFor(45.0, providerId));
-    }
 }

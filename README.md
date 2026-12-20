@@ -148,16 +148,6 @@ every one. ACE-Step, for example, has nine:
 Most engines fetch their weights on first use. The ones that download discrete checkpoints get explicit **Install**
 and **Remove** buttons per model, plus **Download All** and **Remove All**.
 
-### Cloud API engines are currently disabled
-
-AudioLab also carries definitions for 20 cloud providers (ElevenLabs, OpenAI, Google, Azure, Polly, Deepgram,
-Cartesia, Play.ht, Suno, Udio, AssemblyAI, Dolby.io and others). **None of them are currently tested, so all of
-them are disabled.** They appear greyed out, cannot be installed, and the server refuses install requests for them.
-
-![Cloud API engines are disabled](Assets/readme/engine-api-disabled.png)
-
-RealtimeSTT is disabled for a different reason: it has no C# engine implementation yet.
-
 ## Engines and models
 
 Generated from the running server, so this is what the extension actually offers, not a wish list. "Weights" says
@@ -540,7 +530,7 @@ curl -s -H "Content-Type: application/json" -X POST http://localhost:7801/API/Pr
 
 `ProcessSTT` with `"word_timestamps": true` adds `words: [{word, start, end}]` (seconds from the start of the audio) when the
 chosen model can time words, and `duration` (the audio's length in seconds). Without the flag `words` is `[]`. Whisper,
-Distil-Whisper and Whisper Streaming can; other speech models (and the cloud providers) return an empty list. With
+Distil-Whisper and Whisper Streaming can; other speech models return an empty list. With
 `"align_text": "..."` (which implies `word_timestamps`) the model times that known text (lyrics, a script) instead of transcribing;
 it fits one 30 s window, so a longer clip is refused with an error saying so. The text is capped at 20,000 characters.
 
@@ -651,7 +641,6 @@ Per SwarmUI's extension standards, here is every outbound connection AudioLab ma
 | **huggingface.co** | Downloading model weights, on install or on first use | Yes, do not install engines. Nothing is fetched in the background otherwise |
 | **Meta's public CDN** | Demucs stem separation weights, on first use | Yes, do not use stem separation |
 | **Webhook URLs you configure** | One JSON POST per wake detection | Yes, leave the webhook list empty, which is the default |
-| **Cloud provider APIs** | Not currently used at all, since every API engine is disabled | Not applicable |
 
 No telemetry, no analytics, no update pings, no ads.
 
@@ -659,8 +648,6 @@ No telemetry, no analytics, no update pings, no ads.
 
 Known and planned, so you can tell missing from broken:
 
-- **Cloud API engines.** All 20 provider definitions exist but none are tested, so all are disabled. They get
-  re-enabled per provider as each is verified.
 - **RealtimeSTT** needs a C# engine implementation.
 - **AuK editing.** Only AuK text-to-speech ships; a separate AuK editing provider is not built yet.
 - **Engine side gates.** Piper, Zonos, MeloTTS and CosyVoice are wired up and waiting on front end pieces from the

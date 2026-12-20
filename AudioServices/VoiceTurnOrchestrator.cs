@@ -345,7 +345,7 @@ internal sealed class SatelliteTurnRunner
 
         if (!AudioEngineBridge.SupportsNativeStreaming(provider.Id))
         {
-            JObject result = await AudioServerManager.Instance.ProcessAsync(provider, args, null).ConfigureAwait(false);
+            JObject result = await AudioEngineBridge.ProcessAsync(provider.Id, args, cancel).ConfigureAwait(false);
             if (result["success"]?.Value<bool>() != true)
             {
                 throw new InvalidOperationException(result["error"]?.ToString() ?? "synthesis produced no audio.");

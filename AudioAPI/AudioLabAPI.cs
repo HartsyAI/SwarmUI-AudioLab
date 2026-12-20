@@ -196,7 +196,7 @@ public static class AudioLabAPI
                 args[prop.Name] = prop.Value?.ToObject<object>();
             }
 
-            JObject result = await AudioServerManager.Instance.ProcessAsync(provider, args, session?.User);
+            JObject result = await AudioEngineBridge.ProcessAsync(provider.Id, args, default);
             return result;
         }
         catch (Exception ex)
@@ -345,7 +345,7 @@ public static class AudioLabAPI
             args["__model_id"] = chosen.Id;
         }
 
-        return await AudioServerManager.Instance.ProcessAsync(sttProvider, args, session?.User);
+        return await AudioEngineBridge.ProcessAsync(sttProvider.Id, args, default);
     }
 
     /// <summary>Process Text-to-Speech (backward compatible).</summary>
@@ -415,7 +415,7 @@ public static class AudioLabAPI
             {
                 args["instruction"] = input["voice"].ToString();
             }
-            JObject result = await AudioServerManager.Instance.ProcessAsync(provider, args, session?.User);
+            JObject result = await AudioEngineBridge.ProcessAsync(provider.Id, args, default);
             if (result["success"]?.Value<bool>() != true)
             {
                 return result;
@@ -552,7 +552,7 @@ public static class AudioLabAPI
             ForwardTtsKnobs(input, args);
 
             long ttsStart = Environment.TickCount64;
-            JObject result = await AudioServerManager.Instance.ProcessAsync(ttsProvider, args, session?.User);
+            JObject result = await AudioEngineBridge.ProcessAsync(ttsProvider.Id, args, default);
 
             if (result["success"]?.Value<bool>() == true)
             {
@@ -641,7 +641,7 @@ public static class AudioLabAPI
                     args["volume"] = step.Config?["volume"]?.Value<float>() ?? 0.8f;
                 }
 
-                JObject stepResult = await AudioServerManager.Instance.ProcessAsync(provider, args, session?.User);
+                JObject stepResult = await AudioEngineBridge.ProcessAsync(provider.Id, args, default);
                 results[step.Type] = stepResult;
                 executedSteps.Add(step.Type);
 
@@ -812,7 +812,8 @@ public static class AudioLabAPI
                 }
                 args["__model_id"] = chosen.Id;
             }
-            return await AudioServerManager.Instance.PlanScoreAsync(provider, args, budgetOnly);
+            return await (budgetOnly ? AudioEngineBridge.ScoreBudgetAsync(provider.Id, args, default)
+                : AudioEngineBridge.PlanScoreAsync(provider.Id, args, default));
         }
         catch (Exception ex)
         {
@@ -871,7 +872,7 @@ public static class AudioLabAPI
                 }
                 args["__model_id"] = chosen.Id;
             }
-            JObject result = await AudioServerManager.Instance.TranscribeScoreAsync(provider, args);
+            JObject result = await AudioEngineBridge.TranscribeScoreAsync(provider.Id, args, default);
             if (input["unload_after"]?.Value<bool>() == true)
             {
                 // The engine can only free all pipelines together. Leave them alone if another request needs them.
@@ -905,13 +906,10 @@ public static class AudioLabAPI
             JArray engines = [];
             foreach (AudioProviderDefinition provider in AudioProviderRegistry.All)
             {
-                // Two reasons an engine can't be installed: no C# implementation yet, or it's a cloud API
-                // provider (none of which are tested, so they're all held back). Both render as a disabled
-                // card carrying the note below.
-                bool available = !provider.NotImplemented && !provider.IsApiProvider;
+                bool available = !provider.NotImplemented;
                 string unavailableNote = provider.NotImplemented
                     ? "Not built in the C# engine yet."
-                    : provider.IsApiProvider ? "Cloud API engines are untested and disabled for now." : "";
+                    : "";
 
                 // Self-managed (HF auto-download) providers fetch weights on first use, so per-model
                 // presence is meaningless — the UI shows "Downloads on first use" instead of install buttons.
@@ -948,8 +946,6 @@ public static class AudioLabAPI
                     ["name"] = provider.Name,
                     ["category"] = provider.Category.ToString(),
                     ["engine_group"] = provider.EngineGroup,
-                    ["is_api_provider"] = provider.IsApiProvider,
-                    ["api_key_settings_id"] = provider.ApiKeySettingsId,
                     // Whether this engine can be installed and used at all in this build.
                     ["available"] = available,
                     ["unavailable_note"] = unavailableNote,
@@ -991,10 +987,6 @@ public static class AudioLabAPI
         if (provider.NotImplemented)
         {
             return "it is not built in the C# engine yet.";
-        }
-        if (provider.IsApiProvider)
-        {
-            return "cloud API engines are untested and disabled for now.";
         }
         return null;
     }

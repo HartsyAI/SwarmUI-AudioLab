@@ -12,11 +12,6 @@ public static class AudioUnsupportedReasons
         ["realtimestt_stt"] =
             "RealtimeSTT needs a streaming/chunked transcription loop; the engine's Whisper currently exposes only "
             + "whole-clip transcription. Use the Whisper provider in the meantime.",
-        ["aws_transcribe"] =
-            "AWS Transcribe needs a real client: the batch API is asynchronous and requires the audio to be in S3 "
-            + "first (StartTranscriptionJob → poll → fetch), and the streaming API needs an HTTP/2 event-stream "
-            + "protocol. The previous single POST matched neither and could never have worked. Use Whisper, "
-            + "Deepgram, or AssemblyAI instead.",
     };
 
     /// <summary>A full user-facing message for an unsupported local provider, naming the specific blocker when known.</summary>

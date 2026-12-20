@@ -1,6 +1,5 @@
 using Hartsy.Extensions.AudioLab.AudioBackends;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
-using SwarmUI.Text2Image;
 using Xunit;
 
 namespace Hartsy.Extensions.AudioLab.Tests;
@@ -18,6 +17,15 @@ public class ProviderRoutingTests
         }
         Assert.Null(AudioProviderRegistry.GetById(null));
         Assert.Null(AudioProviderRegistry.GetById("unknown"));
+    }
+
+    [Fact]
+    public void EveryAvailableProviderRunsThroughTheLocalEngine()
+    {
+        foreach (AudioProviderDefinition provider in AudioProviderRegistry.All.Where(p => !p.NotImplemented))
+        {
+            Assert.True(AudioServices.AudioEngineBridge.IsProviderSupported(provider.Id), provider.Id);
+        }
     }
 
     [Fact]
@@ -43,37 +51,5 @@ public class ProviderRoutingTests
             Assert.True(declared.SetEquals(visible), provider.Id);
         }
         Assert.True(seen.SetEquals(flags.Keys));
-    }
-
-    [Fact]
-    public void ProviderOverridesFollowProviderIdsWhenModelClassesDiffer()
-    {
-        var previous = (AudioLabParams.GoogleVoiceName, AudioLabParams.GoogleSpeakingRate,
-            AudioLabParams.GooglePitch, AudioLabParams.ElevenRemoveNoise);
-        try
-        {
-            AudioLabParams.GoogleVoiceName = new(new("Voice", "", "", ID: "voice"));
-            AudioLabParams.GoogleSpeakingRate = new(new("Rate", "", "", ID: "rate"));
-            AudioLabParams.GooglePitch = new(new("Pitch", "", "", ID: "pitch"));
-            AudioLabParams.ElevenRemoveNoise = new(new("Noise", "", "", ID: "noise"));
-            T2IParamInput input = new(null);
-            input.InternalSet.ValuesInput["voice"] = "test-voice";
-            input.InternalSet.ValuesInput["rate"] = 1.2;
-            input.InternalSet.ValuesInput["noise"] = "true";
-            Dictionary<string, object> args = [];
-            DynamicAudioBackend.ApplyProviderArgs(input, AudioProviderRegistry.GetById("google_cloud_tts"), null, args);
-            Assert.Equal("test-voice", args["voice_name"]);
-            Assert.Equal(1.2, args["speaking_rate"]);
-            Assert.Equal(0.0, args["pitch"]);
-            args.Clear();
-            DynamicAudioBackend.ApplyProviderArgs(input, AudioProviderRegistry.GetById("elevenlabs_voice_changer"), null, args);
-            Assert.True((bool)args["remove_background_noise"]);
-            Assert.Single(args);
-        }
-        finally
-        {
-            (AudioLabParams.GoogleVoiceName, AudioLabParams.GoogleSpeakingRate,
-                AudioLabParams.GooglePitch, AudioLabParams.ElevenRemoveNoise) = previous;
-        }
     }
 }

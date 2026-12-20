@@ -73,7 +73,7 @@ internal static class DuplexRunGate
 public static class AudioEngineBridge
 {
     /// <summary>Provider id → Engine binding. A provider missing here is not runnable in-process (see
-    /// <see cref="AudioUnsupportedReasons"/>); cloud API providers never reach this class at all.</summary>
+    /// <see cref="AudioUnsupportedReasons"/>).</summary>
     private static readonly Dictionary<string, AudioEngineBinding> _bindings = new(StringComparer.OrdinalIgnoreCase)
     {
         // Speech-to-text.
@@ -274,7 +274,7 @@ public static class AudioEngineBridge
     {
         if (!_bindings.TryGetValue(providerId ?? "", out AudioEngineBinding binding))
         {
-            return Task.FromResult(AudioIo.Error($"Provider '{providerId}' is not supported by the in-process audio engine yet."));
+            return Task.FromResult(AudioIo.Error(AudioUnsupportedReasons.Message(providerId, providerId)));
         }
         return RunAudioRequestAsync(providerId, async () =>
         {

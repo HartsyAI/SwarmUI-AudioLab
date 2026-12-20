@@ -71,14 +71,6 @@ public static class MusicDurationLimit
         return new MusicDuration(asked, asked, "");
     }
 
-    /// <summary>What a cloud provider gets when no length was sent: it has no recipe to fall back on.</summary>
-    public const double CloudDefaultSeconds = 30.0;
-
-    /// <summary>The <c>duration</c> arg for a request: what was sent, else (for a cloud provider) 30 s, else null so an engine
-    /// family's own default applies (YuE2 300 s, ACE-Step 120 s) instead of a flat 30 s.</summary>
-    public static double? ArgFor(double? sent, string providerId)
-        => sent ?? (string.IsNullOrEmpty(AudioEngineBridge.EngineIdFor(providerId)) ? CloudDefaultSeconds : null);
-
     /// <summary>The metadata key core draws as a red row in the metadata panel.</summary>
     public const string WarningsKey = "parser_warnings";
 

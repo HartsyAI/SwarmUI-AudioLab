@@ -23,7 +23,7 @@ public class AudioFileBackedTests
         HashSet<string> carded = [.. HartsyRepacks.All().Select(r => r.ProviderId)];
         carded.Remove(UnplaceableProvider);
         HashSet<string> fileBacked = [.. AudioProviderRegistry.All
-            .Where(p => !p.IsApiProvider && p.FileBacked)
+            .Where(p => p.FileBacked)
             .Select(p => p.Id)];
         Assert.True(carded.SetEquals(fileBacked),
             $"Carded but not file-backed: {string.Join(", ", carded.Except(fileBacked))}. " +
@@ -34,7 +34,7 @@ public class AudioFileBackedTests
     public void RowsThatShareACard_NameTheRowTheyRideOn()
     {
         Dictionary<string, List<(string Key, AudioModelDefinition Row)>> byCard = [];
-        foreach (AudioProviderDefinition provider in AudioProviderRegistry.All.Where(p => !p.IsApiProvider && !p.NotImplemented))
+        foreach (AudioProviderDefinition provider in AudioProviderRegistry.All.Where(p => !p.NotImplemented))
         {
             foreach (AudioModelDefinition row in provider.Models)
             {
