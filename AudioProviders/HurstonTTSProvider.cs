@@ -30,7 +30,7 @@ public sealed class HurstonTTSProvider : IAudioProviderSource
     // single-file repack, so EngineConfig names that repo.
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "default", Name = "Hurston-1", Description = "Accented English speech (Southern American, Nigerian, West and East African) from a voice description. Phone mode and streaming supported.", SourceUrl = "https://huggingface.co/destined/hurston-1", License = "Apache 2.0", EstimatedSize = "~6.6GB", EstimatedVram = "~8GB", EngineConfig = new() { ["model_name"] = "destined/hurston-1", ["model_size"] = "default" } }
+        new() { Id = "default", Name = "Hurston-1", Description = "Accented English speech (Southern American, Nigerian, West and East African) from a voice description. Phone mode and streaming supported.", CacheRepo = "destined/hurston-1", License = "Apache 2.0", EstimatedSize = "~6.6GB", EstimatedVram = "~8GB", EngineConfig = new() { ["model_name"] = "destined/hurston-1", ["model_size"] = "default" } }
     ];
 
     #endregion

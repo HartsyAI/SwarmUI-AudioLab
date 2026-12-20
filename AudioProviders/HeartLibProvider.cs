@@ -55,7 +55,7 @@ public sealed class HeartLibProvider : IAudioProviderSource
             Id = id,
             Name = name,
             Description = description,
-            SourceUrl = $"https://huggingface.co/{repo}",
+            CacheRepo = repo,
             License = "Apache-2.0",
             EstimatedSize = size,
             EstimatedVram = vram,

@@ -56,10 +56,6 @@ public static class WakeWordEndpoints
         API.RegisterAPICall(AudioLabWakeListSpeakers, false, WakeWordPermissions.PermListen);
         API.RegisterAPICall(AudioLabWakeGetSettings, false, WakeWordPermissions.PermManage);
         API.RegisterAPICall(AudioLabWakeSaveSettings, true, WakeWordPermissions.PermManage);
-        API.RegisterAPICall(AudioLabWakeInstallBackbone, true, WakeWordPermissions.PermManage);
-        API.RegisterAPICall(AudioLabWakeInstallStockHead, true, WakeWordPermissions.PermManage);
-        API.RegisterAPICall(AudioLabWakeInstallDenoiser, true, WakeWordPermissions.PermManage);
-        API.RegisterAPICall(AudioLabWakeInstallVad, true, WakeWordPermissions.PermManage);
         API.RegisterAPICall(AudioLabWakeStart, true, WakeWordPermissions.PermManage);
         API.RegisterAPICall(AudioLabWakeStop, true, WakeWordPermissions.PermManage);
         API.RegisterAPICall(AudioLabWakeConfigureWord, true, WakeWordPermissions.PermManage);
@@ -116,7 +112,6 @@ public static class WakeWordEndpoints
             ["vad_installed"] = WakeWordService.VadInstalled,
             ["backbone_installed"] = WakeWordService.BackboneInstalled,
             ["installed_heads"] = new JArray(WakeWordService.InstalledHeads.ToArray()),
-            ["available_stock_heads"] = new JArray(WakeWordService.AvailableStockHeads.ToArray()),
         };
     }
 
@@ -282,115 +277,6 @@ public static class WakeWordEndpoints
         }
     }
 
-    /// <summary>Downloads the openWakeWord backbone (melspectrogram.onnx + embedding_model.onnx, ~2.4MB
-    /// combined, sha256-pinned in AudioWeightsRegistry) into the wake model directory's backbone/ subfolder.
-    /// A fresh install has neither file — <see cref="AudioLabWakeStart"/> fails closed until this has run
-    /// once. Streams progress the same way <see cref="AudioLabWakeTrainWord"/> does.</summary>
-    public static async Task<JObject> AudioLabWakeInstallBackbone(Session session, WebSocket ws)
-    {
-        try
-        {
-            async Task SendAsync(JObject payload) => await ws.SendJson(payload, API.WebsocketTimeout).ConfigureAwait(false);
-            bool installed = await WakeWordService.InstallBackboneAsync(
-                msg => SendAsync(new JObject { ["status"] = msg }), Program.GlobalProgramCancel);
-            await SendAsync(new JObject { ["success"] = installed });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab][Wake] Installing the backbone failed: {ex.ReadableString()}");
-            await ws.SendJson(new JObject { ["error"] = ex.Message }, API.WebsocketTimeout);
-        }
-        return null;
-    }
-
-    /// <summary>Downloads one of openWakeWord's pretrained stock heads (currently just "hey_jarvis" —
-    /// see AudioWeightsRegistry's "wake_stock_heads" set) into the wake model directory's heads/ subfolder.
-    /// Quickest path to a running listener for testing before a real word is trained via
-    /// <see cref="AudioLabWakeTrainWord"/>. Streams progress the same way that does.</summary>
-    public static async Task<JObject> AudioLabWakeInstallStockHead(Session session, WebSocket ws, string word = "hey_jarvis")
-    {
-        try
-        {
-            async Task SendAsync(JObject payload) => await ws.SendJson(payload, API.WebsocketTimeout).ConfigureAwait(false);
-            bool installed = await WakeWordService.InstallStockHeadAsync(word,
-                msg => SendAsync(new JObject { ["status"] = msg }), Program.GlobalProgramCancel);
-            if (!installed)
-            {
-                await SendAsync(new JObject { ["error"] = $"'{word}' is not a known/verified stock head." });
-                return null;
-            }
-            await SendAsync(new JObject { ["success"] = true });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab][Wake] Installing stock head '{word}' failed: {ex.ReadableString()}");
-            await ws.SendJson(new JObject { ["error"] = ex.Message }, API.WebsocketTimeout);
-        }
-        return null;
-    }
-
-    /// <summary>Installs the RNNoise denoiser into the wake model directory's <c>denoise/</c> subfolder.
-    /// Streams progress the same way the backbone install does.
-    ///
-    /// <para>With no <c>DenoiserUrl</c> configured (the default), this downloads and converts it from xiph's
-    /// own release through the engine's <c>RnnoiseInstaller</c> — no setting needed, unlike the backbone and
-    /// heads this still has no <c>AudioWeightsRegistry</c> entry for, since that installer is its own
-    /// canonical, verified source rather than a registry lookup. A configured <c>DenoiserUrl</c> still
-    /// overrides it, for a self-hosted or re-quantized build.</para></summary>
-    public static async Task<JObject> AudioLabWakeInstallDenoiser(Session session, WebSocket ws)
-    {
-        try
-        {
-            async Task SendAsync(JObject payload) => await ws.SendJson(payload, API.WebsocketTimeout).ConfigureAwait(false);
-            string url = WakeWordService.GetSettings().DenoiserUrl;
-            bool installed = await WakeWordService.InstallDenoiserAsync(url,
-                msg => SendAsync(new JObject { ["status"] = msg }), Program.GlobalProgramCancel);
-            await SendAsync(new JObject { ["success"] = installed });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab][Wake] Installing the denoiser failed: {ex.ReadableString()}");
-            await ws.SendJson(new JObject { ["error"] = ex.Message }, API.WebsocketTimeout);
-        }
-        return null;
-    }
-
-    /// <summary>Downloads Silero VAD, the model that ends an utterance when the speaker stops.
-    ///
-    /// <para>Without it the service waits a fixed three seconds after the wake word and then transcribes, which
-    /// cuts off any question longer than that and makes every short command wait the full three seconds. Takes
-    /// no URL, unlike the denoiser: this file has a canonical MIT home and the engine reads its ONNX directly,
-    /// so there is nothing to convert and nothing to host.</para></summary>
-    public static async Task<JObject> AudioLabWakeInstallVad(Session session, WebSocket ws)
-    {
-        try
-        {
-            async Task SendAsync(JObject payload) => await ws.SendJson(payload, API.WebsocketTimeout).ConfigureAwait(false);
-            bool installed = await WakeWordService.InstallVadAsync(
-                msg => SendAsync(new JObject { ["status"] = msg }), Program.GlobalProgramCancel);
-            if (installed && WakeWordService.Running)
-            {
-                // The model set is built at Start, so a listener that came up without a VAD is still running
-                // without one. Restart it rather than reporting success on something that has not taken effect.
-                await SendAsync(new JObject { ["status"] = "Restarting the listener to pick up the new model." });
-                WakeWordService.Stop();
-                string error = WakeWordService.Start();
-                if (error is not null)
-                {
-                    await SendAsync(new JObject { ["error"] = error });
-                    return null;
-                }
-            }
-            await SendAsync(new JObject { ["success"] = installed });
-        }
-        catch (Exception ex)
-        {
-            Logs.Error($"[AudioLab][Wake] Installing the end-of-speech model failed: {ex.ReadableString()}");
-            await ws.SendJson(new JObject { ["error"] = ex.Message }, API.WebsocketTimeout);
-        }
-        return null;
-    }
-
     /// <summary>Starts the listener.</summary>
     public static async Task<JObject> AudioLabWakeStart(Session session)
     {
@@ -473,6 +359,7 @@ public static class WakeWordEndpoints
             // Training synthesizes its samples through the engine for minutes on end; hold off the idle release
             // until it is done rather than unload the voices between samples.
             using IDisposable idleHold = await AudioEngineBridge.IdleRelease.BeginAsync(Program.GlobalProgramCancel);
+            using IDisposable localOnly = HartsyInference.Core.Configuration.DownloadPermission.LocalOnly();
             WakeTrainingJob job = new(AudioEngineBridge.Engine, WakeWordService.ModelRoot());
             // A WebSocket throws on concurrent SendAsync, and progress reports arrive from thread-pool threads,
             // so two overlapping reports would kill the stream mid-training. Serialize every send through one

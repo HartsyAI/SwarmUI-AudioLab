@@ -37,7 +37,7 @@ public sealed class HaruProvider : IAudioProviderSource
             Id = "q8",
             Name = "Haru-4B (Q8)",
             Description = "Listens and answers at once, one 133 ms frame at a time. A base model: no instructions or tools. Use headphones live.",
-            SourceUrl = "https://huggingface.co/higurashi-ai/Haru-4B",
+            CacheRepo = "higurashi-ai/Haru-4B",
             License = "Apache 2.0 (codec MIT: no voice impersonation)",
             EstimatedSize = "~10.5GB",
             EstimatedVram = "~8GB",

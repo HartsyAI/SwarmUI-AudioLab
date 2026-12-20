@@ -90,69 +90,16 @@ const WakeWordUI = {
         }, 0, e => getRequiredElementById('wakeword_status_body').innerHTML = `<span class="text-danger">${escapeHtml(e)}</span>`);
     },
 
-    /// The listener fails closed with a bare "backbone not found" until these are downloaded, and nothing in
-    /// the UI used to offer to download them — the install routes existed but were only reachable over the API.
     renderModels(data) {
         const el = document.getElementById('wakeword_models_body');
         if (!el) { return; }
         const heads = data.installed_heads ?? [];
-        const stock = data.available_stock_heads ?? [];
-        const ok = (yes, yesText, noText) => yes
-            ? `<span class="text-success">${yesText}</span>`
-            : `<span class="text-warning">${noText}</span>`;
-        // Whole phrases rather than "${verb} backbone": word order differs between languages.
-        let html = `<div class="audiolab-wake-model-row">`
-            + `<div><strong>${translate('Backbone')}</strong> &mdash; ${ok(data.backbone_installed, translate('installed'), translate('not installed; the listener cannot start without it'))}</div>`
-            + `<button class="basic-button" id="wakeword_install_backbone">${data.backbone_installed ? translate('Reinstall backbone') : translate('Install backbone')}</button>`
-            + `</div>`;
-        html += `<div class="audiolab-wake-model-row">`
-            + `<div><strong>${translate('Wake words')}</strong> &mdash; ${heads.length ? escapeHtml(heads.join(', ')) : `<span class="text-warning">${translate('none installed; install a stock word or train one')}</span>`}</div>`;
-        if (stock.length) {
-            // Option values and labels are the wake-word ids themselves — never translated.
-            html += `<select id="wakeword_stock_pick" class="form-select">`
-                + stock.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('')
-                + `</select><button class="basic-button" id="wakeword_install_head">${translate('Install')}</button>`;
-        }
-        html += `</div>`;
-        html += `<div class="audiolab-wake-model-row">`
-            + `<div><strong>${translate('Denoiser')}</strong> &mdash; ${ok(data.denoiser_available, translate('installed'), translate('not installed; noise suppression will run unsuppressed'))}</div>`
-            + `<button class="basic-button" id="wakeword_install_denoiser">${data.denoiser_available ? translate('Reinstall denoiser') : translate('Install denoiser')}</button>`
-            + `</div>`
-            + `<div class="audiolab-wake-hint">${translate('The denoiser has no canonical download &mdash; it is a conversion of upstream RNNoise\'s PyTorch checkpoint. Set a URL under Settings to install it from.')}</div>`;
-        html += `<div class="audiolab-wake-model-row">`
-            + `<div><strong>${translate('End of speech')}</strong> &mdash; ${ok(data.vad_installed, translate('installed'), translate('not installed; every utterance waits a fixed 3s and anything longer is cut off'))}</div>`
-            + `<button class="basic-button" id="wakeword_install_vad">${data.vad_installed ? translate('Reinstall end-of-speech model') : translate('Install end-of-speech model')}</button>`
-            + `</div>`
-            + `<div class="audiolab-wake-hint">${translate('Silero VAD, from its own repository. With it the utterance ends when you stop talking, so a short command is transcribed at once and a long question is allowed to finish.')}</div>`;
-        html += `<div id="wakeword_install_progress" class="small"></div>`;
-        el.innerHTML = html;
-        const bind = (id, fn) => { const b = document.getElementById(id); if (b) { b.addEventListener('click', fn); } };
-        // Route names stay verbatim; the trailing argument is the display label shown in the progress box.
-        bind('wakeword_install_backbone', () => this.installModel('AudioLabWakeInstallBackbone', {}, translate('backbone')));
-        bind('wakeword_install_head', () => this.installModel('AudioLabWakeInstallStockHead',
-            { word: getRequiredElementById('wakeword_stock_pick').value }, translate('wake word')));
-        bind('wakeword_install_denoiser', () => this.installModel('AudioLabWakeInstallDenoiser', {}, translate('denoiser')));
-        bind('wakeword_install_vad', () => this.installModel('AudioLabWakeInstallVad', {}, translate('end-of-speech model')));
-    },
-
-    /// Shared driver for the three installs: same status/success/error frames the training route uses.
-    installModel(route, params, label) {
-        const progress = getRequiredElementById('wakeword_install_progress');
-        progress.innerHTML = `<em>${translate('Downloading')} ${escapeHtml(label)}\u2026</em>`;
-        makeWSRequest(route, params, data => {
-            if (data.status) {
-                progress.insertAdjacentHTML('beforeend', `<div>${escapeHtml(data.status)}</div>`);
-            }
-            else if (data.success) {
-                progress.insertAdjacentHTML('beforeend', `<div class="text-success">${escapeHtml(label)}: ${translate('installed.')}</div>`);
-                // Refreshing rebuilds this panel, so the buttons reflect what is now on disk.
-                this.refreshStatus();
-                this.refreshWords();
-            }
-            else if (data.error) {
-                progress.insertAdjacentHTML('beforeend', `<div class="text-danger">${escapeHtml(data.error)}</div>`);
-            }
-        });
+        const status = available => available ? translate('Installed') : translate('Missing');
+        el.innerHTML = `<div>${translate('Wake backbone')} — ${status(data.backbone_installed)}</div>
+            <div>${translate('Wake words')} — ${escapeHtml(heads.join(', ') || translate('None'))}</div>
+            <div>Silero VAD — ${status(data.vad_installed)}</div>
+            <div>RNNoise — ${status(data.denoiser_available)}</div>
+            <div class="audiolab-wake-hint">${translate('Local files only until verified Hartsy packages are available.')} <code>${escapeHtml(data.model_root || '')}</code></div>`;
     },
 
     /// Distinguishes "off" from "on but the weights were never produced" -- the second runs unsuppressed and
@@ -213,7 +160,6 @@ const WakeWordUI = {
             getRequiredElementById('wakeword_setting_tcp').checked = s.EnableTcpListener !== false;
             getRequiredElementById('wakeword_setting_token').value = s.AuthToken ?? '';
             getRequiredElementById('wakeword_setting_denoise').checked = !!s.NoiseSuppression;
-            getRequiredElementById('wakeword_setting_denoiser_url').value = s.DenoiserUrl ?? '';
             getRequiredElementById('wakeword_setting_eos').checked = s.UseEndOfSpeech !== false;
             getRequiredElementById('wakeword_setting_eos_silence').value = s.EndOfSpeechSilenceMs ?? 500;
             getRequiredElementById('wakeword_setting_utterance').value = s.UtteranceSeconds ?? 12;
@@ -236,7 +182,6 @@ const WakeWordUI = {
                 EnableTcpListener: getRequiredElementById('wakeword_setting_tcp').checked,
                 AuthToken: getRequiredElementById('wakeword_setting_token').value,
                 NoiseSuppression: getRequiredElementById('wakeword_setting_denoise').checked,
-                DenoiserUrl: getRequiredElementById('wakeword_setting_denoiser_url').value.trim(),
                 UseEndOfSpeech: getRequiredElementById('wakeword_setting_eos').checked,
                 EndOfSpeechSilenceMs: parseInt(getRequiredElementById('wakeword_setting_eos_silence').value),
                 UtteranceSeconds: parseFloat(getRequiredElementById('wakeword_setting_utterance').value),
@@ -362,8 +307,6 @@ const WakeWordUI = {
                         <span class="audiolab-wake-hint">${translate('Off for a tunnel-only setup: nothing listens on the LAN and satellites use the WebSocket route.')}</span></label>
                     <label>${translate('Shared secret')}<input type="text" id="wakeword_setting_token" class="form-control" placeholder="${translate('(empty = no authentication)')}">
                         <span class="audiolab-wake-hint">${translate('Satellites send this in their hello frame. Empty is fine on a trusted LAN, but set it before this is reachable from the internet, or anyone who finds the endpoint can stream audio in and read every transcript.')}</span></label>
-                    <label>${translate('Denoiser URL')}<input type="text" id="wakeword_setting_denoiser_url" class="form-control" placeholder="${translate('(empty = no denoiser download configured)')}">
-                        <span class="audiolab-wake-hint">${translate('Where to download the RNNoise weights from. There is no default: they are a conversion of upstream\'s PyTorch checkpoint, so whoever hosts the converted file decides where it lives. Save, then use Install below.')}</span></label>
                     <label>${translate('End the utterance when you stop talking')}<input type="checkbox" id="wakeword_setting_eos" class="form-check-input" checked>
                         <span class="audiolab-wake-hint">${translate('Needs the end-of-speech model installed above. Off, transcription starts a fixed three seconds after the wake word: a short command waits the full three seconds and a longer question is cut off mid-word.')}</span></label>
                     <label>${translate('End-of-speech silence (ms)')}<input type="number" id="wakeword_setting_eos_silence" class="form-control" value="500" min="100" max="3000" step="50">

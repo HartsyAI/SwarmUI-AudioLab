@@ -33,7 +33,7 @@ public sealed class CSMProvider : IAudioProviderSource
     private static AudioModelDefinition[] Models =>
     [
         // EstimatedSize corrected from ~2GB: the actual unsloth/csm-1b model.safetensors alone is ~3.96GB.
-        new() { Id = "1b", Name = "CSM 1B", Description = "Conversational speech, multi-turn dialogue", SourceUrl = "https://huggingface.co/sesame/csm-1b", License = "Apache 2.0", EstimatedSize = "~4GB", EstimatedVram = "~4.5GB", EngineConfig = new() { ["model_name"] = "sesame/csm-1b" } }
+        new() { Id = "1b", Name = "CSM 1B", Description = "Conversational speech, multi-turn dialogue", CacheRepo = "sesame/csm-1b", License = "Apache 2.0", EstimatedSize = "~4GB", EstimatedVram = "~4.5GB", EngineConfig = new() { ["model_name"] = "sesame/csm-1b" } }
     ];
 
     #endregion

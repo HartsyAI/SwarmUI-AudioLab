@@ -661,9 +661,6 @@ public static class AudioLabAPI
                     ? "Not built in the C# engine yet."
                     : "";
 
-                // Self-managed (HF auto-download) providers fetch weights on first use, so per-model
-                // presence is meaningless — the UI shows "Downloads on first use" instead of install buttons.
-                bool selfManaged = AudioEngineBridge.ProviderManagesOwnWeights(provider.Id);
 
                 // Build models list
                 JArray models = [];
@@ -674,7 +671,8 @@ public static class AudioLabAPI
                         ["id"] = modelDef.Id,
                         ["name"] = modelDef.Name,
                         ["description"] = modelDef.Description,
-                        ["source_url"] = modelDef.SourceUrl,
+                        ["install_issue"] = HartsyRepacks.InstallIssue(provider.Id, modelDef.Id),
+                        ["managed"] = HartsyInstaller.HasRecord(provider.Id, modelDef.Id),
                         // The model's Hartsy card, which installs download from; null until one is published.
                         ["hartsy_url"] = HartsyRepacks.PageUrlFor(provider.Id, modelDef.Id),
                         ["license"] = modelDef.License,
@@ -700,8 +698,6 @@ public static class AudioLabAPI
                     ["available"] = available,
                     ["unavailable_note"] = unavailableNote,
                     ["installed"] = available && installedIds.Contains(provider.Id),
-                    // Weights fetched on first use — no explicit per-model install/remove for this engine.
-                    ["self_managed"] = selfManaged,
                     // Capability flags (e.g. tts_voice_ref) so the UI only offers what the engine supports.
                     ["features"] = JArray.FromObject(provider.FeatureFlags),
                     ["models"] = models
@@ -726,7 +722,9 @@ public static class AudioLabAPI
     /// <para>A provider not yet file-backed never consults the index, so for it the weights check is the only evidence
     /// and is used instead. An unavailable engine is not probed for weights at all.</para></summary>
     public static bool InstalledOnDisk(AudioProviderDefinition provider, string modelId, bool available)
-        => AudioArtifactIndex.IsInstalled(provider.Id, modelId)
+        => HartsyInstaller.HasRecord(provider.Id, modelId)
+            ? HartsyInstaller.Complete(AudioConfiguration.ModelRoot, provider.Id, modelId)
+            : AudioArtifactIndex.IsInstalled(provider.Id, modelId)
             || (available && !provider.FileBacked && AudioEngineBridge.WeightsPresent(provider.Id, modelId));
 
     /// <summary>Why this provider can't be installed in this build, or null when it can. Mirrors the
@@ -741,6 +739,18 @@ public static class AudioLabAPI
         return null;
     }
 
+    /// <summary>The only follow-up on an install socket is cancellation or disconnect.</summary>
+    private static async Task WatchInstallAsync(WebSocket ws, CancellationTokenSource stop)
+    {
+        try
+        {
+            await ws.ReceiveAsync(new ArraySegment<byte>(new byte[128]), stop.Token);
+        }
+        catch (Exception ex) when (ex is WebSocketException or ObjectDisposedException or OperationCanceledException) { }
+        try { stop.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
     /// <summary>The user's Hartsy API key, set in User Settings, or null. Only needed for a card their tier unlocks;
     /// open cards download without one.</summary>
     private static string HartsyApiKey(Session session)
@@ -748,7 +758,7 @@ public static class AudioLabAPI
 
     /// <summary>Installs an audio engine via WebSocket with streaming progress. Optional
     /// <paramref name="model_id"/> installs one specific model's weights (variants are distinct multi-GB
-    /// checkpoints); without it the provider's default model set is fetched.
+    /// checkpoints).
     /// Follows the DoModelDownloadWS pattern: WebSocket parameter auto-detected by API framework.</summary>
     public static async Task<JObject> AudioLabInstallEngine(Session session, WebSocket ws, string provider_id, string model_id = null)
     {
@@ -781,19 +791,19 @@ public static class AudioLabAPI
                 return null;
             }
 
-            // A provider being installed doesn't mean THIS model's weights exist (per-model checkpoints) —
-            // only short-circuit the no-model-id form.
-            if (string.IsNullOrEmpty(model_id) && backend.GetInstalledEngineIds().Contains(provider_id))
+            if (!provider.Models.Any(m => m.Id == model_id))
             {
-                await ws.SendJson(new JObject { ["success"] = true, ["message"] = $"{provider.Name} is already installed." }, API.WebsocketTimeout);
+                await ws.SendJson(new JObject { ["error"] = "Select a valid model." }, API.WebsocketTimeout);
                 return null;
             }
-
+            using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(Program.GlobalProgramCancel);
+            _ = WatchInstallAsync(ws, stop);
+            string lastMessage = null;
             bool success = await backend.InstallAndRegisterEngine(provider_id, async msg =>
             {
-                Logs.Info($"[AudioLab] Install progress: {msg}");
+                lastMessage = msg;
                 await ws.SendJson(new JObject { ["info"] = msg }, API.WebsocketTimeout);
-            }, Program.GlobalProgramCancel, model_id, HartsyApiKey(session));
+            }, stop.Token, model_id, HartsyApiKey(session));
 
             if (success)
             {
@@ -801,7 +811,7 @@ public static class AudioLabAPI
             }
             else
             {
-                await ws.SendJson(new JObject { ["error"] = $"Failed to install {provider.Name}. Check server logs for details." }, API.WebsocketTimeout);
+                await ws.SendJson(new JObject { ["error"] = lastMessage ?? $"Failed to install {provider.Name}." }, API.WebsocketTimeout);
             }
         }
         catch (Exception ex)
@@ -854,7 +864,11 @@ public static class AudioLabAPI
                 {
                     return AudioLab.CreateErrorResponse($"Unknown model '{model_id}' for provider {provider.Name}", "unknown_model");
                 }
-                backend.DeleteModelWeights(provider_id, model_id);
+                if (!HartsyInstaller.HasRecord(provider_id, modelDef.Id))
+                {
+                    return AudioLab.CreateErrorResponse("Local files are managed outside AudioLab.", "local_only");
+                }
+                backend.DeleteModelWeights(provider_id, modelDef.Id);
                 return new JObject
                 {
                     ["success"] = true,
@@ -914,20 +928,23 @@ public static class AudioLabAPI
                 return null;
             }
             List<AudioModelDefinition> pending = provider.Models
-                .Where(m => !AudioEngineBridge.WeightsPresent(provider.Id, m.Id))
+                .Where(m => HartsyRepacks.InstallIssue(provider.Id, m.Id) == null && !InstalledOnDisk(provider, m.Id, true))
                 .ToList();
             if (pending.Count == 0)
             {
-                await ws.SendJson(new JObject { ["success"] = true, ["provider_id"] = provider_id, ["installed"] = 0, ["total"] = 0, ["message"] = $"All {provider.Name} models are already installed." }, API.WebsocketTimeout);
+                await ws.SendJson(new JObject { ["success"] = true, ["provider_id"] = provider_id, ["installed"] = 0, ["total"] = 0, ["message"] = $"No remaining Hartsy packages for {provider.Name}." }, API.WebsocketTimeout);
                 return null;
             }
+            using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(Program.GlobalProgramCancel);
+            _ = WatchInstallAsync(ws, stop);
             int ok = 0;
             foreach (AudioModelDefinition model in pending)
             {
                 await ws.SendJson(new JObject { ["info"] = $"Installing {model.Name}…" }, API.WebsocketTimeout);
                 bool success = await backend.InstallAndRegisterEngine(provider_id,
                     async msg => await ws.SendJson(new JObject { ["info"] = msg }, API.WebsocketTimeout),
-                    Program.GlobalProgramCancel, model.Id, HartsyApiKey(session));
+                    stop.Token, model.Id, HartsyApiKey(session));
+                if (stop.IsCancellationRequested) { break; }
                 if (success)
                 {
                     ok++;
@@ -937,6 +954,11 @@ public static class AudioLabAPI
                 {
                     await ws.SendJson(new JObject { ["info"] = $"Failed to install {model.Name}.", ["model_id"] = model.Id, ["model_failed"] = true }, API.WebsocketTimeout);
                 }
+            }
+            if (ok != pending.Count)
+            {
+                await ws.SendJson(new JObject { ["error"] = $"Installed {ok}/{pending.Count} models. Retry the remaining packages." }, API.WebsocketTimeout);
+                return null;
             }
             await ws.SendJson(new JObject { ["success"] = true, ["provider_id"] = provider_id, ["installed"] = ok, ["total"] = pending.Count, ["message"] = $"Installed {ok}/{pending.Count} {provider.Name} models." }, API.WebsocketTimeout);
         }
@@ -969,7 +991,7 @@ public static class AudioLabAPI
                 return AudioLab.CreateErrorResponse("Audio backend is not running.", "no_backend");
             }
             List<AudioModelDefinition> present = provider.Models
-                .Where(m => AudioEngineBridge.WeightsPresent(provider.Id, m.Id))
+                .Where(m => HartsyInstaller.HasRecord(provider.Id, m.Id))
                 .ToList();
             if (present.Count == 0)
             {

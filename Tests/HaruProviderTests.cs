@@ -37,7 +37,7 @@ public class HaruProviderTests
         Assert.DoesNotContain("tts_sampling", def.FeatureFlags, StringComparer.OrdinalIgnoreCase);
         // Lower-bit builds are unintelligible and native is unmeasured, so q8 is the only model; it reaches the engine as haru:q8.
         Assert.Equal(["q8"], def.Models.Select(m => m.Id).ToArray());
-        Assert.Equal("https://huggingface.co/higurashi-ai/Haru-4B", def.Models.Single().SourceUrl);
+        Assert.Equal("higurashi-ai/Haru-4B", def.Models.Single().CacheRepo);
     }
 
     [Fact]

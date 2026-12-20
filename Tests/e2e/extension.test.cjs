@@ -139,3 +139,43 @@ test('Generate works independently and a voice call survives tab changes', async
     assert.equal(await panel.count(), 1);
     assert.deepEqual(errors, []);
 });
+
+test('Install uses the selected Hartsy model and exposes local-only, repair and cancel states', async t => {
+    let server = createFixture();
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    let browser = await chromium.launch();
+    t.after(() => browser.close());
+    let page = await browser.newPage();
+    let errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(5000);
+    await page.goto('http://127.0.0.1:' + server.address().port);
+    await page.evaluate(() => {
+        window.escapeHtml = value => String(value);
+        window.modalHeader = id => '<div id="' + id + '">';
+        window.modalFooter = () => '</div>';
+        window.$ = () => ({ modal() {} });
+        window.makeWSRequest = (route, args, receive, depth, failure, opened) => {
+            window.install = {route, args};
+            opened({readyState: 1, addEventListener() {}, send: msg => { window.cancelled = msg; }});
+        };
+        audioLabShowInstallModal({id: 'whisper_stt', name: 'Whisper', available: true, models: [
+            {id: 'tiny', name: 'Tiny', hartsy_url: 'https://hartsy.ai/card', source_url: 'https://other.invalid'},
+            {id: 'base', name: 'Base', managed: true},
+            {id: 'large', name: 'Large', install_issue: 'Local only', source_url: 'https://other.invalid'},
+            {id: 'local', name: 'Manual', installed: true}
+        ]});
+    });
+    let modal = page.locator('#audiolab_install_modal');
+    assert.deepEqual(await modal.locator('a').evaluateAll(links => links.map(a => a.href)), ['https://hartsy.ai/card']);
+    assert.equal(await modal.locator('tr[data-model-id="large"] button').count(), 0);
+    assert.equal(await modal.locator('tr[data-model-id="local"] button').count(), 0);
+    assert.equal(await modal.locator('tr[data-model-id="base"] button').innerText(), 'Repair');
+    await modal.locator('tr[data-model-id="tiny"] button').click();
+    assert.deepEqual(await page.evaluate(() => window.install),
+        {route: 'AudioLabInstallEngine', args: { provider_id: 'whisper_stt', model_id: 'tiny' }});
+    await modal.getByText('Cancel tiny').click();
+    assert.equal(await page.evaluate(() => window.cancelled), 'cancel');
+    assert.deepEqual(errors, []);
+});

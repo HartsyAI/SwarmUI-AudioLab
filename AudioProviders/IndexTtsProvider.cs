@@ -29,7 +29,7 @@ public sealed class IndexTtsProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "v1_5", Name = "IndexTTS-1.5", Description = "Zero-shot voice cloning from a reference clip: Conformer-Perceiver speech conditioning, a biased GPT-2 text-to-speech decoder, and a custom 24 kHz BigVGAN-v2 vocoder with an embedded ECAPA-TDNN speaker d-vector.", SourceUrl = "https://huggingface.co/IndexTeam/IndexTTS-1.5", License = "Apache-2.0", EstimatedSize = "~3.5GB", EstimatedVram = "~4GB", EngineConfig = new() { ["model_name"] = "IndexTeam/IndexTTS-1.5" } }
+        new() { Id = "v1_5", Name = "IndexTTS-1.5", Description = "Zero-shot voice cloning from a reference clip: Conformer-Perceiver speech conditioning, a biased GPT-2 text-to-speech decoder, and a custom 24 kHz BigVGAN-v2 vocoder with an embedded ECAPA-TDNN speaker d-vector.", CacheRepo = "IndexTeam/IndexTTS-1.5", License = "Apache-2.0", EstimatedSize = "~3.5GB", EstimatedVram = "~4GB", EngineConfig = new() { ["model_name"] = "IndexTeam/IndexTTS-1.5" } }
     ];
 
     #endregion

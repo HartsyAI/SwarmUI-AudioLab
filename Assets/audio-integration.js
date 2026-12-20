@@ -513,7 +513,7 @@ function audioLabBuildEngineCard(engine) {
         // Checkpoint engines can hold several variants, so let the user add or remove individual models.
         // These footer buttons carry class="translate" and are swept once below: each is written here and
         // never reassigned, so there is no direct assignment for a later sweep to clobber.
-        const perModel = !engine.self_managed && (engine.models || []).length > 1;
+        const perModel = (engine.models || []).length > 0;
         if (perModel) {
             const manageBtn = document.createElement('button');
             manageBtn.className = 'basic-button btn-primary translate';
@@ -542,9 +542,6 @@ function audioLabBuildEngineCard(engine) {
     return card;
 }
 
-/** Shows the install/manage modal for an engine. Checkpoint engines (non-self-managed) get a per-model
- * table with an Install/Remove button per variant plus Download All; self-managed engines keep the simpler
- * whole-engine confirm flow (their weights fetch on first use). */
 function audioLabShowInstallModal(engine) {
     // Disabled engines have no install path; the card shouldn't offer one, but guard anyway so a stale
     // render can't open a modal whose buttons the server would refuse.
@@ -558,17 +555,12 @@ function audioLabShowInstallModal(engine) {
 
     const models = engine.models || [];
     const firstModel = models.length > 0 ? models[0] : {};
-    // Per-model install only applies where the extension actually downloads discrete checkpoints.
-    const perModel = !engine.self_managed && models.length > 0;
-    const runtimeNoteHtml = engine.self_managed
-        ? `<p style="color:var(--text-soft);margin-top:0.5em">⚙ ${translate('Runs on the HartsyInference C# engine. These models download automatically on first use, no install needed.')}</p>`
-        : `<p style="color:var(--text-soft);margin-top:0.5em">⚙ ${translate('Runs on the HartsyInference C# engine. Each model you install downloads its weights to disk.')}</p>`;
+    const runtimeNoteHtml = `<p style="color:var(--text-soft);margin-top:0.5em">⚙ ${translate('Runs on the HartsyInference C# engine. Install or repair selected models from Hartsy.ai. Generation uses local files only.')}</p>`;
 
     let modelsListHtml = '';
     if (models.length > 0) {
         const modelRows = models.map(m => {
-            // The Hartsy card the install downloads from; the upstream page for a model not on Hartsy yet.
-            const modelUrl = m.hartsy_url || m.source_url;
+            const modelUrl = m.hartsy_url;
             const sourceLink = modelUrl
                 ? `<a href="${escapeHtml(modelUrl)}" target="_blank" rel="noopener" style="font-size:0.85em">${escapeHtml(m.name)}</a>`
                 : escapeHtml(m.name);
@@ -576,10 +568,8 @@ function audioLabShowInstallModal(engine) {
             if (m.estimated_size) details.push(m.estimated_size);
             if (m.estimated_vram) details.push(m.estimated_vram + ' VRAM');
             if (m.license) details.push(m.license);
-            const actionCells = perModel
-                ? `<td class="audiolab-model-status" data-model-status></td>
-                   <td class="audiolab-model-action" style="text-align:right" data-model-action></td>`
-                : '';
+            const actionCells = `<td class="audiolab-model-status" data-model-status></td>
+                   <td class="audiolab-model-action" style="text-align:right" data-model-action></td>`;
             return `<tr data-model-id="${escapeHtml(m.id)}">
                 <td style="padding:3px 8px 3px 0">${sourceLink}</td>
                 <td style="padding:3px 8px 3px 0;color:var(--text-soft);font-size:0.85em">${escapeHtml(details.join(' | '))}</td>
@@ -589,9 +579,7 @@ function audioLabShowInstallModal(engine) {
         modelsListHtml = `<table style="width:100%;margin:0.3em 0" id="audiolab_install_models">${modelRows}</table>`;
     }
 
-    const heading = perModel
-        ? `<b>${translate('Models')} (${models.length})</b> &mdash; ${translate('install only what you need:')}`
-        : `<b>${translate('Models to download')} (${models.length}):</b>`;
+    const heading = `<b>${translate('Models')} (${models.length})</b> &mdash; ${translate('install only what you need:')}`;
     const bodyHtml = `
         <div class="modal-body">
             <p><b>${escapeHtml(engine.name)}</b></p>
@@ -605,19 +593,14 @@ function audioLabShowInstallModal(engine) {
             </div>
         </div>`;
 
-    const footerHtml = perModel
-        ? `<div class="modal-footer">
+    const footerHtml = `<div class="modal-footer">
             <button class="btn btn-primary basic-button" id="audiolab_install_downloadall_btn">${translate('Download All')}</button>
             <button class="btn btn-secondary basic-button" id="audiolab_install_cancel_btn">${translate('Close')}</button>
-        </div>`
-        : `<div class="modal-footer">
-            <button class="btn btn-primary basic-button" id="audiolab_install_confirm_btn">${translate('Install')}</button>
-            <button class="btn btn-secondary basic-button" id="audiolab_install_cancel_btn">${translate('Cancel')}</button>
         </div>`;
 
-    // The Download All / Install button's label is rewritten later (audioLabUpdateManageFooter, audioLabDoInstall),
+    // The Download All / Install button's label is rewritten later (audioLabUpdateManageFooter),
     // so it is translated inline here and at every reassignment — never via class="translate".
-    const title = perModel && engine.installed
+    const title = engine.installed
         ? `${translate('Manage')} ${escapeHtml(engine.name)}`
         : `${translate('Install')} ${escapeHtml(engine.name)}`;
     const html = modalHeader('audiolab_install_modal', title) + bodyHtml + footerHtml + modalFooter();
@@ -633,7 +616,7 @@ function audioLabShowInstallModal(engine) {
         setTimeout(() => modal.remove(), 300);
     });
 
-    if (perModel) {
+    {
         for (const m of models) {
             const row = modal.querySelector(`tr[data-model-id="${cssEscape(m.id)}"]`);
             if (row) audioLabRenderModelRow(engine, m, row);
@@ -641,10 +624,6 @@ function audioLabShowInstallModal(engine) {
         // The primary footer button flips between "Download All" and "Remove All" based on how many models
         // are installed — so once everything's installed you get a Remove All instead of a dead Download All.
         audioLabUpdateManageFooter(engine);
-    }
-    else {
-        const confirmBtn = document.getElementById('audiolab_install_confirm_btn');
-        confirmBtn.addEventListener('click', () => audioLabDoInstall(engine, modal));
     }
 
     $(modal).modal('show');
@@ -668,6 +647,10 @@ function audioLabRenderModelRow(engine, model, row) {
         badge.className = 'audiolab-model-installed';
         badge.innerText = '✓ ' + translate('Installed');
         statusCell.appendChild(badge);
+        if (!model.managed) {
+            badge.innerText = translate('Local file');
+            return;
+        }
         const removeBtn = document.createElement('button');
         removeBtn.className = 'basic-button audiolab-model-btn';
         removeBtn.innerText = translate('Remove');
@@ -675,10 +658,14 @@ function audioLabRenderModelRow(engine, model, row) {
         removeBtn.addEventListener('click', () => audioLabRemoveModel(engine, model, row));
         actionCell.appendChild(removeBtn);
     }
-    else {
+    if (model.install_issue) {
+        if (!model.installed) statusCell.innerText = model.install_issue;
+        return;
+    }
+    {
         const installBtn = document.createElement('button');
         installBtn.className = 'basic-button btn-primary audiolab-model-btn';
-        installBtn.innerText = translate('Install');
+        installBtn.innerText = translate(model.managed ? 'Repair' : 'Install');
         // Refresh the footer after a single install so it flips to Remove All once the last model lands.
         installBtn.addEventListener('click', async () => { await audioLabInstallModel(engine, model, row); audioLabUpdateManageFooter(engine); });
         actionCell.appendChild(installBtn);
@@ -696,6 +683,26 @@ function audioLabShowProgress(initialLine) {
 
 /** Installs one model's weights via WebSocket with streaming progress. Resolves true on success,
  * false on error (so Download All can sequence and keep going). */
+function audioLabInstallSocket(route, args, callback, depth, failure) {
+    const cancel = document.createElement('button');
+    cancel.className = 'basic-button';
+    cancel.innerText = translate('Cancel') + ' ' + (args.model_id || args.provider_id);
+    document.getElementById('audiolab_install_progress')?.appendChild(cancel);
+    makeWSRequest(route, args, data => {
+        if (data.success) cancel.remove();
+        callback(data);
+    }, depth, error => {
+        cancel.remove();
+        failure(error);
+    }, socket => {
+        cancel.addEventListener('click', () => {
+            if (socket.readyState === WebSocket.OPEN) socket.send('cancel');
+            cancel.disabled = true;
+        });
+        socket.addEventListener('close', () => cancel.remove());
+    });
+}
+
 function audioLabInstallModel(engine, model, row) {
     const actionCell = row.querySelector('[data-model-action]');
     const statusCell = row.querySelector('[data-model-status]');
@@ -704,13 +711,14 @@ function audioLabInstallModel(engine, model, row) {
     const progressText = audioLabShowProgress(`${translate('Installing')} ${model.name}…`);
 
     return new Promise(resolve => {
-        makeWSRequest('AudioLabInstallEngine', { provider_id: engine.id, model_id: model.id }, data => {
+        audioLabInstallSocket('AudioLabInstallEngine', { provider_id: engine.id, model_id: model.id }, data => {
             if (data.info) {
                 if (progressText) { progressText.innerText += data.info + '\n'; progressText.scrollTop = progressText.scrollHeight; }
             }
             else if (data.success) {
                 if (progressText) { progressText.innerText += `${model.name}: ${translate('installed.')}\n`; progressText.scrollTop = progressText.scrollHeight; }
                 model.installed = true;
+                model.managed = true;
                 audioLabRenderModelRow(engine, model, row);
                 audioLabRefreshEngineManager();
                 resolve(true);
@@ -737,7 +745,7 @@ function audioLabDoRemoveModel(engine, model, row) {
     return new Promise(resolve => {
         genericRequest('AudioLabUninstallEngine', { provider_id: engine.id, model_id: model.id, delete_weights: true }, data => {
             if (data.success) {
-                model.installed = false;
+                model.installed = model.managed = false;
                 if (row) audioLabRenderModelRow(engine, model, row);
                 resolve(true);
             } else {
@@ -751,7 +759,7 @@ function audioLabDoRemoveModel(engine, model, row) {
 /** Deletes one model's weights from disk, leaving the engine installed. */
 async function audioLabRemoveModel(engine, model, row) {
     if (!confirm(`${translate('Delete this model\'s weights from disk?')} (${model.name})`
-        + `\n\n${translate('The model stays listed and re-downloads if you use it again.')}`)) {
+        + `\n\n${translate('Reinstall this model before using it again.')}`)) {
         return;
     }
     if (await audioLabDoRemoveModel(engine, model, row)) {
@@ -764,7 +772,7 @@ async function audioLabRemoveModel(engine, model, row) {
 /** Installs every not-yet-installed model via the server-side bulk endpoint (AudioLabInstallAllModels),
  * streaming progress into the shared box and flipping each model's row as it completes. */
 function audioLabDownloadAll(engine, modal, button) {
-    const pending = (engine.models || []).filter(m => !m.installed);
+    const pending = (engine.models || []).filter(m => !m.installed && !m.install_issue);
     if (pending.length === 0) {
         doNoticePopover(`${engine.name}: ${translate('all models are already installed.')}`, 'notice-pop-green');
         return;
@@ -784,10 +792,10 @@ function audioLabDownloadAll(engine, modal, button) {
     const flipRow = (modelId, installed) => {
         const model = (engine.models || []).find(m => m.id === modelId);
         const row = modal.querySelector(`tr[data-model-id="${cssEscape(modelId)}"]`);
-        if (model) model.installed = installed;
+        if (model) model.installed = model.managed = installed;
         if (model && row) audioLabRenderModelRow(engine, model, row);
     };
-    makeWSRequest('AudioLabInstallAllModels', { provider_id: engine.id }, data => {
+    audioLabInstallSocket('AudioLabInstallAllModels', { provider_id: engine.id }, data => {
         if (data.info) {
             if (progressText) { progressText.innerText += data.info + '\n'; progressText.scrollTop = progressText.scrollHeight; }
             if (data.model_done) flipRow(data.model_id, true);
@@ -822,13 +830,13 @@ function audioLabDownloadAll(engine, modal, button) {
 /** Removes every installed model via the server-side bulk endpoint (AudioLabRemoveAllModels). One bulk
  * confirm, then flips each removed model's row from the authoritative removed_ids list. */
 function audioLabRemoveAll(engine, modal, button) {
-    const models = (engine.models || []).filter(m => m.installed);
+    const models = (engine.models || []).filter(m => m.managed);
     if (models.length === 0) {
         doNoticePopover(`${engine.name}: ${translate('no models are installed.')}`, 'notice-pop-green');
         return;
     }
     if (!confirm(`${translate('Remove every installed model?')} (${engine.name}, ${models.length})`
-        + `\n\n${translate('Their weights are deleted from disk; they re-download if used again.')}`)) {
+        + `\n\n${translate('Only files managed by AudioLab are removed. Reinstall them before use.')}`)) {
         return;
     }
     button.disabled = true;
@@ -839,7 +847,7 @@ function audioLabRemoveAll(engine, modal, button) {
             for (const id of (data.removed_ids || [])) {
                 const model = (engine.models || []).find(m => m.id === id);
                 const row = modal.querySelector(`tr[data-model-id="${cssEscape(id)}"]`);
-                if (model) model.installed = false;
+                if (model) model.installed = model.managed = false;
                 if (model && row) audioLabRenderModelRow(engine, model, row);
             }
             doNoticePopover(data.message || `${engine.name}: ${translate('models removed.')}`, data.removed === data.total ? 'notice-pop-green' : 'notice-pop-red');
@@ -863,7 +871,8 @@ function audioLabUpdateManageFooter(engine) {
     if (!oldBtn) return;
     const modal = document.getElementById('audiolab_install_modal');
     const models = engine.models || [];
-    const allInstalled = models.length > 0 && models.every(m => m.installed);
+    const allInstalled = models.every(m => m.installed || m.install_issue);
+    oldBtn.hidden = models.length < 2 || (allInstalled && !models.some(m => m.managed));
     // Shallow clone (drops children + listeners); keep id so future lookups still find it.
     const btn = oldBtn.cloneNode(false);
     btn.id = 'audiolab_install_downloadall_btn';
@@ -880,49 +889,6 @@ function audioLabUpdateManageFooter(engine) {
         btn.title = '';
         btn.addEventListener('click', () => audioLabDownloadAll(engine, modal, btn));
     }
-}
-
-/** Executes the whole-engine install flow via WebSocket with streaming progress (API/self-managed engines). */
-function audioLabDoInstall(engine, modal) {
-    const confirmBtn = document.getElementById('audiolab_install_confirm_btn');
-    const cancelBtn = document.getElementById('audiolab_install_cancel_btn');
-    const progressArea = document.getElementById('audiolab_install_progress');
-    const progressText = document.getElementById('audiolab_install_progress_text');
-
-    confirmBtn.disabled = true;
-    confirmBtn.innerText = translate('Installing...');
-    cancelBtn.disabled = true;
-    progressArea.style.display = 'block';
-    progressText.innerText = translate('Starting installation...') + '\n';
-
-    makeWSRequest('AudioLabInstallEngine', { provider_id: engine.id }, data => {
-        if (data.info) {
-            progressText.innerText += data.info + '\n';
-            progressText.scrollTop = progressText.scrollHeight;
-        }
-        else if (data.success) {
-            progressText.innerText += translate('Installation complete!') + '\n';
-            setTimeout(() => {
-                $(modal).modal('hide');
-                setTimeout(() => modal.remove(), 300);
-                doNoticePopover(`${engine.name}: ${translate('installed!')}`, 'notice-pop-green');
-                audioLabRefreshEngineManager();
-            }, 1000);
-        }
-        else if (data.error) {
-            progressText.innerText += `${translate('Error:')} ${data.error}\n`;
-            confirmBtn.disabled = false;
-            confirmBtn.innerText = translate('Retry');
-            cancelBtn.disabled = false;
-            showError(`${translate('Failed to install')} ${engine.name}: ${data.error}`);
-        }
-    }, 0, e => {
-        progressText.innerText += `${translate('Connection error:')} ${e}\n`;
-        confirmBtn.disabled = false;
-        confirmBtn.innerText = translate('Retry');
-        cancelBtn.disabled = false;
-        showError(`${translate('Failed to install')} ${engine.name}: ${e}`);
-    });
 }
 
 /** Confirms and uninstalls an engine, optionally deleting its downloaded weights from disk. */

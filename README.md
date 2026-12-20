@@ -159,42 +159,46 @@ every one. ACE-Step, for example, has nine:
 
 ![Per model install](Assets/readme/install-modal.png)
 
-Most engines fetch their weights on first use. The ones that download discrete checkpoints get explicit **Install**
-and **Remove** buttons per model, plus **Download All** and **Remove All**.
+Choose **Install** for one model or **Download All** for all available packages in that engine.
+AudioLab requests weights only from [Hartsy.ai](https://hartsy.ai). A signed download may continue on
+Hartsy storage. Generation and voice calls read local files. They never trigger an install.
+
+**Repair** verifies files against the current manifest and replaces missing or corrupt managed files.
+You can cancel a transfer and retry it. **Remove** keeps manually supplied files and files still used by another installation.
+A model marked local only needs files already on disk. The manager explains why each unavailable package is withheld.
 
 ## Engines and models
 
-Generated from the running server, so this is what the extension actually offers, not a wish list. "Weights" says
-whether the engine downloads on first use or exposes per model installs.
-
+Use the model name in the manager to open its Hartsy card. The table lists approximate requirements.
+Whisper Turbo and Large v3 are local only until their configuration files match the checkpoints.
 
 #### Text to Speech (22 engines, 30 models)
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
-| [AuK](https://huggingface.co/tencent/AuK) | 2 | ~10GB | MIT (text encoder: Qwen Research License) | on first use |
-| [Bark TTS](https://huggingface.co/suno/bark) | 1 | ~5GB | MIT | on first use |
-| [Chatterbox TTS](https://github.com/resemble-ai/chatterbox) | 1 | ~4GB | MIT | on first use |
-| [CosyVoice TTS](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B) | 1 | ~8GB | Apache 2.0 | on first use |
-| [CSM Conversational](https://huggingface.co/sesame/csm-1b) | 1 | ~4.5GB | Apache 2.0 | on first use |
-| [Dia TTS](https://huggingface.co/nari-labs/Dia-1.6B-0626) | 1 | ~10GB | Apache 2.0 | on first use |
-| [F5-TTS](https://huggingface.co/SWivid/F5-TTS) | 1 | ~4GB | CC-BY-NC-4.0 | on first use |
-| [Fish Audio Drama 3](https://huggingface.co/fishaudio/drama-3) | 2 | ~40GB, ~22GB (int4); experts offload on smaller GPUs | Fish Audio Community License v1.0 (commercial use below USD 500k annual revenue) | on first use |
-| [Fish Speech TTS](https://huggingface.co/fishaudio/fish-speech-1.5) | 2 | ~4GB | CC-BY-NC-SA-4.0 | on first use |
-| [Kokoro TTS](https://huggingface.co/hexgrad/Kokoro-82M) | 1 | ~1GB (or CPU) | Apache 2.0 | on first use |
-| [Kyutai TTS](https://huggingface.co/kyutai/tts-1.6b-en_fr) | 1 | ~8 GB | CC-BY 4.0 | on first use |
-| [MeloTTS](https://huggingface.co/myshell-ai/MeloTTS-English-v3) | 1 | ~1GB (or CPU) | MIT | on first use |
-| [NeuTTS Air](https://huggingface.co/neuphonic/neutts-air) | 1 | ~2GB (or CPU) | Apache 2.0 | on first use |
-| [Orpheus TTS](https://huggingface.co/canopylabs/orpheus-3b-0.1-ft) | 1 | ~16GB | Apache 2.0 | on first use |
-| [Hurston-1 TTS](https://huggingface.co/destined/hurston-1) | 1 | ~8GB | Apache 2.0 | on first use |
-| [Piper TTS](https://github.com/rhasspy/piper) | 1 | CPU only | MIT | on first use |
-| [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) | 1 | CPU (no GPU needed) | CC-BY-4.0 | on first use |
-| [Qwen3 TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | 5 | ~4GB, ~8GB | Apache 2.0 | on first use |
-| [Spark-TTS](https://huggingface.co/SparkAudio/Spark-TTS-0.5B) | 1 | ~4GB | CC-BY-NC-SA-4.0 | on first use |
-| [StyleTTS 2](https://huggingface.co/yl4579/StyleTTS2-LibriTTS) | 1 | ~2GB | MIT | on first use |
-| [VibeVoice TTS](https://huggingface.co/vibevoice/VibeVoice-1.5B) | 1 | ~7GB | MIT | on first use |
-| [ZipVoice](https://huggingface.co/k2-fsa/ZipVoice) | 1 | ~2GB | Apache 2.0 | on first use |
-| [Zonos TTS](https://huggingface.co/Zyphra/Zonos-v0.1-transformer) | 2 | ~4GB | Apache 2.0 | on first use |
+| AuK | 2 | ~10GB | MIT (text encoder: Qwen Research License) | per model |
+| Bark TTS | 1 | ~5GB | MIT | per model |
+| Chatterbox TTS | 1 | ~4GB | MIT | per model |
+| CosyVoice TTS | 1 | ~8GB | Apache 2.0 | per model |
+| CSM Conversational | 1 | ~4.5GB | Apache 2.0 | per model |
+| Dia TTS | 1 | ~10GB | Apache 2.0 | per model |
+| F5-TTS | 1 | ~4GB | CC-BY-NC-4.0 | per model |
+| Fish Audio Drama 3 | 2 | ~40GB, ~22GB (int4); experts offload on smaller GPUs | Fish Audio Community License v1.0 (commercial use below USD 500k annual revenue) | local only |
+| Fish Speech TTS | 2 | ~4GB | CC-BY-NC-SA-4.0 | per model |
+| Kokoro TTS | 1 | ~1GB (or CPU) | Apache 2.0 | per model |
+| Kyutai TTS | 1 | ~8 GB | CC-BY 4.0 | per model |
+| MeloTTS | 1 | ~1GB (or CPU) | MIT | per model |
+| NeuTTS Air | 1 | ~2GB (or CPU) | Apache 2.0 | per model |
+| Orpheus TTS | 1 | ~16GB | Apache 2.0 | per model |
+| Hurston-1 TTS | 1 | ~8GB | Apache 2.0 | per model |
+| Piper TTS | 1 | CPU only | MIT | local only |
+| Pocket TTS | 1 | CPU (no GPU needed) | CC-BY-4.0 | per model |
+| Qwen3 TTS | 5 | ~4GB, ~8GB | Apache 2.0 | per model |
+| Spark-TTS | 1 | ~4GB | CC-BY-NC-SA-4.0 | per model |
+| StyleTTS 2 | 1 | ~2GB | MIT | per model |
+| VibeVoice TTS | 1 | ~7GB | MIT | per model |
+| ZipVoice | 1 | ~2GB | Apache 2.0 | per model |
+| Zonos TTS | 2 | ~4GB | Apache 2.0 | per model |
 
 **AuK** (Tencent; variants `flash` and `base`) is unverified: there is no parity run against the reference implementation yet. AuK itself is MIT, but it also downloads the Qwen2.5-Omni-3B text encoder (~10GB), which is under the Qwen Research License. Flash uses a fixed 4 steps with no CFG, so the AuK Steps and AuK CFG settings only affect the base variant.
 
@@ -202,48 +206,48 @@ whether the engine downloads on first use or exposes per model installs.
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
-| [Distil-Whisper STT](https://huggingface.co/distil-whisper/distil-large-v3) | 2 | ~2GB | MIT | on first use |
-| [Kyutai STT](https://huggingface.co/kyutai/stt-1b-en_fr-trfs) | 2 | ~3 GB, ~6 GB | CC-BY 4.0 | on first use |
-| [Moonshine Streaming STT](https://huggingface.co/UsefulSensors/moonshine-streaming-tiny) | 3 | ~1.5GB to ~2GB | MIT | on first use |
-| [Moonshine STT](https://huggingface.co/UsefulSensors/moonshine-base) | 2 | CPU only, ~1GB (or CPU) | MIT | on first use |
-| [SheetSage2 Transcription](https://huggingface.co/Comfy-Org/YuE2) | 1 | ~4GB | CC-BY-NC-4.0 | on first use |
-| [Whisper Streaming](https://huggingface.co/openai/whisper-base) | 1 | ~1GB (or CPU) | MIT | on first use |
-| [Whisper STT](https://huggingface.co/openai/whisper-tiny) | 7 | ~10GB to ~6GB | Apache 2.0 / MIT | on first use |
+| Distil-Whisper STT | 2 | ~2GB | MIT | per model |
+| Kyutai STT | 2 | ~3 GB, ~6 GB | CC-BY 4.0 | per model |
+| Moonshine Streaming STT | 3 | ~1.5GB to ~2GB | MIT | per model |
+| Moonshine STT | 2 | CPU only, ~1GB (or CPU) | MIT | per model |
+| SheetSage2 Transcription | 1 | ~4GB | CC-BY-NC-4.0 | per model |
+| Whisper Streaming | 1 | ~1GB (or CPU) | MIT | per model |
+| Whisper STT | 7 | ~10GB to ~6GB | Apache 2.0 / MIT | per model |
 
 #### Audio Generation (9 engines, 32 models)
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
-| [ACE Music V1 Flash](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash) | 1 | ~5GB (INT8) | ACE Music v1 Flash Community License | on first use |
-| [ACE-Step Music](https://github.com/ace-step/ACE-Step-1.5) | 9 | ~12GB, ~6GB | Apache 2.0 | installed per model |
-| [AudioGen SFX](https://huggingface.co/facebook/audiogen-medium) | 1 | ~4GB | CC-BY-NC-4.0 | on first use |
-| [HeartLib Music](https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year) | 9 | ~12GB (lazy load) to ~7GB | Apache-2.0 | on first use |
-| [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) | 3 | ~10GB to ~22GB | CC-BY-NC-4.0 | on first use |
-| [MusicGen](https://huggingface.co/facebook/musicgen-small) | 3 | ~10GB to ~6GB | CC-BY-NC-4.0 | on first use |
-| [Stable Audio Open Small](https://huggingface.co/stabilityai/stable-audio-open-small) | 1 | ~3GB | Stability AI Community License | on first use |
-| [YuE Music](https://huggingface.co/m-a-p/YuE-s1-7B-anneal-en-cot) | 4 | ~16GB (fp16) | Apache-2.0 | installed per model |
-| [YuE2 Music](https://huggingface.co/Comfy-Org/YuE2) | 1 | ~9GB (bf16) | CC-BY-NC-4.0 | on first use |
+| ACE Music V1 Flash | 1 | ~5GB (INT8) | ACE Music v1 Flash Community License | local only |
+| ACE-Step Music | 9 | ~12GB, ~6GB | Apache 2.0 | per model |
+| AudioGen SFX | 1 | ~4GB | CC-BY-NC-4.0 | per model |
+| HeartLib Music | 9 | ~12GB (lazy load) to ~7GB | Apache-2.0 | per model |
+| MiniMax Music 3 | 3 | ~10GB to ~22GB | CC-BY-NC-4.0 | per model |
+| MusicGen | 3 | ~10GB to ~6GB | CC-BY-NC-4.0 | per model |
+| Stable Audio Open Small | 1 | ~3GB | Stability AI Community License | per model |
+| YuE Music | 4 | ~16GB (fp16) | Apache-2.0 | per model |
+| YuE2 Music | 1 | ~9GB (bf16) | CC-BY-NC-4.0 | per model |
 
 #### Voice Conversion (3 engines, 3 models)
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
-| [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) | 1 | ~4GB | MIT | on first use |
-| [OpenVoice V2](https://github.com/myshell-ai/OpenVoice) | 1 | ~2GB | MIT | on first use |
-| [RVC Voice Conversion](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) | 1 | ~4GB | MIT | installed per model |
+| GPT-SoVITS | 1 | ~4GB | MIT | per model |
+| OpenVoice V2 | 1 | ~2GB | MIT | per model |
+| RVC Voice Conversion | 1 | ~4GB | MIT | local only |
 
 #### Audio Processing (2 engines, 4 models)
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
-| [Demucs Separation](https://github.com/facebookresearch/demucs) | 2 | ~2GB | MIT | on first use |
-| [Resemble Enhance](https://github.com/resemble-ai/resemble-enhance) | 2 | ~2GB | MIT | on first use |
+| Demucs Separation | 2 | ~2GB | MIT | per model |
+| Resemble Enhance | 2 | ~2GB | MIT | per model |
 
 #### Speech-to-Speech (1 engine, 1 model)
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
-| [Haru-4B](https://huggingface.co/higurashi-ai/Haru-4B) | 1 (Q8) | ~8GB | Apache-2.0; the VibeVoice acoustic codec is MIT and forbids voice impersonation without consent | download on install, converted once at install (a minute or several) |
+| Haru-4B | 1 (Q8) | ~8GB | Apache-2.0; the VibeVoice acoustic codec is MIT and forbids voice impersonation without consent | per model, then local conversion |
 
 Haru listens and speaks at once, one 133 ms frame at a time, so it takes **a recording of you** instead of text to read. In the Generate tab the Prompt box
 holds its character card (who it is; it may be empty), **Conversation Audio** is what it answers, and **Haru Reference Voice** is the voice it speaks with (one speaker,
@@ -323,6 +327,10 @@ once and then runs headless. Start it there, or set "Start with SwarmUI" to have
 Its UI sits on the backend card, but the listener itself is not a backend and does not share that backend's
 lifecycle: restarting or disabling the Audio Backend leaves the listener running. It holds its own small CPU
 models, so it neither takes the shared generation lock nor competes for VRAM with audio generation.
+
+The Wake Word section checks for the local backbone, trained heads, Silero VAD and RNNoise.
+Keep your existing files, including trained heads and speaker profiles. These assets and the CAM++ speaker
+model have no verified Hartsy installer yet. Training also requires local speech models.
 
 ### Satellites
 
@@ -443,27 +451,20 @@ What is pinned per call and what is yours to pick:
 - **What hears you and what speaks are yours to pick**, from the models that work as a live call: **Hears you** is
   Whisper tiny.en, base.en, small.en (the default), medium.en, Distil-Whisper large v3.5, or Moonshine tiny or base;
   **Speaks with** is Kokoro (54 voices, the default engine and voice) or Piper (the English voices, light enough for a
-  CPU; each Piper voice is its own small download). The `.en` Whisper sizes, Distil-Whisper and Moonshine hear English;
+  CPU; each Piper voice needs its own local model and configuration). The `.en` Whisper sizes, Distil-Whisper and Moonshine hear English;
   the four multilingual Whisper sizes (tiny, base, small, medium) hear the **Language** you pick (36 common ones, from
   Whisper's 99). The speech engine speaks its voice's language, so pick a voice to match; the tab says so when the
   language is not English. A call uses one recognizer, one language and one speech
   model, shared by every concurrent call on this server (`HartsyInference.Voice`'s own model set, loaded once and
   kept warm). Choosing a different recognizer, engine or voice while another call is using the loaded ones gets you a
-  notice instead of a switch -- the model set is rebuilt only once every call using the old ones has ended. The first
-  call with a model not used before downloads it. Other speech models (the cloning and music-style ones) are left
+  notice instead of a switch -- the model set is rebuilt only once every call using the old ones has ended. Install the speech models before calling. The English-only Whisper variants require local files. Other speech models (the cloning and music-style ones) are left
   out: they need a reference clip or are too slow to answer a sentence at a time.
 - **The language model is yours to pick** per call: an LLMAssistant model and, optionally, a specific assistant
   id and a system prompt override.
 - **Barge-in** is on by default; the toggle turns it off for a call that should finish speaking uninterrupted.
 
-The model set loads its Silero VAD and RNNoise (int8) from the same files folder the
-[wake word listener](#wake-word-listener) uses, so installing one does not mean downloading the other's weights
-twice; the voice front end always denoises (at int8 precision), independent of the wake listener's own
-Float denoiser setting.
-
-First call after a server start, or after a different voice needed a rebuild, takes a few seconds longer while
-the models load and warm up. The model set is released five minutes after the last call ends, and immediately
--- ending any call still using it first -- whenever `Server` > `Backends` frees the Audio Backend's memory.
+Voice calls require a local Silero VAD in the wake folder. They use INT8 RNNoise when available.
+Wake detection uses the float denoiser when enabled and installed.
 
 ### The wire protocol
 
@@ -599,7 +600,7 @@ curl -s -H "Content-Type: application/json" -X POST http://localhost:7801/API/Au
 | `AudioLabDuplexOptions` | POST | `audio_check_status` | none |
 | `AudioLabDuplexRespond` | POST | `audio_process` | `user_audio`, `model`, `card`, `reference_audio`, `guidance`, `temperature`, `top_k`, `top_p`, `repetition_penalty`, `eop_bias`, `speak_first`, `max_frames`, `seed`, `tail_seconds`, `stereo` |
 | `AudioLabListEngines` | POST | `audio_check_status` | none |
-| `AudioLabInstallEngine` | WebSocket | `audio_manage_backends` | `provider_id`, `model_id` (optional) |
+| `AudioLabInstallEngine` | WebSocket | `audio_manage_backends` | `provider_id`, `model_id` |
 | `AudioLabInstallAllModels` | WebSocket | `audio_manage_backends` | `provider_id` |
 | `AudioLabUninstallEngine` | POST | `audio_manage_backends` | `provider_id`, `delete_weights`, `model_id` |
 | `AudioLabRemoveAllModels` | POST | `audio_manage_backends` | `provider_id` |
@@ -645,8 +646,7 @@ Per SwarmUI's extension standards, here is every outbound connection AudioLab ma
 
 | Connection | When | Avoidable |
 | --- | --- | --- |
-| **huggingface.co** | Downloading model weights, on install or on first use | Yes, do not install engines. Nothing is fetched in the background otherwise |
-| **Meta's public CDN** | Demucs stem separation weights, on first use | Yes, do not use stem separation |
+| **hartsy.ai**, **storage.hartsy.ai** | Explicit model install or repair | Yes, use local files |
 | **Webhook URLs you configure** | One JSON POST per wake detection | Yes, leave the webhook list empty, which is the default |
 
 No telemetry, no analytics, no update pings, no ads.

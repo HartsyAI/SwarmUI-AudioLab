@@ -16,6 +16,6 @@ public class FishSpeechProviderTests
         Assert.DoesNotContain("tts_voice_ref", def.FeatureFlags, StringComparer.OrdinalIgnoreCase);
         // Each id reaches the engine as fishspeech:{id}, which selects that checkpoint's layout.
         Assert.Equal(new[] { "fish-speech-1.5", "fish-speech-1.4" }, def.Models.Select(m => m.Id).ToArray());
-        Assert.Equal("https://huggingface.co/fishaudio/fish-speech-1.4", def.Models.Single(m => m.Id == "fish-speech-1.4").SourceUrl);
+        Assert.Equal("fishaudio/fish-speech-1.4", def.Models.Single(m => m.Id == "fish-speech-1.4").CacheRepo);
     }
 }

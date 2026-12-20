@@ -28,7 +28,7 @@ public sealed class ZipVoiceProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "base", Name = "ZipVoice", Description = "Zero-shot voice cloning via flow matching over a Zipformer backbone, English only", SourceUrl = "https://huggingface.co/k2-fsa/ZipVoice", License = "Apache 2.0", EstimatedSize = "~500MB", EstimatedVram = "~2GB", EngineConfig = new() { ["model_name"] = "k2-fsa/ZipVoice" } }
+        new() { Id = "base", Name = "ZipVoice", Description = "Zero-shot voice cloning via flow matching over a Zipformer backbone, English only", CacheRepo = "k2-fsa/ZipVoice", License = "Apache 2.0", EstimatedSize = "~500MB", EstimatedVram = "~2GB", EngineConfig = new() { ["model_name"] = "k2-fsa/ZipVoice" } }
     ];
 
     #endregion

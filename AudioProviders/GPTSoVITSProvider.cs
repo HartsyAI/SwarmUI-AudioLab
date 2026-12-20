@@ -27,7 +27,7 @@ public sealed class GPTSoVITSProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "default", Name = "GPT-SoVITS Default", Description = "Text-to-speech with voice cloning: generates new speech from text using a ~1 min reference audio clip. Unlike RVC/OpenVoice, this creates speech from text rather than converting existing audio. CJK + English.", SourceUrl = "https://github.com/RVC-Boss/GPT-SoVITS", License = "MIT", EstimatedSize = "~2GB", EstimatedVram = "~4GB" }
+        new() { Id = "default", Name = "GPT-SoVITS Default", Description = "Text-to-speech with voice cloning: generates new speech from text using a ~1 min reference audio clip. Unlike RVC/OpenVoice, this creates speech from text rather than converting existing audio. CJK + English.", License = "MIT", EstimatedSize = "~2GB", EstimatedVram = "~4GB" }
     ];
 
     #endregion

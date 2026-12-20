@@ -12,8 +12,8 @@ public sealed class AudioModelDefinition
     /// <summary>Description of the model's capabilities.</summary>
     public string Description { get; init; } = "";
 
-    /// <summary>URL where the model can be downloaded from (e.g. HuggingFace repo URL).</summary>
-    public string SourceUrl { get; init; } = "";
+    /// <summary>Local cache key and publisher identity. Never used as a network address.</summary>
+    public string CacheRepo { get; init; } = "";
 
     /// <summary>License type for the model (e.g. "Apache 2.0", "MIT", "CC-BY-NC-4.0").</summary>
     public string License { get; init; } = "";
@@ -33,10 +33,6 @@ public sealed class AudioModelDefinition
 
     /// <summary>Optional model class display name override. Used with <see cref="ModelClassId"/>.</summary>
     public string ModelClassName { get; init; }
-
-    /// <summary>When true, the model is managed by the engine at runtime rather than
-    /// pre-downloaded from HuggingFace during installation (e.g. Whisper, Moonshine, Demucs).</summary>
-    public bool SelfManaged { get; init; }
 
     /// <summary>"{providerId}/{modelId}" of the artifact that backs this row, when it is not this row's own.
     /// Set it where several catalog rows share one file — a streaming variant riding on the base weights, or

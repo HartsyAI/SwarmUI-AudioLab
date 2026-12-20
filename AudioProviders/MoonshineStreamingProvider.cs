@@ -29,9 +29,9 @@ public sealed class MoonshineStreamingProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "tiny", Name = "Moonshine Streaming Tiny", Description = "44.1M params, fastest of the streaming family", SourceUrl = "https://huggingface.co/UsefulSensors/moonshine-streaming-tiny", License = "MIT", EstimatedSize = "~175MB", EstimatedVram = "~1GB (or CPU)", SelfManaged = true, EngineConfig = new() { ["model_name"] = "moonshinestreaming/tiny" } },
-        new() { Id = "small", Name = "Moonshine Streaming Small", Description = "0.1B params, balanced speed/accuracy", SourceUrl = "https://huggingface.co/UsefulSensors/moonshine-streaming-small", License = "MIT", EstimatedSize = "~440MB", EstimatedVram = "~1.5GB", SelfManaged = true, EngineConfig = new() { ["model_name"] = "moonshinestreaming/small" } },
-        new() { Id = "medium", Name = "Moonshine Streaming Medium", Description = "0.3B params, outperforms Whisper large-v3 per the model card", SourceUrl = "https://huggingface.co/UsefulSensors/moonshine-streaming-medium", License = "MIT", EstimatedSize = "~1.2GB", EstimatedVram = "~2GB", SelfManaged = true, EngineConfig = new() { ["model_name"] = "moonshinestreaming/medium" } },
+        new() { Id = "tiny", Name = "Moonshine Streaming Tiny", Description = "44.1M params, fastest of the streaming family", CacheRepo = "UsefulSensors/moonshine-streaming-tiny", License = "MIT", EstimatedSize = "~175MB", EstimatedVram = "~1GB (or CPU)", EngineConfig = new() { ["model_name"] = "moonshinestreaming/tiny" } },
+        new() { Id = "small", Name = "Moonshine Streaming Small", Description = "0.1B params, balanced speed/accuracy", CacheRepo = "UsefulSensors/moonshine-streaming-small", License = "MIT", EstimatedSize = "~440MB", EstimatedVram = "~1.5GB", EngineConfig = new() { ["model_name"] = "moonshinestreaming/small" } },
+        new() { Id = "medium", Name = "Moonshine Streaming Medium", Description = "0.3B params, outperforms Whisper large-v3 per the model card", CacheRepo = "UsefulSensors/moonshine-streaming-medium", License = "MIT", EstimatedSize = "~1.2GB", EstimatedVram = "~2GB", EngineConfig = new() { ["model_name"] = "moonshinestreaming/medium" } },
     ];
 
     #endregion

@@ -25,12 +25,11 @@ public class MusicCatalogTests
             {
                 ModelAsset asset = Assert.Single(assets, a => a.FileName == spec.FileName);
                 Assert.Equal(asset.Sha256 ?? "", spec.Sha256);
-                Assert.Equal($"https://huggingface.co/{asset.Repo}/resolve/main/{asset.RepoPath}", spec.Url);
             }
             if (family == AudioWeightsCatalog.YueId)
             {
                 Assert.Equal(4, specs.Count(s => s.AlsoSatisfiedBy.Contains($"{variant}/model.safetensors")));
-                Assert.Equal("xcodec/ckpt_00360000.pth", Assert.Single(specs, s => s.FileName == "xcodec.safetensors").Fallback.FileName);
+                Assert.Equal("xcodec/ckpt_00360000.pth", Assert.Single(specs, s => s.FileName == "xcodec.safetensors").AlsoSatisfiedBy.Single());
             }
             else
             {

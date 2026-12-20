@@ -1,0 +1,123 @@
+using System.Net;
+using System.Security.Cryptography;
+using Hartsy.Extensions.AudioLab.AudioServices;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Xunit;
+using CardFile = Hartsy.Extensions.AudioLab.AudioServices.HartsyInstaller.CardFile;
+
+namespace Hartsy.Extensions.AudioLab.Tests;
+
+public sealed class HartsyDownloadTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("audiolab-transfer-").FullName;
+    private static readonly byte[] Payload = [1, 3, 5, 7];
+    private static readonly CardFile FileSpec = new("config.json", Payload.Length, Convert.ToHexString(SHA256.HashData(Payload)),
+        $"/download/{Guid.NewGuid()}?type=companion", "completed");
+
+    private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            => Task.FromResult(respond(request));
+    }
+
+    public void Dispose() => Directory.Delete(_root, true);
+
+    private string Target => Path.Combine(_root, FileSpec.Name);
+
+    private Task<bool> Download(HttpClient client, CardFile file, bool replace = false, Func<string, Task> progress = null, CancellationToken cancel = default)
+        => HartsyInstaller.DownloadAsync(client, file, Target, new() { ["X-API-Key"] = "fixture" }, replace, progress, cancel);
+
+    private static HttpResponseMessage Ok() => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Payload) };
+
+    [Fact]
+    public async Task StorageNeverReceivesKeyAndVerifiedFilesAreReused()
+    {
+        int calls = 0;
+        using HttpClient client = new(new Handler(request =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                Assert.Equal("hartsy.ai", request.RequestUri.Host);
+                Assert.Equal("fixture", request.Headers.GetValues("X-API-Key").Single());
+                return new(HttpStatusCode.Found) { Headers = { Location = new Uri("https://storage.hartsy.ai/signed") } };
+            }
+            Assert.Equal("storage.hartsy.ai", request.RequestUri.Host);
+            Assert.False(request.Headers.Contains("X-API-Key"));
+            return Ok();
+        }));
+        Assert.True(await Download(client, FileSpec));
+        Assert.False(await Download(client, FileSpec));
+        Assert.Equal(2, calls);
+        Assert.Equal(Payload, File.ReadAllBytes(Target));
+    }
+
+    [Theory]
+    [InlineData("https://storage.hartsy.ai.example.org/")]
+    [InlineData("https://user@storage.hartsy.ai/")]
+    [InlineData("http://storage.hartsy.ai/")]
+    [InlineData("https://storage.hartsy.ai:1234/")]
+    [InlineData("https://hartsy.ai/elsewhere")]
+    [InlineData("/relative")]
+    public async Task RejectsUnexpectedStorage(string hop)
+    {
+        int calls = 0;
+        using HttpClient client = new(new Handler(_ =>
+        {
+            calls++;
+            return new(HttpStatusCode.TemporaryRedirect) { Headers = { Location = new Uri(hop, UriKind.RelativeOrAbsolute) } };
+        }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Download(client, FileSpec));
+        Assert.Equal(1, calls);
+        Assert.Empty(Directory.GetFiles(_root));
+    }
+
+    [Fact]
+    public async Task InterruptedOrCorruptRepairPreservesExistingFile()
+    {
+        File.WriteAllText(Target, "local");
+        using HttpClient client = new(new Handler(_ => Ok()));
+        await Assert.ThrowsAsync<IOException>(() => Download(client, FileSpec));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Download(client, FileSpec with { Size = 3 }, true));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Download(client, FileSpec with { Size = 5 }, true));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Download(client, FileSpec with { Sha256 = new string('0', 64) }, true));
+        using CancellationTokenSource cancel = new();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Download(client, FileSpec, true, _ =>
+        {
+            cancel.Cancel();
+            return Task.CompletedTask;
+        }, cancel.Token));
+        Assert.Single(Directory.GetFiles(_root));
+        Assert.Equal("local", File.ReadAllText(Target));
+        Assert.True(await Download(client, FileSpec, true));
+    }
+
+    [Fact]
+    public async Task DeniedOrRepeatedRedirectNeverInstalls()
+    {
+        foreach (HttpStatusCode code in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.Redirect })
+        {
+            using HttpClient client = new(new Handler(_ => new(code) { Headers = { Location = new Uri("https://storage.hartsy.ai/again") } }));
+            await Assert.ThrowsAsync<IOException>(() => Download(client, FileSpec));
+            Assert.Empty(Directory.GetFiles(_root));
+        }
+    }
+
+    [Fact]
+    public void RejectsIncompleteOrAmbiguousManifests()
+    {
+        string id = Guid.NewGuid().ToString();
+        JObject json = new() { ["modelId"] = id, ["files"] = new JArray() };
+        Assert.Throws<JsonException>(() => HartsyInstaller.ParseManifest("different", json));
+        json["components"] = new JArray("missing");
+        Assert.Throws<JsonException>(() => HartsyInstaller.ParseManifest(id, json));
+        CardFile main = FileSpec with { RelativePath = "model.safetensors", DownloadUrl = $"/download/{id}?type=model" };
+        HartsyInstaller.CardManifest card = new(id, "test", null, main, [FileSpec]);
+        Assert.Null(HartsyInstaller.Problem(card));
+        Assert.NotNull(HartsyInstaller.Problem(card with { CardId = "wrong" }));
+        Assert.NotNull(HartsyInstaller.Problem(card with { Main = main with { Size = null } }));
+        Assert.NotNull(HartsyInstaller.Problem(card with { Companions = [FileSpec with { Sha256 = "bad" }] }));
+        Assert.NotNull(HartsyInstaller.Problem(card with { Companions = [FileSpec, FileSpec] }));
+    }
+}

@@ -39,7 +39,7 @@ public sealed class YuE2Provider : IAudioProviderSource
             Description = "3B autoregressive score planner plus a flow-matched acoustic stack. Writes an editable "
                 + "ABC score from your style tags and lyrics, then renders it to 48 kHz stereo. One file: the "
                 + "Comfy-Org repack carries both stacks, the VAE and the tokenizer, so there are no side assets.",
-            SourceUrl = "https://huggingface.co/Comfy-Org/YuE2",
+            CacheRepo = "Comfy-Org/YuE2",
             License = "CC-BY-NC-4.0",
             EstimatedSize = "~7.8GB",
             EstimatedVram = "~9GB (bf16)",

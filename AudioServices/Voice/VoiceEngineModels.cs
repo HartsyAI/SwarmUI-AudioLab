@@ -237,20 +237,11 @@ internal sealed class VoiceEngineModels
         InferenceEngine engine = ResolveConcreteEngine();
         string audioDevice = engine.ComputeBackend.Device.ToString();
         string wakeRoot = WakeWordService.ModelRoot();
-        // Shared with the wake-word feature: its F32 RNNoise weights (if already installed) and its Silero VAD
-        // are reused here rather than fetched a second time under a separate root. LoadFrontEnd fails closed if
-        // the VAD is missing -- the wake tab's own installer may never have run -- so ensure it ourselves too.
+        using IDisposable localOnly = HartsyInference.Core.Configuration.DownloadPermission.LocalOnly();
         if (!WakeWordService.VadInstalled)
         {
-            Logs.Info("[AudioLab][Voice] Installing the Silero VAD the voice session needs for endpointing...");
-            await WakeWordService.InstallVadAsync(_ => Task.CompletedTask, cancel).ConfigureAwait(false);
+            throw new InvalidOperationException("Voice requires the local Silero VAD. Check the Wake Word tab for model status.");
         }
-        await RnnoiseInstaller.EnsureAsync(wakeRoot, cancel, RnnoisePrecision.Int8).ConfigureAwait(false);
-        // The speech engine comes from its Hartsy card when it has one and is not on disk yet (Kokoro does); a recognizer, and
-        // an engine with no card, are fetched by the engine itself. EnsureOnFirstUseAsync never fails a call over this.
-        string engineName = VoiceEngineCatalog.EngineOf(key.Tts);
-        TtsEngineChoice engineChoice = VoiceEngineCatalog.FindEngine(engineName) ?? throw new InvalidOperationException($"No speech engine '{engineName}'.");
-        await HartsyInstaller.EnsureOnFirstUseAsync(engineChoice.ProviderId, engineName == "kokoro" ? "default" : VoiceEngineCatalog.VoiceOf(key.Tts), cancel).ConfigureAwait(false);
         VoiceAgentOptions options = new()
         {
             // Inert locally: RemoteTextService ignores both the resolved ModelSpec and TextRequest.Device, so
@@ -261,7 +252,7 @@ internal sealed class VoiceEngineModels
             SttModel = key.Stt,
             TtsModel = key.Tts,
             Language = key.Language,
-            Denoise = true,
+            Denoise = WakeModelSet.HasDenoiser(wakeRoot, RnnoisePrecision.Int8),
         };
         VoiceModelSet set = await VoiceModelSet.LoadAsync(engine, options, wakeRoot, cancel).ConfigureAwait(false);
         try

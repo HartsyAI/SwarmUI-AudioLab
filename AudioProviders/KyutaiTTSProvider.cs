@@ -37,7 +37,7 @@ public sealed class KyutaiTTSProvider : IAudioProviderSource
             Id = "1.6b-en-fr",
             Name = "Kyutai TTS 1.6B",
             Description = "1.8B params, English + French, streaming generation, voice conditioning from audio samples. ~200ms latency, 75x real-time on GPU.",
-            SourceUrl = "https://huggingface.co/kyutai/tts-1.6b-en_fr",
+            CacheRepo = "kyutai/tts-1.6b-en_fr",
             License = "CC-BY 4.0",
             EstimatedSize = "~4GB",
             EstimatedVram = "~8 GB"
