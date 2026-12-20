@@ -636,7 +636,6 @@ AudioLab registers its permissions in an **AudioLab** group, so you can grant th
 | `audio_process` | Power users | Running audio providers and Voice Agent calls |
 | `audio_manage_backends` | Power users | Installing and removing engines and model weights |
 | `audio_check_status` | Power users | Listing engines and reading provider status |
-| `audio_app_access` | Users | Access to the standalone app through the proxy when enabled |
 | `audio_wake_listen` | Users | Reading wake status and subscribing to detections |
 | `audio_wake_manage` | Power users | Starting and stopping the listener, training words, enrolling speakers |
 

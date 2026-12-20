@@ -29,9 +29,6 @@ public static class AudioLabPermissions
 
     /// <summary>Permission for checking audio provider status.</summary>
     public static readonly PermInfo PermCheckStatus = Permissions.Register(new("audio_check_status", "Check Audio Status", "Allows checking the status of audio providers.", PermissionDefault.POWERUSERS, AudioLabPermGroup));
-
-    /// <summary>Permission to use the standalone AudioLab application through SwarmUI.</summary>
-    public static readonly PermInfo PermAppAccess = Permissions.Register(new("audio_app_access", "Access AudioLab", "Allows access to the standalone AudioLab application through SwarmUI.", PermissionDefault.USER, AudioLabPermGroup));
 }
 
 /// <summary>AudioLab API endpoints — provider-aware audio processing.</summary>
