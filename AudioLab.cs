@@ -103,7 +103,6 @@ public class AudioLab : Extension
 
             // Register API endpoints
             AudioLabAPI.Register();
-            VideoAudioEndpoints.Register();
             WakeWordEndpoints.Register();
             VoiceSessionEndpoints.Register();
             DuplexEndpoints.Register();

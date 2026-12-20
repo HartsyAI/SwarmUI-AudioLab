@@ -596,16 +596,9 @@ curl -s -H "Content-Type: application/json" -X POST http://localhost:7801/API/Au
 | `AudioLabTranscribeScore` | POST | `audio_process` | `audio_data` (mono 24 kHz WAV), `provider_id`, `model` |
 | `AudioLabPlanScore` | POST | `audio_process` | `style`, `lyrics`, `duration`, `seed`, `cot`, `abc`, `budget_only` |
 | `ProcessAudio` | POST | `audio_process` | `provider_id`, `args` |
-| `ProcessWorkflow` | POST | `audio_process` | workflow steps |
 | `AudioLabDuplexOptions` | POST | `audio_check_status` | none |
 | `AudioLabDuplexRespond` | POST | `audio_process` | `user_audio`, `model`, `card`, `reference_audio`, `guidance`, `temperature`, `top_k`, `top_p`, `repetition_penalty`, `eop_bias`, `speak_first`, `max_frames`, `seed`, `tail_seconds`, `stereo` |
-| `ConvertAudioFormat` | POST | `audio_process` | `audio_data`, `format` |
-| `AudioLabTimeStretch` | POST | `audio_process` | `audio_data`, `rate`, `semitones` |
-| `CombineVideoAudio` | POST | `audio_process` | `video_data`, `audio_data`, `mode` |
-| `ExtractAudioFromVideo` | POST | `audio_process` | `video_data` |
 | `AudioLabListEngines` | POST | `audio_check_status` | none |
-| `GetAllProvidersStatus` | POST | `audio_check_status` | none |
-| `GetInstallationStatus` | POST | `audio_check_status` | none |
 | `AudioLabInstallEngine` | WebSocket | `audio_manage_backends` | `provider_id`, `model_id` (optional) |
 | `AudioLabInstallAllModels` | WebSocket | `audio_manage_backends` | `provider_id` |
 | `AudioLabUninstallEngine` | POST | `audio_manage_backends` | `provider_id`, `delete_weights`, `model_id` |

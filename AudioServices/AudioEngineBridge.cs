@@ -234,11 +234,6 @@ public static class AudioEngineBridge
         }
     }
 
-    /// <summary>Whether the Engine can be reached. The Engine builds its device lazily inside the first
-    /// generation, so this can only report that the engine object exists; a device failure surfaces as a
-    /// generation error naming the backend problem.</summary>
-    public static bool EngineReady() => Engine is not null;
-
     /// <summary>Whether the named provider is runnable in-process.</summary>
     public static bool IsProviderSupported(string providerId)
         => providerId is not null && _bindings.ContainsKey(providerId);
