@@ -702,12 +702,3 @@ by mcmonkey, and the [HartsyInference](https://www.nuget.org/packages/HartsyInfe
 
 Each model carries its own upstream license, shown on its card in the engine manager and in the tables above.
 Several are non commercial (F5-TTS, Fish Speech); check before shipping anything built with them.
-
-The Score tab engraves with [abcjs](https://github.com/paulrosen/abcjs) (MIT), vendored in `Assets/lib/`.
-
-Its browser audition plays samples from [paulrosen/midi-js-soundfonts](https://github.com/paulrosen/midi-js-soundfonts),
-the set abcjs points at by default. Those are pre-rendered General MIDI soundfonts from the
-[MIDI.js](https://github.com/gleitz/MIDI.js) project, whose sets are released under Creative Commons Attribution
-(FluidR3_GM) and Attribution-ShareAlike (MusyngKite, FatBoy) licenses; that repository's `abcjs/` set carries no
-license file of its own. None of it is redistributed here: `Download samples` fetches it to a gitignored folder on
-your own machine, and the licence that comes with it is upstream's, not AudioLab's.
