@@ -351,9 +351,7 @@ internal sealed class SatelliteTurnRunner
                 throw new InvalidOperationException(result["error"]?.ToString() ?? "synthesis produced no audio.");
             }
             byte[] wav = Convert.FromBase64String(result["audio_data"]?.ToString() ?? "");
-            (int rate, int channels, int bits) = AudioIo.ReadWavFormat(wav);
-            float[] mono = AudioLabAPI.PcmToMono(AudioIo.StripWavHeader(wav), channels, bits);
-            return await _link.SendAudioAsync(deviceId, Encode(mono, rate), DeviceSampleRate, cancel)
+            return await _link.SendAudioAsync(deviceId, AudioIo.SpeechPcm(wav, DeviceSampleRate), DeviceSampleRate, cancel)
                 .ConfigureAwait(false);
         }
 
@@ -375,44 +373,11 @@ internal sealed class SatelliteTurnRunner
                 {
                     continue;
                 }
-                float[] mono = chunk.Channels > 1 ? Downmix(chunk.Samples, chunk.Channels) : chunk.Samples;
-                await stream.WriteAsync(Encode(mono, chunk.SampleRate), cancel).ConfigureAwait(false);
+                await stream.WriteAsync(AudioIo.SpeechPcm(chunk, DeviceSampleRate), cancel).ConfigureAwait(false);
             }
             await stream.CompleteAsync(cancel).ConfigureAwait(false);
             return stream.BytesSent;
         }
-    }
-
-    /// <summary>Resamples to the device's rate and packs to little-endian 16-bit.</summary>
-    private static byte[] Encode(float[] mono, int sourceRate)
-    {
-        if (sourceRate != DeviceSampleRate)
-        {
-            mono = HartsyInference.Audio.Io.Resampler.Create(sourceRate, DeviceSampleRate).Resample(mono);
-        }
-        byte[] pcm = new byte[mono.Length * 2];
-        for (int i = 0; i < mono.Length; i++)
-        {
-            short sample = (short)Math.Clamp(mono[i] * 32767f, short.MinValue, short.MaxValue);
-            pcm[i * 2] = (byte)(sample & 0xFF);
-            pcm[i * 2 + 1] = (byte)((sample >> 8) & 0xFF);
-        }
-        return pcm;
-    }
-
-    private static float[] Downmix(float[] interleaved, int channels)
-    {
-        float[] mono = new float[interleaved.Length / channels];
-        for (int i = 0; i < mono.Length; i++)
-        {
-            float sum = 0f;
-            for (int c = 0; c < channels; c++)
-            {
-                sum += interleaved[i * channels + c];
-            }
-            mono[i] = sum / channels;
-        }
-        return mono;
     }
 }
 

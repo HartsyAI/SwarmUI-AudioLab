@@ -427,20 +427,7 @@ public static class AudioLabAPI
             }
 
             byte[] wav = Convert.FromBase64String(base64);
-            (int sourceRate, int channels, int bits) = AudioIo.ReadWavFormat(wav);
-            float[] mono = PcmToMono(AudioIo.StripWavHeader(wav), channels, bits);
-            if (sourceRate != targetRate)
-            {
-                mono = HartsyInference.Audio.Io.Resampler.Create(sourceRate, targetRate).Resample(mono);
-            }
-
-            byte[] pcm = new byte[mono.Length * 2];
-            for (int i = 0; i < mono.Length; i++)
-            {
-                short sample = (short)Math.Clamp(mono[i] * 32767f, short.MinValue, short.MaxValue);
-                pcm[i * 2] = (byte)(sample & 0xFF);
-                pcm[i * 2 + 1] = (byte)((sample >> 8) & 0xFF);
-            }
+            byte[] pcm = AudioIo.SpeechPcm(wav, targetRate);
 
             string dir = Path.Combine(Utilities.CombinePathWithAbsolute(Environment.CurrentDirectory, Program.DataDir, "Audio"), "tts");
             Directory.CreateDirectory(dir);
@@ -455,8 +442,8 @@ public static class AudioLabAPI
                 ["sample_rate"] = targetRate,
                 ["channels"] = 1,
                 ["bits_per_sample"] = 16,
-                ["samples"] = mono.Length,
-                ["duration"] = (double)mono.Length / targetRate
+                ["samples"] = pcm.Length / 2,
+                ["duration"] = (double)(pcm.Length / 2) / targetRate
             };
         }
         catch (Exception ex)
@@ -464,33 +451,6 @@ public static class AudioLabAPI
             Logs.Error($"[AudioLab] SpeakRaw failed: {ex.ReadableString()}");
             return AudioLab.CreateErrorResponse(ex.Message, "tts_error");
         }
-    }
-
-    /// <summary>Decodes interleaved PCM to a mono float waveform, averaging channels. Handles the 16- and
-    /// 32-bit forms providers actually emit; anything else is rejected rather than silently misread as noise.</summary>
-    internal static float[] PcmToMono(byte[] pcm, int channels, int bitsPerSample)
-    {
-        if (channels < 1) channels = 1;
-        int bytesPerSample = bitsPerSample / 8;
-        if (bitsPerSample is not (16 or 32))
-        {
-            throw new NotSupportedException($"Unsupported WAV bit depth {bitsPerSample}; expected 16 or 32.");
-        }
-        int frames = pcm.Length / (bytesPerSample * channels);
-        float[] mono = new float[frames];
-        for (int f = 0; f < frames; f++)
-        {
-            float sum = 0f;
-            for (int c = 0; c < channels; c++)
-            {
-                int offset = (f * channels + c) * bytesPerSample;
-                sum += bitsPerSample == 16
-                    ? BitConverter.ToInt16(pcm, offset) / 32768f
-                    : BitConverter.ToSingle(pcm, offset);
-            }
-            mono[f] = sum / channels;
-        }
-        return mono;
     }
 
     /// <summary>Deletes clips older than an hour. These are one-shot handoffs — the device fetches immediately

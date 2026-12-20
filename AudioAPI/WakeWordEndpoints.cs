@@ -2,7 +2,6 @@ using System.IO;
 using System.Net.WebSockets;
 using System.Threading.Channels;
 using Hartsy.Extensions.AudioLab.AudioServices;
-using HartsyInference.Audio.Io;
 using HartsyInference.Core.Backends;
 using HartsyInference.Core.Backends.Cpu;
 using HartsyInference.Engine.Audio.Wake;
@@ -573,7 +572,7 @@ public static class WakeWordEndpoints
                 {
                     return new JObject { ["success"] = false, ["error"] = "An enrollment clip exceeded the size limit." };
                 }
-                utterances.Add(DecodeMono16k(Convert.FromBase64String(base64)));
+                utterances.Add(AudioIo.DecodeMono(Convert.FromBase64String(base64), 16000));
             }
 
             using IBackend backend = new CpuBackend();
@@ -603,15 +602,6 @@ public static class WakeWordEndpoints
             Logs.Error($"[AudioLab][Wake] Removing speaker '{name}' failed: {ex.ReadableString()}");
             return new JObject { ["success"] = false, ["error"] = ex.Message };
         }
-    }
-
-    /// <summary>Decodes a WAV to the 16 kHz mono float the speaker encoder expects.</summary>
-    private static float[] DecodeMono16k(byte[] wav)
-    {
-        using MemoryStream stream = new(wav);
-        WavFile.DecodedAudio decoded = WavFile.Read(stream);
-        float[] mono = decoded.ToMono();
-        return decoded.SampleRate == 16000 ? mono : Resampler.Create(decoded.SampleRate, 16000).Resample(mono);
     }
 
     private static List<string> Split(string value) =>
