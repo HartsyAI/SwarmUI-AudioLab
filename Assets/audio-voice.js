@@ -1,10 +1,8 @@
 /**
- * AudioVoice -- the "Voice Agent" bottom tab: a live phone-style call with the server's
+ * AudioVoice -- the "Voice Agent" tab: a live phone-style call with the server's
  * AudioLabVoiceSession WebSocket (HartsyInference.Voice, answered through LLMAssistant).
  *
- * Built once per page session (audio-daw.js calls render(container) exactly once, the same "built ONCE, not
- * in updateBottomPanel" treatment Beats/Generate/Score get -- see that file's buildBottomPanel), so a live call
- * survives switching to another bottom tab and back, instead of being torn down and losing its socket.
+ * Open once per session so a call survives switching tabs.
  *
  * The rules for what the call shows (turns, latency, notices, what an error means) live in AudioVoiceState (pure);
  * this file owns the socket, the audio graph and the DOM.
@@ -13,11 +11,11 @@
  * Deliberately does NOT use makeWSRequest() (site.js): that helper's onmessage assumes every
  * frame is JSON text, and this socket's replies are a mix of JSON events and binary PCM16 audio frames.
  */
-const AudioVoice = (() => {
+(() => {
     'use strict';
 
     // Derived from this file's own <script src>, not a written-out path -- core serves extension files under
-    // the extension CLASS name, not the folder name (see audio-daw-score.js's identical SOUNDFONT_URL comment).
+    // the extension CLASS name, not the folder name.
     const WORKLET_URL = (document.querySelector('script[src*="audio-voice.js"]')?.src || '')
         .replace(/audio-voice\.js.*$/, 'audio-voice-worklet.js');
 
@@ -89,7 +87,7 @@ const AudioVoice = (() => {
         applySettings(store.last);
         loadOptions();
         setState(callState);
-        // Capture phase, so the push-to-talk key is taken before the DAW's own shortcuts see it (only while it applies)
+        // Capture phase, so the push-to-talk key is taken before other page shortcuts see it (only while it applies)
         document.addEventListener('keydown', onPttKeyDown, true);
         document.addEventListener('keyup', onPttKeyUp, true);
         window.addEventListener('blur', releaseTalk); // a key released outside the window never reports it
@@ -1161,7 +1159,7 @@ const AudioVoice = (() => {
             return;
         }
         e.preventDefault();
-        e.stopPropagation(); // the DAW's shortcuts must not also fire for this key
+        e.stopPropagation(); // page shortcuts must not also fire for this key
         if (!e.repeat && !talking) {
             talking = true;
             applyMicGate();
@@ -1370,5 +1368,17 @@ const AudioVoice = (() => {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    return { render };
+    sessionReadyCallbacks.push(() => {
+        let tab = document.getElementById('maintab_voiceagent');
+        let host = document.querySelector('.audio-voice-host');
+        if (!tab || !host) {
+            return;
+        }
+        if (tab.classList.contains('active')) {
+            render(host);
+        }
+        else {
+            tab.addEventListener('shown.bs.tab', () => render(host), { once: true });
+        }
+    });
 })();

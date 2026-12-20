@@ -786,7 +786,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     };
                     RecordDurationCap(result, user_input);
                     ReportTruncation(result, takeOutput, user_input);
-                    RecordPlannedScore(result, user_input);
+                    RecordPlannedScore(result, user_input.ExtraMeta);
                     RecordAttribution(result, user_input);
                     RecordSpeechTurns(result["turns"], user_input);
                     // A speech-to-speech reply: the words the model spoke, in the one place that persists and reaches API callers.
@@ -1888,24 +1888,23 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// purpose. Metadata is built at save time, so a write here still lands; and core's "Reuse Parameters"
     /// restores only <c>sui_image_params</c>, so a score echoed into the param would silently re-render the OLD
     /// score on any reuse that changed the lyrics.</para></summary>
-    private static void RecordPlannedScore(JObject result, T2IParamInput input)
+    internal static void RecordPlannedScore(JObject result, Dictionary<string, object> metadata)
     {
         string score = result["meta"]?["abc"]?.ToString();
         if (string.IsNullOrWhiteSpace(score))
         {
             return;
         }
-        input.ExtraMeta["planned_score"] = score;
+        metadata["planned_score"] = score;
         if (result["meta"]?["abcTruncated"]?.ToString() == "true")
         {
-            input.ExtraMeta["planned_score_truncated"] = true;
+            metadata["planned_score_truncated"] = true;
         }
-        // What the context actually granted this take. It rides along so the Score tab can show the same number
-        // a Draft plan promised, against the render that used it - otherwise the budget only ever reaches a log.
+        // Preserve the context budget alongside the rendered take.
         if (double.TryParse(result["meta"]?["budgetSeconds"]?.ToString(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out double budget) && budget > 0)
         {
-            input.ExtraMeta["planned_score_budget_seconds"] = budget;
+            metadata["planned_score_budget_seconds"] = budget;
         }
     }
 

@@ -1,7 +1,7 @@
 # E2E: Voice Agent call view
 
 No speech models or LLM needed: `Tests/e2e/voice-fake-socket.js` replaces the microphone and the `AudioLabVoiceSession`
-socket. Open the DAW, open the Voice Agent bottom tab, paste the fixture into the page, run `voiceFake.install()`, press
+socket. Open the Voice Agent main tab, paste the fixture into the page, run `voiceFake.install()`, press
 Start, then drive the server side with `voiceFake.state(...)`, `say(...)`, `pcm(...)`, `send(...)`, `drop(...)` or the whole
 `await voiceFake.script()`. Pure logic (turn merging, latency, notices, error text, export) runs in Node with `vm`
 (`AudioVoiceState` has no DOM).
@@ -50,7 +50,7 @@ Start, then drive the server side with `voiceFake.state(...)`, `say(...)`, `pcm(
 | 40 | Turn on Push-to-talk during a call | Badge "Hold H to talk", orb dim, frames silent; holding H gives "Talking" and real frames; key-up closes it; auto-repeat does not retrigger |
 | 41 | Press H in the system prompt or preset name field; press Ctrl+H | The microphone stays closed; Ctrl+H is left alone |
 | 42 | Hold H, then the window loses focus; hold H, then Mute | Blur releases the key (silent); Mute wins over the held key |
-| 43 | Hold H while the DAW tab is visible | The key does not reach the DAW's shortcuts (no keydown on the document's bubble phase) |
+| 43 | Hold H while the Voice Agent tab is visible | The key does not reach page shortcuts (no keydown on the document's bubble phase) |
 | 44 | Click the key button, press Escape; click it again, press Shift; then press K | Escape cancels, Shift is ignored (still waiting), K rebinds; the choice survives a reload and a preset load |
 | 45 | Stop the call | Mute and badge hide, the orb returns to normal, mute and talk state reset; the key does nothing while idle |
 | 46 | Idle, then a call still connecting or warming up | The type box and Send are disabled |
@@ -84,14 +84,14 @@ Review round (PR 99): late frames after Stop no longer revive the live layout; a
 ### 2026-11-18, PR 2 (setup panel, options route, presets): dev server on 7801, built-in browser
 Rows 24, 25, 27 to 30, 31 and 32 passed with `LLMAssistantGetModels`/`GetAssistants` stubbed in the page (this machine's LLMAssistant has no model, which is row 24 as it really is) and the real `AudioLabVoiceAgentOptions` route (54 voices in 9 language groups, default af_heart). Row 27's Preview ran for real: `AudioLabSpeakRaw` with Kokoro, the raw clip fetched and played to the end, the button disabled while it loaded (first use downloaded Kokoro-82M and the dictionaries). Row 32: the setup frame carried the loaded preset's model, assistantId, voice and barge-in; an empty prompt is omitted. Row 31: a throwing `setItem` left the tab working. At 900 px there is no horizontal overflow.
 Not run: row 26 (`llm_available: false` needs the route absent), row 23 (light theme), a real call (needs Whisper small.en and an LLMAssistant model).
-Found and fixed: the idle hint stayed on "Loading the language models…" after the list came back; Refresh now reloads the assistants too; the setup inputs were white on the dark theme (`.form-control`), now themed like the other DAW selects.
+Found and fixed: the idle hint stayed on "Loading the language models…" after the list came back; Refresh now reloads the assistants too; the setup inputs were white on the dark theme (`.form-control`), now themed like other SwarmUI selects.
 
 ### 2026-11-18, PR 3 (recognizer and speech engine choice): dev server on 7801, built-in browser
 Rows 33 to 36 passed with LLMAssistant stubbed and the real options route: 7 recognizers and Kokoro/Piper listed with the defaults selected, Piper's 37 voices grouped by locale with en_US-lessac-medium selected, a pre-PR-3 saved state and a preset naming an engine and recognizer the server does not list both fall back to the defaults, and the setup frame (stubbed socket) carried `sttModel: 'moonshine:tiny'`, `ttsEngine: 'piper'`, `voice: 'en_US-amy-low'`. Against the real route, a setup frame with an unlisted `sttModel` (a path), an unlisted `ttsEngine`, or a Kokoro voice with Piper was refused with a readable error.
 Not run: row 37, a Piper voice preview (it downloads a voice), and any real call: Whisper, Moonshine, Distil-Whisper and Piper through the voice package are unverified live on this machine (xunit covers the catalog, the allow-list and the policy only).
 
 ### 2026-11-18, PR 4 (mute and push-to-talk): dev server on 7801, built-in browser, fake socket and a 330 Hz oscillator as the microphone
-Rows 38 to 45 passed except row 43 (checked as: the held key is prevented and a document bubble-phase listener never sees it; the DAW's own listener is such a listener). Frames were read from the fake socket: open peak 32767, muted or key-up peak 0, frames kept flowing while muted.
+Rows 38 to 45 passed except row 43 (checked as: the held key is prevented and a document bubble-phase listener never sees it). Frames were read from the fake socket: open peak 32767, muted or key-up peak 0, frames kept flowing while muted.
 Not covered: a real call, a real keyboard (synthetic events were dispatched), light theme. Typed messages are not part of this PR: they need an engine method (`VoiceAgentSession` has no typed user turn) and that engine session could not be started from the remote session.
 
 ### 2026-11-19, language picker: dev server on 7801, built-in browser, stubbed WebSocket, microphone and LLM model list

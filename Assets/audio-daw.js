@@ -1300,12 +1300,11 @@ const AudioDaw = (() => {
     function buildBottomPanel() {
         if (!bottomPanelEl) return;
         const pane = (id) => bottomPanelEl.querySelector(`.daw-bottom-tab-content[data-tab="${id}"]`);
-        // Beats + Generate + Score + Voice are built ONCE per session (not in updateBottomPanel) so
+        // Beats + Generate + Score are built ONCE per session (not in updateBottomPanel) so
         // typed prompts, pattern edits, a half-edited score and a live call survive selection-driven panel refreshes
         renderBeatsPanel(pane('beats'));
         renderGeneratePanel(pane('generate'));
         if (typeof AudioDawScore !== 'undefined') AudioDawScore.render(pane('score'), scoreCallbacks());
-        if (typeof AudioVoice !== 'undefined') AudioVoice.render(pane('voice'));
         lyricsUi?.renderPanel(pane('lyrics'));
         updateBottomPanel();
     }
@@ -10273,3 +10272,16 @@ const AudioDaw = (() => {
 
     return { open, close };
 })();
+
+/** The score a generation was planned from, out of its sui_extra_data, or null. Files saved before the keys were shared have yue2_*. */
+function audioLabPlannedScore(extra) {
+    const abc = extra?.planned_score ?? extra?.yue2_score;
+    if (!abc || !String(abc).trim()) {
+        return null;
+    }
+    return {
+        abc: String(abc),
+        truncated: (extra.planned_score_truncated ?? extra.yue2_score_truncated) === true,
+        budgetSeconds: extra.planned_score_budget_seconds ?? extra.yue2_budget_seconds ?? null
+    };
+}

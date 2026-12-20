@@ -753,7 +753,7 @@ Detections are published for other extensions, which is the point of the feature
 
 ## Voice Agent
 
-The **Voice Agent** tab, at the bottom of the Audio Lab DAW next to Score, is a live phone-style call running
+The **Voice Agent** main tab in SwarmUI is a live phone-style call running
 in your browser: your microphone in, endpointed and transcribed on the server, a reply from your LLM assistant,
 and spoken audio back, with barge-in (talk over the reply to interrupt it).
 
