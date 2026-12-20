@@ -59,8 +59,7 @@ public static class VoiceSessionEndpoints
     /// models and assistants themselves come from LLMAssistant's own routes, which the tab calls directly.
     ///
     /// <para>Whether LLMAssistant is present is answered per request from the API registry, not at startup: extensions
-    /// initialise in directory order, so it may not have registered yet when AudioLab starts (same reasoning as
-    /// <c>AudioLabScoreCapabilities</c>).</para></summary>
+    /// initialise in directory order, so it may not have registered yet when AudioLab starts.</para></summary>
     public static async Task<JObject> AudioLabVoiceAgentOptions(Session session)
     {
         await Task.CompletedTask;

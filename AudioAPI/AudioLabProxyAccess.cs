@@ -26,15 +26,18 @@ internal static class AudioLabProxyAccess
         {
             return StatusCodes.Status401Unauthorized;
         }
-        if (!user.HasPermission(AudioLabPermissions.PermDawProjects)
-            || NeedsProcessing(context.Request.Path) && !user.HasPermission(AudioLabPermissions.PermProcessAudio)
-            || context.Request.Path.StartsWithSegments(Prefix + "/api/decoder/install") && !user.HasPermission(AudioLabPermissions.PermManageBackends))
+        if (!Allows(context.Request.Path, user.HasPermission))
         {
             return StatusCodes.Status403Forbidden;
         }
         userId = user.UserID;
         return 0;
     }
+
+    internal static bool Allows(PathString path, Func<PermInfo, bool> hasPermission) =>
+        hasPermission(AudioLabPermissions.PermAppAccess)
+        && (!NeedsProcessing(path) || hasPermission(AudioLabPermissions.PermProcessAudio))
+        && (!path.StartsWithSegments(Prefix + "/api/decoder/install") || hasPermission(AudioLabPermissions.PermManageBackends));
 
     internal static bool ValidUser(string name) => name is { Length: >= 1 and <= 128 } && name.All(c => c >= '!' && c <= '~');
 

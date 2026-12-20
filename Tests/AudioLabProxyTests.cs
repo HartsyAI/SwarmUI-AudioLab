@@ -20,6 +20,22 @@ public sealed class AudioLabProxyTests
     }
 
     [Theory]
+    [InlineData("/audiolab/api/projects", "", false)]
+    [InlineData("/audiolab/api/projects", "audio_app_access", true)]
+    [InlineData("/audiolab/api/hub", "audio_process", false)]
+    [InlineData("/audiolab/api/generation", "audio_process", false)]
+    [InlineData("/audiolab/api/generation", "audio_app_access", false)]
+    [InlineData("/audiolab/api/generation", "audio_app_access audio_process", true)]
+    [InlineData("/audiolab/api/decoder/install", "audio_manage_backends", false)]
+    [InlineData("/audiolab/api/decoder/install", "audio_app_access audio_process", false)]
+    [InlineData("/audiolab/api/decoder/install", "audio_app_access audio_manage_backends", true)]
+    public void AppAccessIsRequiredAlongsideOperationPermissions(string path, string grants, bool allowed)
+    {
+        string[] ids = grants.Split(' ');
+        Assert.Equal(allowed, AudioLabProxyAccess.Allows(path, permission => ids.Contains(permission.ID)));
+    }
+
+    [Theory]
     [InlineData("X-SWARM-USER_ID")]
     [InlineData("X-Audiolab-User")]
     [InlineData("X-AudioLab-Secret")]
