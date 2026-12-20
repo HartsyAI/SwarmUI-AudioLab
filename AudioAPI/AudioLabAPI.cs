@@ -1301,7 +1301,7 @@ public static class AudioLabAPI
 
     #region Audio Format Conversion
 
-    /// <summary>Convert audio between formats using FFMpegCore. Accepts WAV base64, returns converted base64.</summary>
+    /// <summary>Convert audio between formats using the host FFmpeg executable. Accepts WAV base64, returns converted base64.</summary>
     public static async Task<JObject> ConvertAudioFormat(Session session, JObject input)
     {
         try

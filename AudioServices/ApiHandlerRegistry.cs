@@ -38,8 +38,4 @@ public static class ApiHandlerRegistry
     /// <summary>Gets the C# API handler for a provider, or null if not found.</summary>
     public static IApiEngineHandler GetHandler(string providerId)
         => Handlers.TryGetValue(providerId, out IApiEngineHandler handler) ? handler : null;
-
-    /// <summary>Checks if a provider has a registered C# API handler.</summary>
-    public static bool HasHandler(string providerId)
-        => Handlers.ContainsKey(providerId);
 }

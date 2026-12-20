@@ -1173,9 +1173,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
         Status = BackendStatus.DISABLED;
     }
 
-    /// <summary>Gets all currently enabled provider metadata (for API status endpoints).</summary>
-    public IReadOnlyDictionary<string, AudioProviderMetadata> GetProviders() => _providers;
-
     #endregion
 
     #region Engine Installation and Management

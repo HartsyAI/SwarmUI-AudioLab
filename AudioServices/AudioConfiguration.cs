@@ -122,9 +122,6 @@ public static class AudioConfiguration
     /// "{Swarm ModelRoot}/audio"; the literal below is only a pre-init fallback.</summary>
     public static string ModelRoot { get; set; } = "Models/audio";
 
-    /// <summary>Path for a specific model category (e.g. tts, stt, music).</summary>
-    public static string GetModelPath(string category) => Path.Combine(Path.GetFullPath(ModelRoot), category);
-
     /// <summary>Category folders created under <see cref="ModelRoot"/>.</summary>
     private static readonly string[] Categories = ["tts", "stt", "music", "clone", "fx", ".cache"];
 

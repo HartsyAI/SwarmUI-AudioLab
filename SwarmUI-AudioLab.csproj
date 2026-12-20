@@ -27,10 +27,6 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="FFMpegCore" Version="5.4.0" />
-  </ItemGroup>
-
   <!-- Tests/ is its own project (own xunit/Test.Sdk references, net10.0) — without this, the SDK's default
        **/*.cs glob would also compile its sources into this net8.0 Web SDK assembly and fail. -->
   <ItemGroup>

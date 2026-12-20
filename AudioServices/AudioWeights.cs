@@ -5,15 +5,7 @@ using SwarmUI.Utils;
 
 namespace Hartsy.Extensions.AudioLab.AudioServices;
 
-/// <summary>
-/// Resolves and downloads the local <c>.safetensors</c> checkpoints the in-process C# engine needs — the
-/// C# replacement for AudioLab's Python install (venv + pip + HF pull). Sits between "AudioLab knows what
-/// the user wants" and "the engine loads a file".
-///
-/// <para>Doubles as the routing gate: <see cref="AudioServerManager"/> only hands a request to the engine
-/// when <see cref="ResolveCheckpoint"/> returns a real path, so a provider the engine *can* service still
-/// falls back to Python until its weights are actually present — no mid-migration regression.</para>
-/// </summary>
+/// <summary>Locates and installs audio assets in the configured SwarmUI model directories.</summary>
 public static class AudioWeights
 {
     /// <summary>Per-category subfolder under the audio model root (mirrors the dirs AudioLab creates). Also used
@@ -57,54 +49,12 @@ public static class AudioWeights
         return canonical;
     }
 
-    /// <summary>Returns the local checkpoint path for the request, or null if none is usable.
-    /// When the request carries a model id (<c>__model_id</c>, injected by <c>BuildEngineArgs</c>) we
-    /// resolve the exact variant via <see cref="AudioWeightsRegistry"/> and refuse variants the engine
-    /// can't run (returns null → routes to Python). With no model id, falls back to any checkpoint a power
-    /// user has dropped in the directory.</summary>
-    public static string ResolveCheckpoint(AudioProviderDefinition provider, IReadOnlyDictionary<string, object> args)
-    {
-        try
-        {
-            string dir = WeightsDirectory(provider);
-            string modelId = args is not null && args.TryGetValue("__model_id", out object idObj) ? idObj?.ToString() : null;
-
-            if (!string.IsNullOrEmpty(modelId))
-            {
-                AudioWeightsRegistry.DownloadSpec spec = AudioWeightsRegistry.Resolve(provider.Id, modelId);
-                if (spec is null)
-                {
-                    // Engine has no entry for this exact variant — don't guess; let Python handle it.
-                    return null;
-                }
-                string variantPath = Path.Combine(dir, spec.FileName);
-                return File.Exists(variantPath) ? variantPath : null;
-            }
-
-            // No model-id hint: accept any checkpoint dropped in the provider's weights directory.
-            if (!Directory.Exists(dir))
-            {
-                return null;
-            }
-            return Directory.EnumerateFiles(dir, "*.safetensors", SearchOption.AllDirectories).FirstOrDefault();
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Ensures the engine-runnable checkpoint files are on disk, downloading the missing ones.
-    /// When <paramref name="modelId"/> is given, only THAT model's file set downloads (variants are distinct
-    /// multi-GB checkpoints now — installing a whole provider would pull tens of GB); without it, every
-    /// registered file for the provider is ensured (legacy behavior). Returns true if anything was
-    /// registered and all files resolved; false if nothing is registered (caller should surface a
-    /// "place the file manually" message).</summary>
     /// <summary>Null-safe await of a progress callback. The callback is async so websocket callers can send
     /// without blocking their thread on .Wait().</summary>
     internal static Task Report(Func<string, Task> onProgress, string message)
         => onProgress?.Invoke(message) ?? Task.CompletedTask;
 
+    /// <summary>Install the selected variant or every registered variant when no model is selected.</summary>
     public static async Task<bool> EnsureProviderWeightsAsync(AudioProviderDefinition provider, Func<string, Task> onProgress, CancellationToken cancel = default, string modelId = null)
     {
         IReadOnlyCollection<AudioWeightsRegistry.DownloadSpec> specs = string.IsNullOrEmpty(modelId)

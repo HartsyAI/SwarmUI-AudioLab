@@ -213,14 +213,6 @@ public static class AudioWeightsRegistry
         },
     };
 
-    /// <summary>Resolves the PRIMARY checkpoint spec (the weights file) for a provider/model, or null if
-    /// the engine can't run it yet.</summary>
-    public static DownloadSpec Resolve(string providerId, string modelId)
-    {
-        DownloadSpec[] specs = SpecsFor(providerId, modelId);
-        return specs.Length > 0 ? specs[0] : null;
-    }
-
     /// <summary>Every file needed to run a specific model (weights, sidecars). Empty when unregistered.</summary>
     public static DownloadSpec[] SpecsFor(string providerId, string modelId)
     {
