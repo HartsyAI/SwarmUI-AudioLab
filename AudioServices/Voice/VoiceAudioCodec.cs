@@ -158,18 +158,6 @@ internal sealed class VoiceInboundResampler
         return true;
     }
 
-    /// <summary>Emits what is left in the buffer as one final frame, zero-padded to a whole input frame (so up
-    /// to one frame of trailing silence). Empty for a passthrough instance or an empty buffer.</summary>
-    public float[] Flush()
-    {
-        if (_resampler is null || _pending.Count == 0)
-        {
-            return [];
-        }
-        _pending.AddRange(new float[_frameSize - _pending.Count]);
-        return Push([]);
-    }
-
     /// <summary>Feeds more input samples and returns however many whole 16 kHz frames are now ready to push into
     /// <c>VoiceAgentSession.PushInbound</c> -- an empty array when less than one input frame has accumulated yet.
     /// A passthrough instance returns <paramref name="input"/> unchanged.</summary>

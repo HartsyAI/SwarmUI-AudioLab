@@ -343,7 +343,7 @@ answers the turn itself as well, so the reply is spoken twice. Turn this on toge
 
 With server-side turns on, **Satellite voice mode** picks which implementation runs:
 
-- **Legacy** (the default): today's behavior. A finished transcript comes in, one loopback call asks the
+- **Single turn** is the default. A finished transcript comes in, one loopback call asks the
   configured assistant, one synthesized reply goes back out. Each follow-up needs the wake word again; saying it
   again while a reply is still playing barges in on that reply instead of talking over it.
 - **Session**: a continuous, VAD-endpointed voice-agent session per satellite -- barge-in by voice activity
@@ -352,13 +352,13 @@ With server-side turns on, **Satellite voice mode** picks which implementation r
   models). On a detection the extension **claims** the satellite on the engine's wake listener
   (`WakeService.Claim`): the engine stops running its own wake scoring, capture and transcription for that device
   and hands its decoded audio to the session, while the connection, pings and outbound audio keep working. The
-  reply is sent down the same socket (24 kHz session audio resampled to the 16 kHz the protocol plays), one stream
+  session queues any command spoken with the wake word and sends replies at 16 kHz on the same socket, one stream
   per turn, flushed on barge-in; status frames follow the session's thinking/speaking state and a final `done`
   closes the call. The claim is released when the call ends: 15 seconds with nothing happening, the device
   going away, an engine release (free memory), or shutdown. A reconnecting satellite is re-claimed and the call
   continues. Tool calls the assistant makes are logged on the server; the satellite protocol has no frame for a
   device action, so they are not forwarded, and they never end the session. If there is no live connection to
-  claim, that detection falls back to the Legacy turn with a log line; if another host already holds the claim,
+  claim, that detection falls back to a single turn with a log line; if another host already holds the claim,
   the detection is left to it (a second voice on the same speaker would be worse).
   Wake words with a `route` are left alone in both modes.
 

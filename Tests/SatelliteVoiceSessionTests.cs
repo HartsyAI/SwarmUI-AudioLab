@@ -1,3 +1,4 @@
+using Hartsy.Extensions.AudioLab.AudioServices.Voice;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using HartsyInference.Engine.Audio.Wake;
 using Newtonsoft.Json.Linq;
@@ -163,11 +164,15 @@ internal sealed class FakeVoiceSession : ISatelliteVoiceSession
     public bool Started;
     public bool Disposed;
 
-    /// <summary>24 kHz like the Kokoro-backed session, so the 24k -> 16k resample path runs: a 480-sample read
-    /// (20 ms) comes out as 320 samples.</summary>
-    public int OutboundSampleRate => 24000;
+    public const int Frame16k = 320;
+    public readonly System.Collections.Concurrent.ConcurrentQueue<string> Commands = new();
 
-    public const int Frame24k = 480;
+    public Task SubmitUserTextAsync(string text, CancellationToken cancel)
+    {
+        Assert.True(Started);
+        Commands.Enqueue(text);
+        return Task.CompletedTask;
+    }
 
     public Action OnDispose;
     public TaskCompletionSource DisposeGate;
@@ -458,7 +463,7 @@ public class SatelliteVoiceSessionTests
         var (manager, claims, _, factory) = Build();
         claims.ThrowAlreadyClaimed = true;
 
-        Assert.True(manager.TryStart("sat-1")); // true = no Legacy turn on top of the other host
+        Assert.True(manager.TryStart("sat-1")); // true = no SingleTurn turn on top of the other host
 
         Assert.Equal(0, manager.ActiveCount);
         Assert.Equal(0, factory.Created);
@@ -480,23 +485,22 @@ public class SatelliteVoiceSessionTests
     private static float[] Chunk(int samples, float level = 0.5f) => Enumerable.Repeat(level, samples).ToArray();
 
     [Fact]
-    public async Task ReplyAudio_IsResampledTo16k_OneStreamPerTurn_AndTheTailIsFlushedWhenTheTurnCompletes()
+    public async Task ReplyAudio_SendsNative16k_OneStreamPerTurn_IncludingAPartialFrame()
     {
         var (manager, _, link, factory) = Build();
         manager.TryStart("sat-1");
         await WaitUntilAsync(() => factory.Session.Started, "the session to start");
 
-        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame24k));
-        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame24k));
-        factory.Session.Enqueue(1, Chunk(240)); // half a frame: held by the resampler until flushed
-        await WaitUntilAsync(() => link.SinkSnapshot().Length == 1 && link.SinkSnapshot()[0].Writes.Count == 2, "turn 1 audio");
+        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame16k));
+        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame16k));
+        factory.Session.Enqueue(1, Chunk(160));
+        await WaitUntilAsync(() => link.SinkSnapshot().Length == 1 && link.SinkSnapshot()[0].Writes.Count == 3, "turn 1 audio");
         factory.Session.Raise(new SatelliteSessionEvent(SatelliteSessionEventKind.TurnCompleted, 1));
         await WaitUntilAsync(() => link.SinkSnapshot()[0].Completed, "turn 1's stream to complete");
 
-        // 480 samples at 24 kHz -> 320 samples at 16 kHz -> 640 bytes of PCM16, three times (two frames + tail).
-        Assert.Equal([640, 640, 640], link.SinkSnapshot()[0].Writes.Select(w => w.Length).ToArray());
+        Assert.Equal([640, 640, 320], link.SinkSnapshot()[0].Writes.Select(w => w.Length).ToArray());
 
-        factory.Session.Enqueue(2, Chunk(FakeVoiceSession.Frame24k));
+        factory.Session.Enqueue(2, Chunk(FakeVoiceSession.Frame16k));
         await WaitUntilAsync(() => link.SinkSnapshot().Length == 2, "a second stream for turn 2");
         await manager.StopAllAsync();
     }
@@ -507,13 +511,13 @@ public class SatelliteVoiceSessionTests
         var (manager, _, link, factory) = Build();
         manager.TryStart("sat-1");
         await WaitUntilAsync(() => factory.Session.Started, "the session to start");
-        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame24k));
+        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame16k));
         await WaitUntilAsync(() => link.SinkSnapshot().Length == 1 && link.SinkSnapshot()[0].Writes.Count == 1, "turn 1 audio");
 
         factory.Session.Raise(new SatelliteSessionEvent(SatelliteSessionEventKind.BargeIn, 1));
         await WaitUntilAsync(() => link.SinkSnapshot()[0].Completed, "the barged-in stream to be flushed");
-        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame24k)); // a straggler tagged with the flushed turn
-        factory.Session.Enqueue(2, Chunk(FakeVoiceSession.Frame24k));
+        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame16k)); // a straggler tagged with the flushed turn
+        factory.Session.Enqueue(2, Chunk(FakeVoiceSession.Frame16k));
         await WaitUntilAsync(() => link.SinkSnapshot().Length == 2, "turn 2 to open its own stream");
 
         Assert.Single(link.SinkSnapshot()[0].Writes); // the straggler never reached the device
@@ -528,7 +532,7 @@ public class SatelliteVoiceSessionTests
         manager.TryStart("sat-1");
         await WaitUntilAsync(() => factory.Session.Started, "the session to start");
         factory.Session.Raise(new SatelliteSessionEvent(SatelliteSessionEventKind.Speaking));
-        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame24k));
+        factory.Session.Enqueue(1, Chunk(FakeVoiceSession.Frame16k));
         await WaitUntilAsync(() => link.SinkSnapshot().Length == 1, "the stream to open");
 
         await Task.Delay(400); // well past StreamIdleGap, with no audio
@@ -632,8 +636,10 @@ public class SatelliteVoiceSessionTests
     [Fact]
     public async Task TheUserStillTalking_HoldsTheIdleTimerOff()
     {
+        long now = 0;
         var options = new SatelliteSessionOptions
         {
+            NowMs = () => Interlocked.Read(ref now),
             IdleTimeout = TimeSpan.FromMilliseconds(120),
             IdleCheckInterval = TimeSpan.FromMilliseconds(10),
             PumpInterval = TimeSpan.FromMilliseconds(5),
@@ -645,15 +651,19 @@ public class SatelliteVoiceSessionTests
         for (int i = 0; i < 20; i++)
         {
             Frame(claims, Chunk(320, 0.3f)); // loud: speech
-            await Task.Delay(30);
+            Interlocked.Add(ref now, 30);
+            await Task.Delay(15);
         }
         Assert.Equal(1, manager.ActiveCount);
 
+        Interlocked.Add(ref now, 121);
         await WaitUntilAsync(() => manager.ActiveCount == 0, "the call to end once the user stops");
     }
 
-    private static SatelliteSessionOptions Opts(int idleMs = 60, int busyCapMs = 90_000, int maxCallMs = 600_000, int drainMs = 5000) => new()
+    private static SatelliteSessionOptions Opts(int idleMs = 60, int busyCapMs = 90_000, int maxCallMs = 600_000,
+        int drainMs = 5000, Func<long> nowMs = null) => new()
     {
+        NowMs = nowMs ?? (() => Environment.TickCount64),
         IdleTimeout = TimeSpan.FromMilliseconds(idleMs),
         IdleCheckInterval = TimeSpan.FromMilliseconds(10),
         PumpInterval = TimeSpan.FromMilliseconds(5),
@@ -726,17 +736,20 @@ public class SatelliteVoiceSessionTests
     [Fact]
     public async Task TheBusyCap_RenewsOnActivity_SoALongTurnThatKeepsProgressingIsNotCut()
     {
-        var (manager, _, _, factory) = Build(Opts(idleMs: 40, busyCapMs: 150));
+        long now = 0;
+        var (manager, _, _, factory) = Build(Opts(idleMs: 40, busyCapMs: 150, nowMs: () => Interlocked.Read(ref now)));
         manager.TryStart("sat-1");
         await WaitUntilAsync(() => factory.Session.Started, "the session to start");
 
         for (int i = 0; i < 15; i++) // 450 ms, three times the cap
         {
             factory.Session.Raise(new SatelliteSessionEvent(SatelliteSessionEventKind.Speaking, 1));
-            await Task.Delay(30);
+            Interlocked.Add(ref now, 30);
+            await Task.Delay(15);
         }
 
         Assert.Equal(1, manager.ActiveCount);
+        Interlocked.Add(ref now, 151);
         await WaitUntilAsync(() => manager.ActiveCount == 0, "the call to end once progress stops");
     }
 
@@ -813,7 +826,7 @@ public class SatelliteVoiceSessionTests
     }
 
     [Fact]
-    public async Task SessionMode_ThroughTheRunner_ClaimsInsteadOfRunningTheLegacyTurn()
+    public async Task SessionMode_ThroughTheRunner_ClaimsInsteadOfRunningTheSingleTurnTurn()
     {
         var (manager, claims, link, factory) = Build();
         RecordingAssistantCaller assistant = new([]);
@@ -821,13 +834,30 @@ public class SatelliteVoiceSessionTests
 
         runner.OnDetected(new JObject { ["device_id"] = "sat-1" }, SatelliteVoiceMode.Session); // wake word alone
 
+        await WaitUntilAsync(() => factory.Session.Started, "the session to start");
+        Assert.Empty(factory.Session.Commands);
         Assert.Equal(1, claims.Count("Claim"));
         Assert.Empty(assistant.Calls);
         await manager.StopAllAsync();
     }
 
     [Fact]
-    public async Task SessionMode_ThroughTheRunner_FallsBackToLegacy_OnlyWhenClaimReturnsNull()
+    public async Task SessionMode_QueuesTheInitialCommandOnceAfterStarting()
+    {
+        var (manager, _, link, factory) = Build();
+        RecordingAssistantCaller assistant = new([]);
+        SatelliteTurnRunner runner = new(link, assistant, (_, _, _) => Task.FromResult(0), manager);
+        JObject payload = new() { ["device_id"] = "sat-1", ["command"] = "time", ["transcript"] = "hey time" };
+        runner.OnDetected(payload, SatelliteVoiceMode.Session);
+        runner.OnDetected(payload, SatelliteVoiceMode.Session);
+        await WaitUntilAsync(() => !factory.Session.Commands.IsEmpty, "the initial command");
+        Assert.Equal(["time"], factory.Session.Commands.ToArray());
+        Assert.Empty(assistant.Calls);
+        await manager.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task SessionMode_ThroughTheRunner_FallsBackToSingleTurn_OnlyWhenClaimReturnsNull()
     {
         var (manager, claims, link, _) = Build();
         claims.ReturnNull = true;

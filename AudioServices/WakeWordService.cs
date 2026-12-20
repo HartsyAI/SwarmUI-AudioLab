@@ -492,7 +492,7 @@ public enum SatelliteVoiceMode
     /// <summary>Today's one-shot turn: a finished transcript in, one loopback call to the assistant, one
     /// synthesized reply out. Unchanged by <see cref="Session"/>'s addition. The default, and the fallback
     /// when <see cref="Session"/> cannot claim a device.</summary>
-    Legacy,
+    SingleTurn,
 
     /// <summary>A continuous, VAD-endpointed <c>VoiceAgentSession</c> per satellite instead of one loopback
     /// call per utterance -- barge-in by voice activity rather than by saying the wake word again, and a call
@@ -502,7 +502,7 @@ public enum SatelliteVoiceMode
     /// engine's own wake scoring, capture and transcription for it and routes its decoded audio to the session;
     /// the session's reply audio goes back down the same socket. The claim is released when the session ends
     /// (idle, device gone, engine release, shutdown). If there is no live connection to claim, that
-    /// detection runs <see cref="Legacy"/> instead, with a log line; if another host already holds the claim, the
+    /// detection runs <see cref="SingleTurn"/> instead, with a log line; if another host already holds the claim, the
     /// detection is left to it and nothing runs here.</para></summary>
     Session,
 }
@@ -523,8 +523,8 @@ public class WakeWordSettings
     public bool ServerSideTurns { get; set; }
 
     /// <summary>Which server-side voice turn implementation <see cref="ServerSideTurns"/> runs, when it is on.
-    /// Defaults to <see cref="SatelliteVoiceMode.Legacy"/> -- today's behavior, unchanged.</summary>
-    public SatelliteVoiceMode SatelliteVoiceMode { get; set; } = SatelliteVoiceMode.Legacy;
+    /// Defaults to <see cref="SatelliteVoiceMode.SingleTurn"/>.</summary>
+    public SatelliteVoiceMode SatelliteVoiceMode { get; set; } = SatelliteVoiceMode.SingleTurn;
 
     /// <summary>Assistant the server-side turn asks. Empty means whichever one is active.</summary>
     public string AssistantId { get; set; } = "";

@@ -44,7 +44,7 @@ internal sealed class RecordingSatelliteLink : ISatelliteLink
         throw new NotSupportedException("Not exercised: every test here supplies its own speak delegate.");
 
     public ISatelliteAudioSink OpenAudioSink(string deviceId, int sampleRate) =>
-        throw new NotSupportedException("Not exercised: Legacy turns never open a Session-mode sink.");
+        throw new NotSupportedException("Not exercised: SingleTurn turns never open a Session-mode sink.");
 }
 
 /// <summary>A scripted <see cref="IVoiceAssistantCaller"/> that records every question asked and returns a
@@ -117,15 +117,15 @@ public class SatelliteTurnRunnerTests
     }
 
     [Fact]
-    public void DefaultSettings_SelectLegacy()
+    public void DefaultSettings_SelectSingleTurn()
     {
-        Assert.Equal(SatelliteVoiceMode.Legacy, new WakeWordSettings().SatelliteVoiceMode);
+        Assert.Equal(SatelliteVoiceMode.SingleTurn, new WakeWordSettings().SatelliteVoiceMode);
     }
 
     [Fact]
-    public async Task OnDetected_LegacyMode_RunsStatusAskSpeakStatusInOrder()
+    public async Task OnDetected_SingleTurnMode_RunsStatusAskSpeakStatusInOrder()
     {
-        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.Legacy, reply: "it is noon");
+        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.SingleTurn, reply: "it is noon");
 
         Assert.Equal(
             [
@@ -139,10 +139,10 @@ public class SatelliteTurnRunnerTests
     }
 
     [Fact]
-    public async Task OnDetected_SessionMode_WithNoSessionHostWired_RunsTheLegacySequence()
+    public async Task OnDetected_SessionMode_WithNoSessionHostWired_RunsTheSingleTurnSequence()
     {
         // A runner built without a session manager (as every test here builds one) cannot run Session mode, so
-        // it must behave exactly like Legacy rather than dropping the detection. The Session path itself is
+        // it must behave exactly like SingleTurn rather than dropping the detection. The Session path itself is
         // covered by SatelliteVoiceSessionTests.
         List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.Session, reply: "it is noon");
 
@@ -160,7 +160,7 @@ public class SatelliteTurnRunnerTests
     [Fact]
     public async Task OnDetected_PrefersCommandOverTranscript()
     {
-        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.Legacy,
+        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.SingleTurn,
             detection: Detection("sat-1", command: "the real command", transcript: "hey jarvis the real command"));
 
         Assert.Contains("Ask:the real command", calls);
@@ -172,7 +172,7 @@ public class SatelliteTurnRunnerTests
         // WakeWordService.ToJson now emits a real JSON null for a null Command, and
         // VoiceTurnOrchestrator.ResolveTurnText falls back command -> transcript for that shape and for an
         // absent key alike. This payload leaves the key absent; ResolveTurnText's own tests cover the null shape.
-        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.Legacy,
+        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.SingleTurn,
             detection: Detection("sat-1", command: null, transcript: "only a transcript"));
 
         Assert.Contains("Ask:only a transcript", calls);
@@ -181,7 +181,7 @@ public class SatelliteTurnRunnerTests
     [Fact]
     public async Task OnDetected_ConfiguredRoute_SendsDoneOnly_NeverAsksOrSpeaks()
     {
-        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.Legacy,
+        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.SingleTurn,
             detection: Detection("sat-1", command: "ignored", route: "some-other-handler"));
 
         Assert.Equal([$"Status:{WakeStatus.Done}"], calls);
@@ -190,7 +190,7 @@ public class SatelliteTurnRunnerTests
     [Fact]
     public async Task OnDetected_NoCommandOrTranscript_SendsDoneOnly_NeverAsksOrSpeaks()
     {
-        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.Legacy,
+        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.SingleTurn,
             detection: Detection("sat-1", command: "", transcript: ""));
 
         Assert.Equal([$"Status:{WakeStatus.Done}"], calls);
@@ -203,7 +203,7 @@ public class SatelliteTurnRunnerTests
         // goes through, success or error alike, and the device needs it to know the turn is over and go back to
         // listening -- only a barge-in (a newer turn replacing this one as "current") skips it, which is its own
         // test below.
-        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.Legacy, assistantError: "the assistant is unreachable");
+        List<string> calls = await RunAndCollectAsync(SatelliteVoiceMode.SingleTurn, assistantError: "the assistant is unreachable");
 
         Assert.Equal(
             [
@@ -234,13 +234,13 @@ public class SatelliteTurnRunnerTests
             return Task.FromResult(1);
         });
 
-        runner.OnDetected(Detection("sat-1", command: "first question"), SatelliteVoiceMode.Legacy);
+        runner.OnDetected(Detection("sat-1", command: "first question"), SatelliteVoiceMode.SingleTurn);
         await firstAskReached.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
 
         // The first turn is now blocked inside AskAsync, holding its own CancellationTokenSource as "current"
         // for sat-1. A second detection must cancel that token (observable as OperationCanceledException from
         // the first AskAsync once it is released) and become the new current turn.
-        runner.OnDetected(Detection("sat-1", command: "second question"), SatelliteVoiceMode.Legacy);
+        runner.OnDetected(Detection("sat-1", command: "second question"), SatelliteVoiceMode.SingleTurn);
         releaseFirstAsk.TrySetResult();
         await secondTurnEnded.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
 
