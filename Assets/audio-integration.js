@@ -4,102 +4,90 @@
  * Mirrors the pattern from SwarmUI-API-Backends/Assets/api-backends.js.
  */
 
+// Generate needs the flags synchronously, before any management API has loaded. Keys are model classes.
+// Variant rows intentionally narrow the capabilities of their provider (e.g. ACE-Step turbo omits CFG).
+let audioLabModelFlags = {
+    "ace-step-1_5": ["audiolab_audiogen", "acestep_music_params", "acestep_cfg_params", "acestep_lm_params", "acestep_task_params", "music_instrumental_param"],
+    "acemusicflash_music": ["audiolab_audiogen", "acemusicflash_music_params", "music_style_params", "music_length_param"],
+    "acestep_music_turbo": ["audiolab_audiogen", "acestep_music_params", "acestep_lm_params", "acestep_task_params", "music_instrumental_param"],
+    "audiogen_sfx": ["audiolab_audiogen", "audiocraft_sampling"],
+    "controlfoley_sfx": ["audiolab_audiogen", "controlfoley_sfx_params"],
+    "elevenlabs_sfx": ["audiolab_audiogen", "elevenlabs_sfx_params"],
+    "heartlib_music": ["audiolab_audiogen", "heartlib_music_params"],
+    "minimax-music-3": ["audiolab_audiogen", "minimax_music3_params"],
+    "musicgen_music": ["audiolab_audiogen", "audiocraft_sampling"],
+    "stableaudio_music": ["audiolab_audiogen", "stableaudio_music_params"],
+    "suno_music": ["audiolab_audiogen", "music_style_params", "music_instrumental_param"],
+    "udio_music": ["audiolab_audiogen", "music_style_params"],
+    "yue-2": ["audiolab_audiogen", "yue2_music_params"],
+    "yue_music": ["audiolab_audiogen", "yue_music_params"],
+    "demucs_fx": ["audiolab_audioproc", "demucs_fx_params"],
+    "dolby_audioproc": ["audiolab_audioproc", "dolby_audioproc_params"],
+    "elevenlabs_isolator": ["audiolab_audioproc"],
+    "resemble_enhance_fx": ["audiolab_audioproc", "resemble_enhance_fx_params"],
+    "elevenlabs_vc": ["audiolab_clone", "elevenlabs_vc_params"],
+    "gptsovits_clone": ["audiolab_clone", "gptsovits_clone_params"],
+    "openvoice_clone": ["audiolab_clone"],
+    "rvc_clone": ["audiolab_clone", "rvc_clone_params"],
+    "haru_s2s": ["audiolab_s2s", "haru_s2s_params"],
+    "assemblyai_stt": ["audiolab_stt", "assemblyai_stt_params"],
+    "aws_transcribe": ["audiolab_stt"],
+    "azure_stt": ["audiolab_stt", "azure_stt_params"],
+    "deepgram_stt": ["audiolab_stt", "deepgram_stt_params"],
+    "distilwhisper_stt": ["audiolab_stt"],
+    "google_stt": ["audiolab_stt", "google_stt_params"],
+    "kyutaistt_stt": ["audiolab_stt"],
+    "moonshine_stt": ["audiolab_stt"],
+    "moonshinestreaming_stt": ["audiolab_stt"],
+    "openai_stt": ["audiolab_stt", "openai_stt_params"],
+    "realtimestt_stt": ["audiolab_stt"],
+    "sheetsage2": ["audiolab_stt", "sheetsage2_params"],
+    "whisper_stt": ["audiolab_stt", "whisper_stt_params"],
+    "whisperstreaming_stt": ["audiolab_stt"],
+    "amazon_polly": ["audiolab_tts", "polly_tts_params"],
+    "auk_tts": ["audiolab_tts", "auk_tts_params", "tts_voice_ref"],
+    "azure_tts": ["audiolab_tts", "azure_tts_params"],
+    "bark_tts": ["audiolab_tts", "bark_tts_params"],
+    "breeze_tts": ["audiolab_tts", "breeze_tts_params", "tts_voice_ref"],
+    "cartesia_tts": ["audiolab_tts", "cartesia_tts_params"],
+    "chatterbox_tts": ["audiolab_tts", "chatterbox_tts_params", "tts_sampling"],
+    "cosyvoice_tts": ["audiolab_tts", "cosyvoice_tts_params", "tts_voice_ref", "tts_streaming"],
+    "csm_tts": ["audiolab_tts", "csm_tts_params", "tts_sampling", "tts_streaming"],
+    "deepgram_tts": ["audiolab_tts", "deepgram_tts_params"],
+    "dia_tts": ["audiolab_tts", "dia_tts_params", "tts_sampling"],
+    "elevenlabs_tts": ["audiolab_tts", "elevenlabs_tts_params"],
+    "f5_tts": ["audiolab_tts", "f5_tts_params", "tts_voice_ref"],
+    "fishaudio_drama3_tts": ["audiolab_tts", "fishaudio_drama3_tts_params", "tts_voice_ref", "tts_streaming"],
+    "fishaudio_tts": ["audiolab_tts", "tts_voice_ref"],
+    "fishspeech_tts": ["audiolab_tts", "fishspeech_tts_params"],
+    "google_tts": ["audiolab_tts", "google_tts_params"],
+    "hurston_tts": ["audiolab_tts", "hurston_tts_params", "tts_streaming"],
+    "indextts2_tts": ["audiolab_tts", "indextts2_tts_params", "tts_voice_ref"],
+    "indextts_tts": ["audiolab_tts", "tts_voice_ref"],
+    "kokoro_tts": ["audiolab_tts", "kokoro_tts_params", "tts_streaming"],
+    "kyutaitts_tts": ["audiolab_tts", "kyutaitts_tts_params", "tts_voice_ref", "tts_streaming"],
+    "melotts_tts": ["audiolab_tts", "melotts_tts_params"],
+    "neutts_tts": ["audiolab_tts", "tts_voice_ref"],
+    "openai_tts": ["audiolab_tts", "openai_tts_params"],
+    "openai_tts_gpt4o_mini": ["audiolab_tts", "openai_tts_params", "openai_tts_instructions_params"],
+    "orpheus_tts": ["audiolab_tts", "orpheus_tts_params", "tts_sampling", "tts_streaming"],
+    "piper_tts": ["audiolab_tts", "piper_tts_params", "tts_streaming"],
+    "playht_tts": ["audiolab_tts", "playht_tts_params"],
+    "pockettts_tts": ["audiolab_tts", "pockettts_tts_params", "tts_voice_ref"],
+    "qwen3_tts": ["audiolab_tts", "qwen3tts_tts_params"],
+    "qwen3_tts_clone": ["audiolab_tts", "qwen3tts_tts_params", "tts_voice_ref"],
+    "qwen3_tts_custom": ["audiolab_tts", "qwen3tts_tts_params", "qwen3tts_speaker_params", "qwen3tts_instruct_params"],
+    "qwen3_tts_design": ["audiolab_tts", "qwen3tts_tts_params", "qwen3tts_instruct_params"],
+    "sparktts_tts": ["audiolab_tts", "sparktts_create_params", "tts_voice_ref"],
+    "styletts2_tts": ["audiolab_tts", "styletts2_tts_params", "tts_voice_ref", "styletts2_clone_params"],
+    "vibevoice_tts": ["audiolab_tts", "vibevoice_tts_params", "tts_voice_ref", "tts_streaming"],
+    "zipvoice_tts": ["audiolab_tts", "zipvoice_tts_params", "tts_voice_ref"],
+    "zonos_tts": ["audiolab_tts", "zonos_tts_params", "tts_voice_ref"]
+};
+
 const AudioLabConfig = {
-    /** Maps model class IDs (curArch) to their category flag and provider-specific flag. */
-    archToCategory: {
-        kokoro_tts: { category: 'audiolab_tts', providerFlag: 'kokoro_tts_params' },
-        chatterbox_tts: { category: 'audiolab_tts', providerFlag: 'chatterbox_tts_params', extraFlags: ['tts_sampling'] }, // no tts_voice_ref: engine lacks the voice-encoder front-end
-        bark_tts: { category: 'audiolab_tts', providerFlag: 'bark_tts_params' },
-        piper_tts: { category: 'audiolab_tts', providerFlag: 'piper_tts_params' },
-        dia_tts: { category: 'audiolab_tts', providerFlag: 'dia_tts_params', extraFlags: ['tts_sampling'] },
-        csm_tts: { category: 'audiolab_tts', providerFlag: 'csm_tts_params', extraFlags: ['tts_sampling', 'tts_streaming'] },
-        orpheus_tts: { category: 'audiolab_tts', providerFlag: 'orpheus_tts_params', extraFlags: ['tts_sampling', 'tts_streaming'] },
-        hurston_tts: { category: 'audiolab_tts', providerFlag: 'hurston_tts_params', extraFlags: ['tts_streaming'] },
-        vibevoice_tts: { category: 'audiolab_tts', providerFlag: 'vibevoice_tts_params', extraFlags: ['tts_voice_ref', 'tts_streaming'] },
-        zonos_tts: { category: 'audiolab_tts', providerFlag: 'zonos_tts_params', extraFlags: ['tts_voice_ref'] },
-        f5_tts: { category: 'audiolab_tts', providerFlag: 'f5_tts_params', extraFlags: ['tts_voice_ref'] },
-        neutts_tts: { category: 'audiolab_tts', extraFlags: ['tts_voice_ref'] },
-        cosyvoice_tts: { category: 'audiolab_tts', providerFlag: 'cosyvoice_tts_params', extraFlags: ['tts_voice_ref', 'tts_streaming'] },
-        pockettts_tts: { category: 'audiolab_tts', providerFlag: 'pockettts_tts_params', extraFlags: ['tts_voice_ref'] },
-        kyutaitts_tts: { category: 'audiolab_tts', providerFlag: 'kyutaitts_tts_params', extraFlags: ['tts_voice_ref', 'tts_streaming'] },
-        fishspeech_tts: { category: 'audiolab_tts', providerFlag: 'fishspeech_tts_params' }, // no tts_voice_ref: the engine cannot clone with Fish Speech
-        haru_s2s: { category: 'audiolab_s2s', providerFlag: 'haru_s2s_params' },
-        fishaudio_drama3_tts: { category: 'audiolab_tts', providerFlag: 'fishaudio_drama3_tts_params', extraFlags: ['tts_voice_ref', 'tts_streaming'] },
-        qwen3_tts_clone: { category: 'audiolab_tts', providerFlag: 'qwen3tts_tts_params', extraFlags: ['tts_voice_ref'] },
-        qwen3_tts_custom: { category: 'audiolab_tts', providerFlag: 'qwen3tts_tts_params', extraFlags: ['qwen3tts_speaker_params', 'qwen3tts_instruct_params'] },
-        qwen3_tts_design: { category: 'audiolab_tts', providerFlag: 'qwen3tts_tts_params', extraFlags: ['qwen3tts_instruct_params'] },
-        sparktts_tts: { category: 'audiolab_tts', extraFlags: ['sparktts_create_params', 'tts_voice_ref'] },
-        styletts2_tts: { category: 'audiolab_tts', providerFlag: 'styletts2_tts_params', extraFlags: ['tts_voice_ref', 'styletts2_clone_params'] },
-        melotts_tts: { category: 'audiolab_tts', providerFlag: 'melotts_tts_params' },
-        zipvoice_tts: { category: 'audiolab_tts', providerFlag: 'zipvoice_tts_params', extraFlags: ['tts_voice_ref'] },
-        indextts2_tts: { category: 'audiolab_tts', providerFlag: 'indextts2_tts_params', extraFlags: ['tts_voice_ref'] },
-        auk_tts: { category: 'audiolab_tts', providerFlag: 'auk_tts_params', extraFlags: ['tts_voice_ref'] },
-        // Provider-level fallback: every Qwen3 model overrides ModelClassId, but an unmapped arch
-        // hides ALL audio params, so keep a safe entry in case a future variant forgets to.
-        qwen3_tts: { category: 'audiolab_tts', providerFlag: 'qwen3tts_tts_params' },
-        whisper_stt: { category: 'audiolab_stt', providerFlag: 'whisper_stt_params' },
-        whisperstreaming_stt: { category: 'audiolab_stt' },
-        moonshinestreaming_stt: { category: 'audiolab_stt' },
-        kyutaistt_stt: { category: 'audiolab_stt' },
-        distilwhisper_stt: { category: 'audiolab_stt' },
-        moonshine_stt: { category: 'audiolab_stt' },
-        // Music transcription, not speech, but it is an STT-category provider: an unmapped arch hides every audio param.
-        sheetsage2: { category: 'audiolab_stt', providerFlag: 'sheetsage2_params' },
-        realtimestt_stt: { category: 'audiolab_stt' },
-        musicgen_music: { category: 'audiolab_audiogen', extraFlags: ['audiocraft_sampling'] },
-        // Keys are model-class ids. The three families core classifies itself use CORE's ids, so core grants
-        // `text2audio` (and `audio_ace_inputs` for ACE-Step) on its own — listing those here would be pointless
-        // anyway, since core pushes them into removeMe for every class it doesn't recognise and removes win.
-        // 'acestep_music_turbo' is ours, registered under core's ace-step-1_5 compat, so it keeps its own
-        // gating while still reporting core's compat class.
-        'ace-step-1_5': { category: 'audiolab_audiogen', providerFlag: 'acestep_music_params', extraFlags: ['acestep_cfg_params', 'acestep_lm_params', 'acestep_task_params', 'music_instrumental_param'] },
-        acestep_music_turbo: { category: 'audiolab_audiogen', providerFlag: 'acestep_music_params', extraFlags: ['acestep_lm_params', 'acestep_task_params', 'music_instrumental_param'] },
-        openvoice_clone: { category: 'audiolab_clone' },
-        rvc_clone: { category: 'audiolab_clone', providerFlag: 'rvc_clone_params' },
-        gptsovits_clone: { category: 'audiolab_clone', providerFlag: 'gptsovits_clone_params' },
-        demucs_fx: { category: 'audiolab_audioproc', providerFlag: 'demucs_fx_params' },
-        resemble_enhance_fx: { category: 'audiolab_audioproc', providerFlag: 'resemble_enhance_fx_params' },
-        audiogen_sfx: { category: 'audiolab_audiogen', extraFlags: ['audiocraft_sampling'] },
-        yue_music: { category: 'audiolab_audiogen', providerFlag: 'yue_music_params' },
-        'yue-2': { category: 'audiolab_audiogen', providerFlag: 'yue2_music_params' },
-        acemusicflash_music: { category: 'audiolab_audiogen', providerFlag: 'acemusicflash_music_params', extraFlags: ['music_style_params', 'music_length_param'] },
-        heartlib_music: { category: 'audiolab_audiogen', providerFlag: 'heartlib_music_params' },
-        'minimax-music-3': { category: 'audiolab_audiogen', providerFlag: 'minimax_music3_params' },
-        stableaudio_music: { category: 'audiolab_audiogen', providerFlag: 'stableaudio_music_params' },
-        // API TTS providers
-        elevenlabs_tts: { category: 'audiolab_tts', providerFlag: 'elevenlabs_tts_params' },
-        openai_tts: { category: 'audiolab_tts', providerFlag: 'openai_tts_params' },
-        openai_tts_gpt4o_mini: { category: 'audiolab_tts', providerFlag: 'openai_tts_params', extraFlags: ['openai_tts_instructions_params'] },
-        google_tts: { category: 'audiolab_tts', providerFlag: 'google_tts_params' },
-        azure_tts: { category: 'audiolab_tts', providerFlag: 'azure_tts_params' },
-        amazon_polly: { category: 'audiolab_tts', providerFlag: 'polly_tts_params' },
-        deepgram_tts: { category: 'audiolab_tts', providerFlag: 'deepgram_tts_params' },
-        cartesia_tts: { category: 'audiolab_tts', providerFlag: 'cartesia_tts_params' },
-        playht_tts: { category: 'audiolab_tts', providerFlag: 'playht_tts_params' },
-        // API STT providers
-        openai_stt: { category: 'audiolab_stt', providerFlag: 'openai_stt_params' },
-        google_stt: { category: 'audiolab_stt', providerFlag: 'google_stt_params' },
-        azure_stt: { category: 'audiolab_stt', providerFlag: 'azure_stt_params' },
-        aws_transcribe: { category: 'audiolab_stt' },
-        assemblyai_stt: { category: 'audiolab_stt', providerFlag: 'assemblyai_stt_params' },
-        deepgram_stt: { category: 'audiolab_stt', providerFlag: 'deepgram_stt_params' },
-        // API audio generation providers
-        elevenlabs_sfx: { category: 'audiolab_audiogen', providerFlag: 'elevenlabs_sfx_params' },
-        suno_music: { category: 'audiolab_audiogen', extraFlags: ['music_style_params', 'music_instrumental_param'] },
-        udio_music: { category: 'audiolab_audiogen', extraFlags: ['music_style_params'] },
-        // API voice conversion providers
-        elevenlabs_vc: { category: 'audiolab_clone', providerFlag: 'elevenlabs_vc_params' },
-        // API audio processing providers
-        elevenlabs_isolator: { category: 'audiolab_audioproc' },
-        dolby_audioproc: { category: 'audiolab_audioproc', providerFlag: 'dolby_audioproc_params' }
-    },
-
-    // `audiolab_output` belongs here: the backend advertises it for every non-STT provider, so without it in
-    // the remove list the Audio Output Format params render on image models too.
-    categoryFlags: ['audiolab_tts', 'audiolab_stt', 'audiolab_audiogen', 'audiolab_clone', 'audiolab_audioproc', 'audiolab_s2s', 'audiolab_output', 'audiolab_duration'],
-
-    /** Flags core owns and grants itself. Never add or remove these — core's own grant wins either way. */
-    coreOwnedFlags: ['text2audio', 'audio_ace_inputs'],
+    // Only extension flags belong in the remove list. Core controls text2audio and audio_ace_inputs.
+    allAudioFlags: [...new Set(['audiolab_output', 'audiolab_duration', ...Object.values(audioLabModelFlags).flat()])],
 
     /** Class ids whose compat class core grants `text2audio` to, so core's Text2Audio Duration renders for them
      *  and AudioLab's own Max Duration must not. 'acestep_music_turbo' is ours but sits under core's
@@ -161,22 +149,7 @@ const AudioLabConfig = {
 
     /** Check if the given architecture is an AudioLab model. */
     isAudioModel(arch) {
-        return arch in this.archToCategory;
-    },
-
-    /** Get all audio-related flags (categories + all provider flags + extra flags). */
-    get allAudioFlags() {
-        const flags = new Set(this.categoryFlags);
-        for (const v of Object.values(this.archToCategory)) {
-            if (v.providerFlag) flags.add(v.providerFlag);
-            if (v.extraFlags) v.extraFlags.forEach(f => flags.add(f));
-        }
-        return [...flags];
-    },
-
-    /** Get all provider IDs (architecture keys). */
-    get allArchIds() {
-        return Object.keys(this.archToCategory);
+        return Object.hasOwn(audioLabModelFlags, arch);
     }
 };
 
@@ -192,21 +165,16 @@ featureSetChangers.push(() => {
     if (!isAudioModel) {
         // Only ever add/remove flags AudioLab owns. Removes are applied after adds, so returning a core flag
         // here would undo core's own grant of it.
-        return [[], AudioLabConfig.allAudioFlags.filter(f => !AudioLabConfig.coreOwnedFlags.includes(f))];
+        return [[], AudioLabConfig.allAudioFlags.slice()];
     }
 
-    const config = AudioLabConfig.archToCategory[curArch];
-    const activeExtraFlags = config.extraFlags || [];
-    const activeSet = new Set([config.category, ...activeExtraFlags]);
-    if (config.providerFlag) {
-        activeSet.add(config.providerFlag);
-    }
+    let activeSet = new Set(audioLabModelFlags[curArch]);
     // Mirrors DynamicAudioBackend: every non-STT provider advertises the output-format flag.
-    if (config.category != 'audiolab_stt') {
+    if (!activeSet.has('audiolab_stt')) {
         activeSet.add('audiolab_output');
     }
     // Our Max Duration only for families that have no other length control: core's, or the optional Song Length.
-    if (config.category == 'audiolab_audiogen' && !AudioLabConfig.coreDurationArchs.includes(curArch) && !activeExtraFlags.includes('music_length_param')) {
+    if (activeSet.has('audiolab_audiogen') && !AudioLabConfig.coreDurationArchs.includes(curArch) && !activeSet.has('music_length_param')) {
         activeSet.add('audiolab_duration');
     }
     const otherAudioFlags = AudioLabConfig.allAudioFlags.filter(f => !activeSet.has(f));
@@ -374,8 +342,7 @@ function audioLabInstallGenerateHooks(attemptsLeft = 600) {
     handler.doGenerate = function(input_overrides = {}, input_preoverrides = {}, postCollectRun = null) {
         const curArch = currentModelHelper.curArch;
         if (AudioLabConfig.isAudioModel(curArch)) {
-            const config = AudioLabConfig.archToCategory[curArch];
-            if (config.category === 'audiolab_tts') {
+            if (audioLabModelFlags[curArch].includes('audiolab_tts')) {
                 // StreamChunkSize is a string dropdown ("off"/"word"/"phrase"/"sentence"/"paragraph"), not a
                 // number — parseInt(...) > 0 was always NaN > 0 = false here, so the player never actually
                 // started. Match the C# gate (DynamicAudioBackend.GenerateLive: chunkMode != "off") exactly.

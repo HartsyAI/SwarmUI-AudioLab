@@ -1,6 +1,5 @@
 using Hartsy.Extensions.AudioLab.AudioAPI;
 using Hartsy.Extensions.AudioLab.AudioModels;
-using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using Newtonsoft.Json.Linq;
@@ -23,80 +22,60 @@ public class AudioFileBackedTests
     {
         HashSet<string> carded = [.. HartsyRepacks.All().Select(r => r.ProviderId)];
         carded.Remove(UnplaceableProvider);
-        AudioProviderRegistry.Clear();
-        try
-        {
-            AudioProviderDefinitions.RegisterAll();
-            HashSet<string> fileBacked = [.. AudioProviderRegistry.All
-                .Where(p => !p.IsApiProvider && p.FileBacked)
-                .Select(p => p.Id)];
-            Assert.True(carded.SetEquals(fileBacked),
-                $"Carded but not file-backed: {string.Join(", ", carded.Except(fileBacked))}. " +
-                $"File-backed without a card: {string.Join(", ", fileBacked.Except(carded))}.");
-        }
-        finally
-        {
-            AudioProviderRegistry.Clear();
-        }
+        HashSet<string> fileBacked = [.. AudioProviderRegistry.All
+            .Where(p => !p.IsApiProvider && p.FileBacked)
+            .Select(p => p.Id)];
+        Assert.True(carded.SetEquals(fileBacked),
+            $"Carded but not file-backed: {string.Join(", ", carded.Except(fileBacked))}. " +
+            $"File-backed without a card: {string.Join(", ", fileBacked.Except(carded))}.");
     }
 
     [Fact]
     public void RowsThatShareACard_NameTheRowTheyRideOn()
     {
-        AudioProviderRegistry.Clear();
-        try
+        Dictionary<string, List<(string Key, AudioModelDefinition Row)>> byCard = [];
+        foreach (AudioProviderDefinition provider in AudioProviderRegistry.All.Where(p => !p.IsApiProvider && !p.NotImplemented))
         {
-            AudioProviderDefinitions.RegisterAll();
-            Dictionary<string, List<(string Key, AudioModelDefinition Row)>> byCard = [];
-            foreach (AudioProviderDefinition provider in AudioProviderRegistry.All.Where(p => !p.IsApiProvider && !p.NotImplemented))
+            foreach (AudioModelDefinition row in provider.Models)
             {
-                foreach (AudioModelDefinition row in provider.Models)
+                string card = HartsyRepacks.CardFor(provider.Id, row.Id);
+                if (card is null)
                 {
-                    string card = HartsyRepacks.CardFor(provider.Id, row.Id);
-                    if (card is null)
-                    {
-                        continue;
-                    }
-                    if (!byCard.TryGetValue(card, out List<(string Key, AudioModelDefinition Row)> rows))
-                    {
-                        byCard[card] = rows = [];
-                    }
-                    rows.Add(($"{provider.Id}/{row.Id}", row));
-                }
-            }
-            List<string> problems = [];
-            foreach ((string card, List<(string Key, AudioModelDefinition Row)> rows) in byCard.Where(c => c.Value.Count > 1))
-            {
-                List<(string Key, AudioModelDefinition Row)> primary = rows.Where(r => r.Row.BackedByArtifact is null).ToList();
-                if (primary.Count != 1)
-                {
-                    problems.Add($"{card} has {primary.Count} primary rows");
                     continue;
                 }
-                foreach ((string key, AudioModelDefinition row) in rows.Where(r => r.Row.BackedByArtifact is not null))
+                if (!byCard.TryGetValue(card, out List<(string Key, AudioModelDefinition Row)> rows))
                 {
-                    if (row.BackedByArtifact != primary[0].Key)
-                    {
-                        problems.Add($"{key} names {row.BackedByArtifact}, not {primary[0].Key}");
-                    }
+                    byCard[card] = rows = [];
+                }
+                rows.Add(($"{provider.Id}/{row.Id}", row));
+            }
+        }
+        List<string> problems = [];
+        foreach ((string card, List<(string Key, AudioModelDefinition Row)> rows) in byCard.Where(c => c.Value.Count > 1))
+        {
+            List<(string Key, AudioModelDefinition Row)> primary = rows.Where(r => r.Row.BackedByArtifact is null).ToList();
+            if (primary.Count != 1)
+            {
+                problems.Add($"{card} has {primary.Count} primary rows");
+                continue;
+            }
+            foreach ((string key, AudioModelDefinition row) in rows.Where(r => r.Row.BackedByArtifact is not null))
+            {
+                if (row.BackedByArtifact != primary[0].Key)
+                {
+                    problems.Add($"{key} names {row.BackedByArtifact}, not {primary[0].Key}");
                 }
             }
-            Assert.True(problems.Count == 0, string.Join("; ", problems));
         }
-        finally
-        {
-            AudioProviderRegistry.Clear();
-        }
+        Assert.True(problems.Count == 0, string.Join("; ", problems));
     }
 
     [Fact]
     public void Admit_AdmitsAPrimaryFile_WhoseSidecarNamesAKnownRow_AndNothingElse()
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
-        AudioProviderRegistry.Clear();
         try
         {
-            AudioProviderDefinitions.RegisterAll();
             T2IModel kokoro = ScannedFile(dir, "kokoro", "kokoro_tts", "default", "main");
             T2IModel shard = ScannedFile(dir, "kokoro-shard", "kokoro_tts", "default", "shard");
             T2IModel stranger = ScannedFile(dir, "stranger", "no_such_provider", "x", "main");
@@ -106,7 +85,6 @@ public class AudioFileBackedTests
         finally
         {
             AudioArtifactIndex.Admit([]);
-            AudioProviderRegistry.Clear();
             Directory.Delete(dir, recursive: true);
         }
     }
@@ -115,10 +93,8 @@ public class AudioFileBackedTests
     public void Admit_OneInstalledCard_AdmitsEveryRowItBacks()
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
-        AudioProviderRegistry.Clear();
         try
         {
-            AudioProviderDefinitions.RegisterAll();
             AudioProviderDefinition heartlib = AudioProviderRegistry.GetById("heartlib_music");
             AudioProviderDefinition whisperStreaming = AudioProviderRegistry.GetById("whisperstreaming_stt");
             AudioProviderDefinition whisper = AudioProviderRegistry.GetById("whisper_stt");
@@ -136,7 +112,6 @@ public class AudioFileBackedTests
         finally
         {
             AudioArtifactIndex.Admit([]);
-            AudioProviderRegistry.Clear();
             Directory.Delete(dir, recursive: true);
         }
     }
@@ -145,10 +120,8 @@ public class AudioFileBackedTests
     public void ProjectScannedModels_ListsOnlyWhatIsAdmitted()
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
-        AudioProviderRegistry.Clear();
         try
         {
-            AudioProviderDefinitions.RegisterAll();
             AudioProviderDefinition kokoro = AudioProviderRegistry.GetById("kokoro_tts");
             AudioArtifactIndex.Admit([]);
             Assert.Empty(AudioModelFactory.ProjectScannedModels(kokoro));
@@ -159,7 +132,6 @@ public class AudioFileBackedTests
         finally
         {
             AudioArtifactIndex.Admit([]);
-            AudioProviderRegistry.Clear();
             Directory.Delete(dir, recursive: true);
         }
     }
@@ -168,10 +140,8 @@ public class AudioFileBackedTests
     public void InstalledOnDisk_IsFalse_ForAFileBackedRowWithNoArtifact_WhileTheRowStaysAvailable()
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
-        AudioProviderRegistry.Clear();
         try
         {
-            AudioProviderDefinitions.RegisterAll();
             AudioProviderDefinition kokoro = AudioProviderRegistry.GetById("kokoro_tts");
             Assert.Contains(kokoro.Models, m => m.Id == "default");
 
@@ -184,7 +154,6 @@ public class AudioFileBackedTests
         finally
         {
             AudioArtifactIndex.Admit([]);
-            AudioProviderRegistry.Clear();
             Directory.Delete(dir, recursive: true);
         }
     }
@@ -194,11 +163,9 @@ public class AudioFileBackedTests
     {
         string root = Directory.CreateTempSubdirectory().FullName;
         string previousRoot = AudioConfiguration.ModelRoot;
-        AudioProviderRegistry.Clear();
         try
         {
             AudioConfiguration.ModelRoot = root;
-            AudioProviderDefinitions.RegisterAll();
             (AudioProviderDefinition provider, AudioModelDefinition model, AudioWeightsRegistry.DownloadSpec spec) =
                 AudioProviderRegistry.All.Where(p => p.FileBacked)
                     .SelectMany(p => p.Models.Select(m => (p, m, AudioWeightsRegistry.SpecsFor(p.Id, m.Id))))
@@ -224,7 +191,6 @@ public class AudioFileBackedTests
         {
             AudioConfiguration.ModelRoot = previousRoot;
             AudioArtifactIndex.Admit([]);
-            AudioProviderRegistry.Clear();
             Directory.Delete(root, recursive: true);
         }
     }
@@ -233,10 +199,8 @@ public class AudioFileBackedTests
     public void AdoptPlacedInstalls_StampsAnEngineFetchedInstall_ThatHasNoRegistrySpec()
     {
         string repoDir = Directory.CreateTempSubdirectory().FullName;
-        AudioProviderRegistry.Clear();
         try
         {
-            AudioProviderDefinitions.RegisterAll();
             AudioProviderDefinition haru = AudioProviderRegistry.GetById("haru_s2s");
             Assert.Empty(AudioWeightsRegistry.SpecsFor(haru.Id, "q8"));
             // What the engine's own fetch leaves for Haru: the config, the tokenizer and the weights in one repo folder, no sidecar.
@@ -263,7 +227,6 @@ public class AudioFileBackedTests
         finally
         {
             AudioArtifactIndex.Admit([]);
-            AudioProviderRegistry.Clear();
             Directory.Delete(repoDir, recursive: true);
         }
     }
@@ -272,10 +235,8 @@ public class AudioFileBackedTests
     public void AdoptPlacedInstalls_LeavesAFileUnstamped_WhenTwoModelRowsResolveToIt()
     {
         string repoDir = Directory.CreateTempSubdirectory().FullName;
-        AudioProviderRegistry.Clear();
         try
         {
-            AudioProviderDefinitions.RegisterAll();
             AudioProviderDefinition whisper = AudioProviderRegistry.GetById("whisper_stt");
             string shared = Path.Combine(repoDir, "model.safetensors");
             File.WriteAllBytes(shared, new byte[1_100_000]);
@@ -288,7 +249,6 @@ public class AudioFileBackedTests
         finally
         {
             AudioArtifactIndex.Admit([]);
-            AudioProviderRegistry.Clear();
             Directory.Delete(repoDir, recursive: true);
         }
     }

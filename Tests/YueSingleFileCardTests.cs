@@ -1,5 +1,4 @@
 using System.IO;
-using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using Xunit;
@@ -21,15 +20,12 @@ public class YueSingleFileCardTests
         string root = Path.Combine(Path.GetTempPath(), "audiolab-yue-" + Guid.NewGuid().ToString("N"));
         string previous = AudioConfiguration.ModelRoot;
         AudioConfiguration.ModelRoot = root;
-        AudioProviderRegistry.Clear();
-        AudioProviderDefinitions.RegisterAll();
         try
         {
             test(AudioProviderRegistry.GetById("yue_music"));
         }
         finally
         {
-            AudioProviderRegistry.Clear();
             AudioConfiguration.ModelRoot = previous;
             if (Directory.Exists(root))
             {
@@ -123,8 +119,6 @@ public class YueSingleFileCardTests
         string root = Path.Combine(Path.GetTempPath(), "audiolab-yue-" + Guid.NewGuid().ToString("N"));
         string previous = AudioConfiguration.ModelRoot;
         AudioConfiguration.ModelRoot = root;
-        AudioProviderRegistry.Clear();
-        AudioProviderDefinitions.RegisterAll();
         try
         {
             AudioProviderDefinition provider = AudioProviderRegistry.GetById("yue_music");
@@ -140,7 +134,6 @@ public class YueSingleFileCardTests
         }
         finally
         {
-            AudioProviderRegistry.Clear();
             AudioConfiguration.ModelRoot = previous;
             if (Directory.Exists(root))
             {

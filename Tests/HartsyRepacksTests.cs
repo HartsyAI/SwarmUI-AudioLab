@@ -1,4 +1,3 @@
-using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using Xunit;
@@ -11,18 +10,9 @@ public class HartsyRepacksTests
 {
     private static List<(AudioProviderDefinition Provider, AudioModelDefinition Model)> LocalModels()
     {
-        AudioProviderRegistry.Clear();
-        try
-        {
-            AudioProviderDefinitions.RegisterAll();
-            return [.. AudioProviderRegistry.All
-                .Where(p => !p.IsApiProvider && !p.NotImplemented)
-                .SelectMany(p => p.Models.Select(m => (p, m)))];
-        }
-        finally
-        {
-            AudioProviderRegistry.Clear();
-        }
+        return [.. AudioProviderRegistry.All
+            .Where(p => !p.IsApiProvider && !p.NotImplemented)
+            .SelectMany(p => p.Models.Select(m => (p, m)))];
     }
 
     [Fact]

@@ -50,18 +50,9 @@ public class AceMusicFlashProviderTests
     [Fact]
     public void Installed_IsJudgedByTheCheckpointItself()
     {
-        AudioProviderRegistry.Clear();
-        AudioProviderDefinitions.RegisterAll();
-        try
-        {
-            string path = Assert.Single(AudioEngineBridge.GetWeightLocations(Id, Family));
-            Assert.Equal("ace_music_v1_flash_int8_convrot.safetensors", Path.GetFileName(path));
-            Assert.Equal("checkpoints", Path.GetFileName(Path.GetDirectoryName(path)));
-        }
-        finally
-        {
-            AudioProviderRegistry.Clear();
-        }
+        string path = Assert.Single(AudioEngineBridge.GetWeightLocations(Id, Family));
+        Assert.Equal("ace_music_v1_flash_int8_convrot.safetensors", Path.GetFileName(path));
+        Assert.Equal("checkpoints", Path.GetFileName(Path.GetDirectoryName(path)));
     }
 
     [Fact]
@@ -103,14 +94,6 @@ public class AceMusicFlashProviderTests
         Assert.Equal(2.0, request.LmCfgScale);
         Assert.Equal(0, request.LmTopK);
         Assert.Equal(0.9, request.LmTopP);
-    }
-
-    [Fact]
-    public void GenerateTab_ShowsItsParameters()
-    {
-        // An unmapped model class hides every audio parameter, the required Music Style among them.
-        string script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Assets", "audio-integration.js"));
-        Assert.Contains($"{Id}: {{ category: 'audiolab_audiogen', providerFlag: 'acemusicflash_music_params', extraFlags: ['music_style_params', 'music_length_param'] }}", script);
     }
 
     [Fact]

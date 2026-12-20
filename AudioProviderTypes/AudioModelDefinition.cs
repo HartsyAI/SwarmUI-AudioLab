@@ -24,7 +24,7 @@ public sealed class AudioModelDefinition
     /// <summary>Estimated VRAM requirement (e.g. "~1GB (or CPU)", "~16GB").</summary>
     public string EstimatedVram { get; init; } = "";
 
-    /// <summary>Engine-specific configuration passed to the Python engine at runtime.</summary>
+    /// <summary>Engine-specific configuration merged into the request at runtime.</summary>
     public Dictionary<string, object> EngineConfig { get; init; } = [];
 
     /// <summary>Optional model class ID override. When set, this model uses a different model class
@@ -34,7 +34,7 @@ public sealed class AudioModelDefinition
     /// <summary>Optional model class display name override. Used with <see cref="ModelClassId"/>.</summary>
     public string ModelClassName { get; init; }
 
-    /// <summary>When true, the model is downloaded by its Python library at runtime rather than
+    /// <summary>When true, the model is managed by the engine at runtime rather than
     /// pre-downloaded from HuggingFace during installation (e.g. Whisper, Moonshine, Demucs).</summary>
     public bool SelfManaged { get; init; }
 

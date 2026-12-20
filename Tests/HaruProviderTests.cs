@@ -62,25 +62,16 @@ public class HaruProviderTests
     [Fact]
     public void ModelId_DefaultsToQ8_AndAnythingElseIsRefused()
     {
-        AudioProviderRegistry.Clear();
-        try
-        {
-            AudioProviderDefinitions.RegisterAll();
-            Assert.Equal("q8", AudioEngineBridge.WithDuplexModel("haru_s2s", new Dictionary<string, object>())["__model_id"]);
-            Assert.Equal("q8", AudioEngineBridge.WithDuplexModel("haru_s2s", new Dictionary<string, object> { ["__model_id"] = " Q8 " })["__model_id"]);
-            // A bare engine id would load the native checkpoint, and a path-like string is a local model path to the engine.
-            Assert.Throws<ArgumentException>(() => AudioEngineBridge.WithDuplexModel("haru_s2s", new Dictionary<string, object> { ["__model_id"] = "native" }));
-            Assert.Throws<ArgumentException>(() => AudioEngineBridge.WithDuplexModel("haru_s2s", new Dictionary<string, object> { ["__model_id"] = "../../etc" }));
-            // The caller's other args and the original dictionary are left alone.
-            Dictionary<string, object> original = new() { ["card"] = "Ana" };
-            IReadOnlyDictionary<string, object> copy = AudioEngineBridge.WithDuplexModel("haru_s2s", original);
-            Assert.Equal("Ana", copy["card"]);
-            Assert.DoesNotContain("__model_id", original.Keys);
-        }
-        finally
-        {
-            AudioProviderRegistry.Clear();
-        }
+        Assert.Equal("q8", AudioEngineBridge.WithDuplexModel("haru_s2s", new Dictionary<string, object>())["__model_id"]);
+        Assert.Equal("q8", AudioEngineBridge.WithDuplexModel("haru_s2s", new Dictionary<string, object> { ["__model_id"] = " Q8 " })["__model_id"]);
+        // A bare engine id would load the native checkpoint, and a path-like string is a local model path to the engine.
+        Assert.Throws<ArgumentException>(() => AudioEngineBridge.WithDuplexModel("haru_s2s", new Dictionary<string, object> { ["__model_id"] = "native" }));
+        Assert.Throws<ArgumentException>(() => AudioEngineBridge.WithDuplexModel("haru_s2s", new Dictionary<string, object> { ["__model_id"] = "../../etc" }));
+        // The caller's other args and the original dictionary are left alone.
+        Dictionary<string, object> original = new() { ["card"] = "Ana" };
+        IReadOnlyDictionary<string, object> copy = AudioEngineBridge.WithDuplexModel("haru_s2s", original);
+        Assert.Equal("Ana", copy["card"]);
+        Assert.DoesNotContain("__model_id", original.Keys);
     }
 
     [Fact]
@@ -146,36 +137,27 @@ public class HaruProviderTests
     [Fact]
     public void Route_ReadsTheFields_AndRefusesWhatItCannotRun()
     {
-        AudioProviderRegistry.Clear();
-        try
-        {
-            AudioProviderDefinitions.RegisterAll();
-            Assert.True(DuplexRequestArgs.TryParse(JObject.Parse("""
-                {"user_audio": "AQID", "card": "Ana", "temperature": 0.4, "top_k": 30, "speak_first": true, "model": "q8", "ignored": 1}
-                """), out Dictionary<string, object> args, out _, out _));
-            Assert.Equal("AQID", args["user_audio"]);
-            Assert.Equal("Ana", args["card"]);
-            Assert.Equal(0.4, args["temperature"]);
-            Assert.Equal(30L, args["top_k"]);
-            Assert.Equal(true, args["speak_first"]);
-            Assert.Equal("q8", args["__model_id"]);
-            Assert.DoesNotContain("ignored", args.Keys);
+        Assert.True(DuplexRequestArgs.TryParse(JObject.Parse("""
+            {"user_audio": "AQID", "card": "Ana", "temperature": 0.4, "top_k": 30, "speak_first": true, "model": "q8", "ignored": 1}
+            """), out Dictionary<string, object> args, out _, out _));
+        Assert.Equal("AQID", args["user_audio"]);
+        Assert.Equal("Ana", args["card"]);
+        Assert.Equal(0.4, args["temperature"]);
+        Assert.Equal(30L, args["top_k"]);
+        Assert.Equal(true, args["speak_first"]);
+        Assert.Equal("q8", args["__model_id"]);
+        Assert.DoesNotContain("ignored", args.Keys);
 
-            Assert.False(DuplexRequestArgs.TryParse(JObject.Parse("""{"card": "Ana"}"""), out _, out _, out string missing));
-            Assert.Equal("missing_audio", missing);
-            Assert.False(DuplexRequestArgs.TryParse(JObject.Parse("""{"user_audio": "AQID", "model": "native"}"""), out _, out _, out string unknown));
-            Assert.Equal("unknown_model", unknown);
-            Assert.False(DuplexRequestArgs.TryParse(JObject.Parse("""{"user_audio": "AQID", "model": "C:/models/x"}"""), out _, out _, out string path));
-            Assert.Equal("unknown_model", path);
-            Assert.False(DuplexRequestArgs.TryParse(JObject.Parse($$"""{"user_audio": "AQID", "card": "{{new string('x', 8001)}}"}"""), out _, out _, out string card));
-            Assert.Equal("card_too_long", card);
-            Assert.False(DuplexRequestArgs.TryParse(null, out _, out _, out string none));
-            Assert.Equal("missing_input", none);
-        }
-        finally
-        {
-            AudioProviderRegistry.Clear();
-        }
+        Assert.False(DuplexRequestArgs.TryParse(JObject.Parse("""{"card": "Ana"}"""), out _, out _, out string missing));
+        Assert.Equal("missing_audio", missing);
+        Assert.False(DuplexRequestArgs.TryParse(JObject.Parse("""{"user_audio": "AQID", "model": "native"}"""), out _, out _, out string unknown));
+        Assert.Equal("unknown_model", unknown);
+        Assert.False(DuplexRequestArgs.TryParse(JObject.Parse("""{"user_audio": "AQID", "model": "C:/models/x"}"""), out _, out _, out string path));
+        Assert.Equal("unknown_model", path);
+        Assert.False(DuplexRequestArgs.TryParse(JObject.Parse($$"""{"user_audio": "AQID", "card": "{{new string('x', 8001)}}"}"""), out _, out _, out string card));
+        Assert.Equal("card_too_long", card);
+        Assert.False(DuplexRequestArgs.TryParse(null, out _, out _, out string none));
+        Assert.Equal("missing_input", none);
     }
 
     [Fact]

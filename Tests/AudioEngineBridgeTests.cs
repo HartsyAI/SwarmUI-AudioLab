@@ -8,30 +8,9 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 
 /// <summary>Unit tests for the bridge mapping (<see cref="AudioEngineBridge"/>'s provider-id lookups) and
 /// provider flags (<see cref="AudioProviderDefinitionBuilder"/> output), with no live Engine, no GPU and no
-/// model weights. <see cref="AudioProviderRegistry"/> is process-global static state, so every test that reads
-/// it registers the real built-in providers itself (<see cref="AudioProviderDefinitions.RegisterAll"/>) in its
-/// own try/finally rather than relying on load order, and <c>xunit.runner.json</c> (copied beside this
-/// assembly) keeps this collection from running concurrently with a future one that also touches the
-/// registry.</summary>
+/// model weights.</summary>
 public class AudioEngineBridgeTests
 {
-    /// <summary>Registers the real built-in providers for the duration of <paramref name="body"/>, then clears
-    /// the registry again -- so this test's view of "what's registered" never depends on whether an earlier
-    /// test in this run already populated it.</summary>
-    private static void WithRegisteredProviders(Action body)
-    {
-        AudioProviderRegistry.Clear();
-        try
-        {
-            AudioProviderDefinitions.RegisterAll();
-            body();
-        }
-        finally
-        {
-            AudioProviderRegistry.Clear();
-        }
-    }
-
     [Fact]
     public void KokoroProvider_DeclaresTtsStreamingFlag()
     {
@@ -46,10 +25,7 @@ public class AudioEngineBridgeTests
     [Fact]
     public void SupportsNativeStreaming_Kokoro_IsTrueAfterTheFlagIsAdded()
     {
-        WithRegisteredProviders(() =>
-        {
-            Assert.True(AudioEngineBridge.SupportsNativeStreaming("kokoro_tts"));
-        });
+        Assert.True(AudioEngineBridge.SupportsNativeStreaming("kokoro_tts"));
     }
 
     [Theory]
@@ -58,10 +34,7 @@ public class AudioEngineBridgeTests
     [InlineData("not_a_real_provider_id")]
     public void SupportsNativeStreaming_UnknownOrMissingId_IsFalse(string providerId)
     {
-        WithRegisteredProviders(() =>
-        {
-            Assert.False(AudioEngineBridge.SupportsNativeStreaming(providerId));
-        });
+        Assert.False(AudioEngineBridge.SupportsNativeStreaming(providerId));
     }
 
     [Fact]
@@ -70,10 +43,7 @@ public class AudioEngineBridgeTests
         // SupportsNativeStreaming is defined for TTS (ISpeechService) only; a Transcribe-bound provider must
         // never report true here even in principle, since AudioEngineBridge.ProcessStreamAsync only ever
         // dispatches to Engine.Speech.
-        WithRegisteredProviders(() =>
-        {
-            Assert.False(AudioEngineBridge.SupportsNativeStreaming("whisper_stt"));
-        });
+        Assert.False(AudioEngineBridge.SupportsNativeStreaming("whisper_stt"));
     }
 
     [Fact]

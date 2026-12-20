@@ -71,6 +71,30 @@ test('Generate works independently and a voice call survives tab changes', async
         mainGenHandler.internalHandleData({}), typeof WakeWordUI.start
     ]), [true, 'generate', 'result', 'function']);
 
+    for (let [arch, required, excluded] of [
+        ['breeze_tts', ['breeze_tts_params', 'tts_voice_ref'], ['controlfoley_sfx_params']],
+        ['fishaudio_tts', ['tts_voice_ref'], ['breeze_tts_params']],
+        ['indextts_tts', ['tts_voice_ref'], ['indextts2_tts_params']],
+        ['controlfoley_sfx', ['controlfoley_sfx_params'], ['tts_voice_ref']],
+        ['acemusicflash_music', ['music_style_params', 'music_length_param'], ['audiolab_duration']],
+        ['acestep_music_turbo', ['acestep_music_params'], ['acestep_cfg_params', 'audiolab_duration']],
+        ['whisper_stt', ['audiolab_stt'], ['audiolab_output']],
+        ['sdxl', [], ['audiolab_tts', 'audiolab_stt', 'audiolab_output', 'tts_voice_ref']],
+        ['kokoro_tts', ['audiolab_tts', 'tts_streaming'], ['whisper_stt_params']]
+    ]) {
+        let [add, remove] = await page.evaluate(arch => {
+            currentModelHelper.curArch = arch;
+            return featureSetChangers[0]();
+        }, arch);
+        for (let flag of required) {
+            assert.ok(add.includes(flag) && !remove.includes(flag), arch + ' needs ' + flag);
+        }
+        for (let flag of excluded) {
+            assert.ok(!add.includes(flag) && remove.includes(flag), arch + ' excludes ' + flag);
+        }
+        assert.ok(!remove.includes('text2audio') && !remove.includes('audio_ace_inputs'));
+    }
+
     await show();
     let start = page.getByRole('button', { name: 'Start', exact: true });
     await page.evaluate(() => voiceFake.install({ micError: 'NotAllowedError' }));
