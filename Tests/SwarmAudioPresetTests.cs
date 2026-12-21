@@ -50,6 +50,21 @@ public class SwarmAudioPresetTests
         Assert.Equal(1.25, request.Speed);
     }
 
+    [Theory]
+    [InlineData("voice-donations/0a67_enhanced.wav")]
+    [InlineData("vctk/p225_023.wav")]
+    public void KyutaiPresetUsesAnInstalledEmbedding(string voice)
+    {
+        AudioProviderDefinition provider = KyutaiTTSProvider.Instance.GetProvider();
+        Assert.DoesNotContain("tts_voice_ref", provider.FeatureFlags);
+        Assert.Equal("voice-donations/0a67_enhanced.wav", AudioLabParams.KyutaiTTSVoice.Type.Default);
+        T2IParamInput input = new(null);
+        T2IPreset preset = new() { ParamMap = new() { ["kyutaittsvoice"] = voice } };
+        preset.ApplyTo(input);
+        Dictionary<string, object> args = DynamicAudioBackend.BuildEngineArgs(input, provider, provider.Models.Single());
+        Assert.Equal(voice, AudioEngineRequests.Speech(args).Voice);
+    }
+
     [Fact]
     public void EveryVoiceLanguageIsAValidSwarmPresetValue()
     {

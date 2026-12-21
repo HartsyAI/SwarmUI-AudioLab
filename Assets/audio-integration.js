@@ -47,7 +47,7 @@ let audioLabModelFlags = {
     "indextts2_tts": ["audiolab_tts", "indextts2_tts_params", "tts_voice_ref"],
     "indextts_tts": ["audiolab_tts", "tts_voice_ref"],
     "kokoro_tts": ["audiolab_tts", "kokoro_tts_params", "tts_streaming"],
-    "kyutaitts_tts": ["audiolab_tts", "kyutaitts_tts_params", "tts_voice_ref", "tts_streaming"],
+    "kyutaitts_tts": ["audiolab_tts", "kyutaitts_tts_params", "tts_streaming"],
     "melotts_tts": ["audiolab_tts", "melotts_tts_params"],
     "neutts_tts": ["audiolab_tts", "tts_voice_ref"],
     "orpheus_tts": ["audiolab_tts", "orpheus_tts_params", "tts_sampling", "tts_streaming"],
