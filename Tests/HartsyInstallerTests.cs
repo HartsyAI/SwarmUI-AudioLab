@@ -37,6 +37,20 @@ public class HartsyInstallerTests
         => new("3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00", "Card", null, new CardFile(mainPath, 10, "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "/download/3f51bcef-5b5b-4319-8ed6-78eeb9aa2f00?type=model", "completed"), companions);
 
     [Fact]
+    public void NativeCheckpoint_OnlyAcceptsTheSinglePinnedAceFlashFile()
+    {
+        CardManifest changed = Manifest("ace_music_v1_flash_int8_convrot.safetensors");
+        CardManifest extra = changed with
+        {
+            Main = changed.Main with { Sha256 = "488199ccb20e60b094a89b4f0a1e3a1d490a474e82eafe81ccb7c8baaa7fa71f" },
+            Companions = [Companion("config.json")]
+        };
+        Assert.Null(HartsyInstaller.NativeCheckpoint("root", "whisper_stt", "tiny", changed));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.NativeCheckpoint("root", "acemusicflash_music", "acemusicflash", changed));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.NativeCheckpoint("root", "acemusicflash_music", "acemusicflash", extra));
+    }
+
+    [Fact]
     public void ParseManifest_ReadsMainAndCompanions()
     {
         JObject json = JObject.Parse("""

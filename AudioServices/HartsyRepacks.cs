@@ -19,6 +19,10 @@ public static class HartsyRepacks
     /// <summary>Provider id, then model id, to the Hartsy card id.</summary>
     private static readonly Dictionary<string, Dictionary<string, string>> _cards = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["acemusicflash_music"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["acemusicflash"] = "7521d5b1-799f-4770-8e72-237c46c65305", // ACE Music V1 Flash
+        },
         ["acestep_music"] = new(StringComparer.OrdinalIgnoreCase)
         {
             ["base"] = "96c439b9-f47d-46f6-81a8-495937953dba", // ACE-Step 1.5 Base
@@ -266,7 +270,6 @@ public static class HartsyRepacks
     /// <summary>Local models ("provider/model") awaiting a verified Hartsy package.</summary>
     internal static readonly HashSet<string> PendingUpload = new(StringComparer.OrdinalIgnoreCase)
     {
-        "acemusicflash_music/acemusicflash",
         "fishaudio_drama3_tts/native",
         "fishaudio_drama3_tts/int4",
         "rvc_clone/v2",

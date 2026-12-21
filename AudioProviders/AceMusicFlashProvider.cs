@@ -24,6 +24,7 @@ public sealed class AceMusicFlashProvider : IAudioProviderSource
         .AddFeatureFlag("music_length_param")
         .AddFeatureFlag("acemusicflash_music_params")
         .AddModels(Models)
+        .WithFileBackedModels()
         .WithEngineGroup("music")
         .Build();
 

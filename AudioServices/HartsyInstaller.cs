@@ -196,17 +196,18 @@ public static class HartsyInstaller
             InstallRun run = new(folder, headers, onProgress, cancel, ownership, new(PathComparer), [], created);
             long bytes = manifest.Companions.Append(manifest.Main).GroupBy(f => f.Sha256).Sum(g => g.First().Size.Value);
             await AudioWeights.Report(onProgress, $"Checking {manifest.Title} on Hartsy ({bytes / 1048576d:N1} MiB before reuse)...");
+            string native = NativeCheckpoint(root, provider.Id, modelId, manifest);
             Dictionary<string, string> weightPaths = new(StringComparer.Ordinal);
             // Weights first and the main file last, so a main file on disk means its weights are too.
             foreach (CardFile file in manifest.Companions.Where(f => f.IsWeights).Append(manifest.Main))
             {
                 cancel.ThrowIfCancellationRequested();
-                string path = LocalPath(folder, file.RelativePath);
+                string path = native ?? LocalPath(folder, file.RelativePath);
                 await FetchAsync(run, file, path).ConfigureAwait(false);
                 weightPaths[file.RelativePath] = path;
                 run.Used.Add(path);
             }
-            if (AudioStandIns.ReadDeclared(weightPaths[manifest.Main.RelativePath]).Count == 0)
+            if (native is null && AudioStandIns.ReadDeclared(weightPaths[manifest.Main.RelativePath]).Count == 0)
             {
                 return new(HartsyInstallStatus.Unavailable, $"'{manifest.Main.RelativePath}' names no upstream path to stand in for, so the engine cannot find it.");
             }
@@ -461,6 +462,22 @@ public static class HartsyInstaller
             Logs.Debug($"[AudioLab] Hartsy request to '{url}' failed: {ex.Message}");
             return (HttpStatusCode.ServiceUnavailable, "");
         }
+    }
+
+    /// <summary>ACE Flash ships the exact file pinned by the engine. Use its existing cache location
+    /// instead of requiring a second copy stamped with stand-in metadata.</summary>
+    internal static string NativeCheckpoint(string root, string providerId, string modelId, CardManifest manifest)
+    {
+        if (providerId != "acemusicflash_music")
+        {
+            return null;
+        }
+        if (manifest.Companions.Count != 0 || manifest.Main.Sha256 != "488199ccb20e60b094a89b4f0a1e3a1d490a474e82eafe81ccb7c8baaa7fa71f")
+        {
+            throw new InvalidDataException("Expected the engine's single ACE Music V1 Flash checkpoint.");
+        }
+        string target = AudioEngineBridge.GetWeightLocations(providerId, modelId).Single();
+        return LocalPath(root, Path.GetRelativePath(root, target));
     }
 
     /// <summary>Reads the JSON <c>GET /download/{id}/manifest</c> answers.</summary>

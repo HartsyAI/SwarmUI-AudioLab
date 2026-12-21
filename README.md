@@ -222,7 +222,7 @@ use `whisperwordtimestamps`. Only multilingual checkpoints take language and tra
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
-| ACE Music V1 Flash | 1 | ~5GB (INT8) | ACE Music v1 Flash Community License | local only |
+| ACE Music V1 Flash | 1 | ~5GB (INT8) | ACE Music v1 Flash Community License | per model |
 | ACE-Step Music | 9 | ~12GB, ~6GB | Apache 2.0 | per model |
 | AudioGen SFX | 1 | ~4GB | CC-BY-NC-4.0 | per model |
 | HeartLib Music | 9 | ~12GB (lazy load) to ~7GB | Apache-2.0 | per model |
