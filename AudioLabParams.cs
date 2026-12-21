@@ -1,3 +1,4 @@
+using Hartsy.Extensions.AudioLab.AudioServices.Voice;
 using SwarmUI.Media;
 using SwarmUI.Text2Image;
 
@@ -1448,13 +1449,7 @@ public static class AudioLabParams
         Language = T2IParamTypes.Register<string>(new("Language",
             "Language hint for transcription.\n'auto' lets the model auto-detect.",
             "en",
-            GetValues: _ => [
-                "auto///Auto-detect", "en///English",
-                "es///Spanish", "fr///French", "de///German",
-                "it///Italian", "pt///Portuguese", "ja///Japanese",
-                "zh///Chinese", "ko///Korean", "ru///Russian",
-                "ar///Arabic", "nl///Dutch", "pl///Polish"
-            ],
+            GetValues: _ => ["auto///Auto-detect", .. VoiceEngineCatalog.Languages.Select(language => $"{language.Id}///{language.Name}")],
             OrderPriority: -9, Group: STTGroup, FeatureFlag: "audiolab_stt"));
 
         #endregion

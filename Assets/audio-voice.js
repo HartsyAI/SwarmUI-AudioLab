@@ -2,8 +2,9 @@
 function bindAudioSwarmPresets(select, keys, apply) {
     let refresh = () => {
         select.replaceChildren(new Option(translate('Apply Swarm preset…'), ''));
+        let supported = keys();
         for (let preset of allPresets) {
-            if (keys().some(key => Object.hasOwn(preset.param_map, key))) {
+            if (supported.some(key => Object.hasOwn(preset.param_map, key))) {
                 select.add(new Option(preset.title, preset.title));
             }
         }
@@ -83,12 +84,12 @@ function bindAudioSwarmPresets(select, keys, apply) {
     let starting = false; // a Start or Reconnect attempt is waiting on the microphone or the worklet
 
     // Setup: the language models LLMAssistant offers, the voices, and the saved settings
-    const STORAGE_KEY = 'audiolab.voiceagent.v1';
+    const STORAGE_KEY = 'audiolab.voiceagent.settings';
     const PREVIEW_TEXT = 'Hello! This is how I sound.';
     const llm = { status: 'loading', models: [], warnings: [] };
     // What the server offers to hear and speak with: { stt: [{id, name, note}], tts: [{engine, name, note, provider_id, default_voice, voices}], defaultStt, defaultTts }
     let engines = { stt: [], tts: [], languages: [], defaultStt: '', defaultTts: '', defaultLanguage: 'en' };
-    let store = AudioVoiceState.createPresetStore();
+    let lastSettings;
     let previewCtx = null;
     let previewSource = null;
     let previewToken = 0; // a newer preview (or a stop) makes an older one's fetch result stale
@@ -103,9 +104,9 @@ function bindAudioSwarmPresets(select, keys, apply) {
             return;
         }
         rendered = true;
-        store = loadStore();
+        lastSettings = loadSettings();
         buildUi(container);
-        applySettings(store.last);
+        applySettings(lastSettings);
         loadOptions();
         setState(callState);
         // Capture phase, so the push-to-talk key is taken before other page shortcuts see it (only while it applies)
@@ -121,21 +122,14 @@ function bindAudioSwarmPresets(select, keys, apply) {
 
     // ===== Saved settings =====
 
-    /** The stored presets and last-used settings. Storage can be missing, blocked or full, so every access is guarded. */
-    function loadStore() {
+    /** Remember the last call locally. Named audio presets belong to the signed-in Swarm user. */
+    function loadSettings() {
         try {
-            return AudioVoiceState.parsePresetStore(localStorage.getItem(STORAGE_KEY));
+            return AudioVoiceState.normalizeSettings(JSON.parse(localStorage.getItem(STORAGE_KEY)));
         }
-        catch (e) {
-            return AudioVoiceState.createPresetStore();
+        catch {
+            return AudioVoiceState.normalizeSettings(null);
         }
-    }
-
-    function persistStore() {
-        try {
-            localStorage.setItem(STORAGE_KEY, AudioVoiceState.serializePresetStore(store));
-        }
-        catch (e) { /* storage unavailable: the settings simply do not persist */ }
     }
 
     /** What the setup fields hold now. */
@@ -157,14 +151,14 @@ function bindAudioSwarmPresets(select, keys, apply) {
 
     /** Put settings into the fields. A model, assistant or voice the lists do not have is kept as an extra option so it is not lost. */
     function applySettings(settings) {
-        // Once the model list is known, a model it does not offer (an old preset) is not selectable: it would start a call that cannot answer.
+        // Once the model list is known, a model it does not offer (a previous call) is not selectable: it would start a call that cannot answer.
         const unavailable = llm.status === 'ready' && settings.model && !llm.models.some(m => m.id === settings.model);
         setSelect(els.model, unavailable ? '' : settings.model, settings.model);
         if (unavailable) {
             pushNotice(`${translate('Saved model')} "${settings.model}" ${translate('is not available; using')} "${els.model.value}".`, 'info');
         }
         setSelect(els.assistantId, settings.assistantId, settings.assistantId);
-        // Once the server's lists are known a recognizer or engine it does not offer (an old preset) is replaced by the default: the server would refuse it.
+        // Once the server's lists are known a recognizer or engine it does not offer (a previous call) is replaced by the default: the server would refuse it.
         const stt = engines.stt.length ? AudioVoiceState.pickOption(engines.stt.map(c => c.id), settings.sttModel, engines.defaultStt) : settings.sttModel;
         const engine = engines.tts.length ? AudioVoiceState.pickOption(engines.tts.map(c => c.engine), settings.ttsEngine, engines.defaultTts) : settings.ttsEngine;
         setSelect(els.stt, stt, stt);
@@ -180,7 +174,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.ptt.checked = settings.pushToTalk;
         setPttKey(settings.pttKey);
         talking = false;
-        applyMicGate(); // a preset loaded mid-call changes push-to-talk now
+        applyMicGate();
         showEngineNote();
         refreshControls();
     }
@@ -194,8 +188,11 @@ function bindAudioSwarmPresets(select, keys, apply) {
 
     /** The fields changed: remember them as the last-used settings. */
     function onSettingsChanged() {
-        store.last = readSettings();
-        persistStore();
+        lastSettings = readSettings();
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(lastSettings));
+        }
+        catch { /* Storage can be unavailable. */ }
         setState(callState);
     }
 
@@ -263,30 +260,6 @@ function bindAudioSwarmPresets(select, keys, apply) {
         summary.innerText = translate('Call settings');
         els.settings.appendChild(summary);
 
-        // Presets: load one from the list; Save stores the current settings under the name typed
-        const presetRow = createDiv(null, 'voice-agent-presets');
-        els.presetSel = document.createElement('select');
-        els.presetSel.className = 'form-control voice-agent-select voice-agent-preset-select';
-        els.presetSel.title = translate('Saved presets');
-        els.presetSel.addEventListener('change', onPresetPicked);
-        presetRow.appendChild(els.presetSel);
-        els.presetName = document.createElement('input');
-        els.presetName.type = 'text';
-        els.presetName.maxLength = 40;
-        els.presetName.className = 'form-control voice-agent-input voice-agent-preset-name';
-        els.presetName.placeholder = translate('Preset name');
-        els.presetName.addEventListener('input', refreshPresetButtons);
-        els.presetName.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                onPresetSave();
-            }
-        });
-        presetRow.appendChild(els.presetName);
-        els.presetSave = btn(presetRow, translate('Save'), 'basic-button voice-agent-tool', onPresetSave);
-        els.presetRename = btn(presetRow, translate('Rename'), 'basic-button voice-agent-tool', onPresetRename);
-        els.presetDelete = btn(presetRow, translate('Delete'), 'basic-button voice-agent-tool', onPresetDelete);
-        els.settings.appendChild(presetRow);
-
         const setup = createDiv(null, 'voice-agent-setup');
 
         // The language model comes from LLMAssistant; Refresh asks again (a provider may have started since the page loaded)
@@ -349,11 +322,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
         let swarm = document.createElement('select');
         swarm.className = 'form-control voice-agent-select';
         labeled(setup, 'Swarm preset', swarm);
-        bindAudioSwarmPresets(swarm, () => [
-            'voicesilencems',
-            ...(sttIsMultilingual() ? ['language'] : []),
-            ...(els.engine.value == 'kokoro' ? ['kokorovoice'] : [])
-        ], values => {
+        bindAudioSwarmPresets(swarm, () => Object.keys(voiceParameters()), values => {
             if (values.voicesilencems != null) {
                 els.silence.value = values.voicesilencems;
             }
@@ -411,7 +380,38 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.promptDetails.appendChild(els.systemPrompt);
         els.settings.appendChild(els.promptDetails);
         root.appendChild(els.settings);
-        renderPresetList('');
+        if (permissions.hasPermission('manage_presets')) {
+            let row = createDiv(null, 'voice-agent-presets');
+            let name = document.createElement('input');
+            name.className = 'form-control voice-agent-input voice-agent-preset-name';
+            name.required = true;
+            name.placeholder = translate('Swarm preset name');
+            name.setAttribute('aria-label', name.placeholder);
+            row.appendChild(name);
+            let save = btn(row, translate('Save Swarm preset'), 'basic-button voice-agent-tool', () => {
+                let title = name.value.trim();
+                name.value = title;
+                if (!name.reportValidity() || !els.silence.reportValidity()) {
+                    return;
+                }
+                save.disabled = true;
+                genericRequest('AddNewPreset', {
+                    title, description: translate('Voice Agent speech settings'), param_map: voiceParameters()
+                }, data => {
+                    save.disabled = false;
+                    if (data.preset_fail) {
+                        showError(data.preset_fail);
+                        return;
+                    }
+                    name.value = '';
+                    loadUserData(() => pushNotice(translate('Saved Swarm preset.'), 'info'));
+                }, 0, error => {
+                    save.disabled = false;
+                    showError(error);
+                });
+            });
+            els.settings.appendChild(row);
+        }
 
         // --- Notices: chips you can dismiss ---
         els.notices = createDiv(null, 'voice-agent-notices');
@@ -592,7 +592,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.modelRefresh.disabled = true;
         genericRequest('LLMAssistantGetModels', {}, data => {
             els.modelRefresh.disabled = false;
-            const wanted = els.model.value || store.last.model; // the list may have been empty a moment ago, which cleared the field
+            const wanted = els.model.value || lastSettings.model; // the list may have been empty a moment ago, which cleared the field
             llm.models = (data.models || []).filter(m => m && m.id);
             llm.warnings = Array.isArray(data.warnings) ? data.warnings : [];
             els.model.textContent = '';
@@ -644,67 +644,16 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.modelRefresh.hidden = llm.status === 'missing';
     }
 
-    // ===== Presets =====
-
-    /** The preset list: a "Presets" heading entry, then the saved names; `selected` is one to show chosen. */
-    function renderPresetList(selected) {
-        els.presetSel.textContent = '';
-        els.presetSel.add(new Option(store.presets.length ? translate('Presets…') : translate('No presets yet'), ''));
-        for (const preset of store.presets) {
-            els.presetSel.add(new Option(preset.name, preset.name));
+    /** Share only registered model parameters. Prompts, assistant IDs and microphone preferences stay local. */
+    function voiceParameters() {
+        let params = { voicesilencems: els.silence.value };
+        if (sttIsMultilingual() && els.language.value) {
+            params.language = els.language.value;
         }
-        els.presetSel.value = AudioVoiceState.findPreset(store, selected)?.name || '';
-        refreshPresetButtons();
-    }
-
-    /** Save needs a name, Rename a chosen preset and a name, Delete a chosen preset. */
-    function refreshPresetButtons() {
-        const chosen = els.presetSel.value;
-        const name = AudioVoiceState.cleanPresetName(els.presetName.value);
-        els.presetSave.disabled = !name;
-        els.presetRename.disabled = !chosen || !name || name === chosen;
-        els.presetDelete.disabled = !chosen;
-    }
-
-    function onPresetPicked() {
-        const preset = AudioVoiceState.findPreset(store, els.presetSel.value);
-        els.presetName.value = preset ? preset.name : '';
-        if (preset) {
-            applySettings(preset.settings);
-            onSettingsChanged();
+        if (els.engine.value == 'kokoro' && els.voice.value) {
+            params.kokorovoice = els.voice.value;
         }
-        refreshPresetButtons();
-    }
-
-    function onPresetSave() {
-        const saved = AudioVoiceState.savePreset(store, els.presetName.value, readSettings());
-        if (!saved) {
-            pushNotice(translate(els.presetName.value.trim() ? 'There is no room for another preset; delete one first.' : 'Type a name for the preset.'), 'info');
-            return;
-        }
-        persistStore();
-        renderPresetList(saved.name);
-        pushNotice(`${translate('Saved preset')} "${saved.name}".`, 'info');
-    }
-
-    function onPresetRename() {
-        const from = els.presetSel.value;
-        if (!AudioVoiceState.renamePreset(store, from, els.presetName.value)) {
-            pushNotice(translate('That name is already used by another preset.'), 'info');
-            return;
-        }
-        persistStore();
-        renderPresetList(els.presetName.value);
-    }
-
-    function onPresetDelete() {
-        const name = els.presetSel.value;
-        if (AudioVoiceState.deletePreset(store, name)) {
-            persistStore();
-            els.presetName.value = '';
-            renderPresetList('');
-            pushNotice(`${translate('Deleted preset')} "${name}".`, 'info');
-        }
+        return params;
     }
 
     // ===== Voice preview =====

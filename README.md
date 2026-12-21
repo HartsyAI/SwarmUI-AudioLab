@@ -446,9 +446,12 @@ Call settings:
 - **Assistant**: LLMAssistant's assistants, or its default. **Voice**: every Kokoro voice, grouped by language, with a
   **Preview** button that speaks a short line in the chosen voice (needs the Kokoro model). **System prompt** folds
   away; **Allow barge-in** is on by default.
-- **Presets**: type a name and **Save** to keep the current settings; pick one from the list to load it, **Rename** or
-  **Delete** it. The settings you used last come back when the tab opens. Presets live in this browser
-  (`localStorage`), not on the server, so they are per browser and per device.
+- Use **Save Swarm preset** to save end-of-turn silence, the selected Kokoro voice and the recognition
+  language when the selected models support them. Swarm manages the named presets for your account.
+  Use the **Presets** browser to import a Hartsy preset, rename it or delete it. Select it under
+  **Swarm preset** in Voice Agent or Wake Word to apply compatible settings. Wake Word requires **Save**
+  before changing shared settings. The browser remembers your last call setup. The system prompt,
+  assistant, language model and microphone preferences stay out of saved speech presets.
 
 What is pinned per call and what is yours to pick:
 
