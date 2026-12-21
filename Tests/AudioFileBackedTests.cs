@@ -18,6 +18,31 @@ public class AudioFileBackedTests
     private const string UnplaceableProvider = "piper_tts";
 
     [Fact]
+    public void AceFlash_AdoptsTheNativeCheckpointWithoutChangingItsBytes()
+    {
+        AudioProviderDefinition provider = AudioProviderRegistry.GetById("acemusicflash_music");
+        string folder = Directory.CreateTempSubdirectory("ace-flash-").FullName;
+        try
+        {
+            string file = Path.Combine(folder, "ace_music_v1_flash_int8_convrot.safetensors");
+            byte[] bytes = new byte[1_100_000];
+            File.WriteAllBytes(file, bytes);
+            AudioArtifactIndex.Admit([]);
+            Assert.True(provider.FileBacked);
+            Assert.Equal(1, AudioArtifactIdentity.AdoptPlacedInstalls([provider],
+                (_, _) => AudioEngineBridge.PrimaryFileOf([file], null)));
+            JObject identity = JObject.Parse(File.ReadAllText(Path.ChangeExtension(file, ".swarm.json")));
+            Assert.Equal(provider.Id, identity["hartsy.provider_id"]?.ToString());
+            Assert.Equal("acemusicflash", identity["hartsy.model_id"]?.ToString());
+            Assert.Equal(bytes, File.ReadAllBytes(file));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void FileBacked_IsSetOnEveryCardedProvider_AndOnNoOther()
     {
         HashSet<string> carded = [.. HartsyRepacks.All().Select(r => r.ProviderId)];
