@@ -197,6 +197,7 @@ use `whisperwordtimestamps`. Only multilingual checkpoints take language and tra
 | NeuTTS Air | 1 | ~2GB (or CPU) | Apache 2.0 | per model |
 | Orpheus TTS | 1 | ~16GB | Apache 2.0 | per model |
 | Hurston-1 TTS | 1 | ~8GB | Apache 2.0 | per model |
+| IndexTTS 2.0 and 2.5 | 2 | ~6 GB, ~9 GB with text emotion | [Bilibili Model Use License](https://github.com/index-tts/index-tts/blob/main/LICENSE) | per model |
 | Piper Joe Medium | 1 | CPU only | MIT | per model |
 | Pocket TTS | 1 | CPU (no GPU needed) | CC-BY-4.0 | per model |
 | Qwen3 TTS | 5 | ~4GB, ~8GB | Apache 2.0 | per model |
