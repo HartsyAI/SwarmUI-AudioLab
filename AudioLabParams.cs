@@ -12,7 +12,7 @@ public static class AudioLabParams
     public static T2IRegisteredParam<int> WakeSilence, VoiceSilence;
 
     /// <summary>Swarm owns the preset keys and their validation. The two live tabs supply the controls.</summary>
-    internal static void RegisterEndpointing()
+    private static void RegisterEndpointing()
     {
         T2IParamGroup group = new("Voice Detection", Open: false, Toggles: true);
         WakeSilence = T2IParamTypes.Register<int>(new("Wake Silence Ms", "", "500", Min: 100, Max: 3000, Step: 1, Group: group, VisibleNormally: false));
@@ -463,14 +463,8 @@ public static class AudioLabParams
     /// <summary>Whisper task type (transcribe or translate). Feature flag: <c>whisper_stt_params</c>.</summary>
     public static T2IRegisteredParam<string> WhisperTask;
 
-    #endregion
-
-    #region STT — Whisper extras (flag: whisper_stt_params)
-
-    /// <summary>Beam count for Whisper beam search. Feature flag: <c>whisper_stt_params</c>.</summary>
-    public static T2IRegisteredParam<int> WhisperBeamSize;
-    /// <summary>Optional text prompt biasing Whisper's vocabulary. Feature flag: <c>whisper_stt_params</c>.</summary>
-    public static T2IRegisteredParam<string> WhisperInitialPrompt;
+    /// <summary>Request per-word timing metadata from the native Whisper decoder.</summary>
+    public static T2IRegisteredParam<bool> WhisperWordTimestamps;
 
     #endregion
 
@@ -764,7 +758,6 @@ public static class AudioLabParams
     /// producing a plausible-looking song with the wrong words. Better to let those presets fail visibly.</para></summary>
     private static void RegisterRemaps()
     {
-        RegisterEndpointing();
         T2IParamTypes.ParameterRemaps["bpm"] = "textaudiobpm";
         T2IParamTypes.ParameterRemaps["keyscale"] = "textaudiokeyscale";
         T2IParamTypes.ParameterRemaps["timesignature"] = "textaudiotimesignature";
@@ -774,6 +767,7 @@ public static class AudioLabParams
     public static void RegisterAll()
     {
         RegisterRemaps();
+        RegisterEndpointing();
 
         #region Groups
         TTSGroup = new("TTS", Open: true, OrderPriority: -28, Toggles: false,
@@ -1472,16 +1466,8 @@ public static class AudioLabParams
             GetValues: _ => ["transcribe///Transcribe", "translate///Translate to English"],
             OrderPriority: -8, Group: STTGroup, FeatureFlag: "whisper_stt_params"));
 
-        WhisperBeamSize = T2IParamTypes.Register<int>(new("Whisper Beam Size",
-            "Beam-search width.\n1 = greedy (fastest); 5 is the upstream default for best accuracy.",
-            "5",
-            Min: 1, Max: 10, Step: 1, ViewType: ParamViewType.SLIDER,
-            OrderPriority: -7, Group: STTGroup, FeatureFlag: "whisper_stt_params", IsAdvanced: true));
-
-        WhisperInitialPrompt = T2IParamTypes.Register<string>(new("Whisper Initial Prompt",
-            "Optional text to bias vocabulary and spelling, useful for names, jargon and acronyms.",
-            "",
-            OrderPriority: -6, Group: STTGroup, FeatureFlag: "whisper_stt_params", IsAdvanced: true));
+        WhisperWordTimestamps = T2IParamTypes.Register<bool>(new("Whisper Word Timestamps", "", "false",
+            OrderPriority: -7, Group: STTGroup, FeatureFlag: "whisper_stt_params"));
 
         #endregion
 

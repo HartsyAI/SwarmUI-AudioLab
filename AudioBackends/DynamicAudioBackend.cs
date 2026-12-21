@@ -806,6 +806,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     // The status line is transient and the saved output is a silent placeholder, so the text
                     // is written into the output's metadata, the one place that persists and reaches API callers.
                     user_input.ExtraMeta["transcription"] = transcription;
+                    if (result["words"] is JArray { Count: > 0 } words)
+                    {
+                        user_input.ExtraMeta["transcription_words"] = words;
+                    }
                     takeOutput(new JObject
                     {
                         ["gen_progress"] = new JObject
@@ -1662,7 +1666,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
     /// <summary>Builds engine kwargs from T2I parameters.
     /// Combines category-level args, model EngineConfig, and provider-specific params.</summary>
-    private static Dictionary<string, object> BuildEngineArgs(T2IParamInput input, AudioProviderDefinition provider, AudioModelDefinition modelDef)
+    internal static Dictionary<string, object> BuildEngineArgs(T2IParamInput input, AudioProviderDefinition provider, AudioModelDefinition modelDef)
     {
         Dictionary<string, object> args = [];
 
@@ -2173,9 +2177,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
             case "whisper_stt":
                 args["task"] = input.Get(AudioLabParams.WhisperTask, "transcribe");
-                args["beam_size"] = input.Get(AudioLabParams.WhisperBeamSize, 5);
-                if (input.TryGet(AudioLabParams.WhisperInitialPrompt, out string wPrompt) && !string.IsNullOrEmpty(wPrompt))
-                    args["initial_prompt"] = wPrompt;
+                args["word_timestamps"] = input.Get(AudioLabParams.WhisperWordTimestamps, false);
                 break;
 
             case "rvc_clone":
