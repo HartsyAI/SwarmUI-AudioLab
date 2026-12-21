@@ -765,6 +765,19 @@ public static class AudioLabAPI
     {
         try
         {
+            if (provider_id == "wake" && model_id is "silero_vad" or "campplus")
+            {
+                if (!session.User.HasPermission(WakeWordPermissions.PermManage))
+                {
+                    await ws.SendJson(new JObject { ["error"] = "Managing wake models requires Manage Wake Words." }, API.WebsocketTimeout);
+                    return null;
+                }
+                using CancellationTokenSource cancel = CancellationTokenSource.CreateLinkedTokenSource(Program.GlobalProgramCancel);
+                _ = WatchInstallAsync(ws, cancel);
+                await HartsyInstaller.InstallWakeModelAsync(model_id, cancel.Token);
+                await ws.SendJson(new JObject { ["success"] = true, ["provider_id"] = provider_id, ["model_id"] = model_id }, API.WebsocketTimeout);
+                return null;
+            }
             if (string.IsNullOrEmpty(provider_id))
             {
                 await ws.SendJson(new JObject { ["error"] = "provider_id is required" }, API.WebsocketTimeout);

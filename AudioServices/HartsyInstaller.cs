@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using HartsyInference.Audio.Cache;
+using HartsyInference.Engine.Audio.Wake.Speakers;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.Text.RegularExpressions;
@@ -106,6 +107,62 @@ public static class HartsyInstaller
     private static readonly SemaphoreSlim _installLock = new(1, 1);
 
     private static readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+
+    /// <summary>Accept only the tested 16 kHz release. Never write companions into the shared wake directory.</summary>
+    internal static bool IsSileroVad(CardManifest manifest) => manifest.Companions.Count == 0 && manifest.Main.Size == 1241300
+        && manifest.Main.Sha256 == "c183e2cc3ddabda93bda98b21f3a7e7896517c38c7620b455b36a96606b648c5";
+
+    /// <summary>Reuse the speaker encoder already distributed as a companion to both IndexTTS releases.</summary>
+    internal static CardFile SpeakerEncoder(CardManifest manifest) => manifest.Companions.SingleOrDefault(file =>
+        file.RelativePath == "campplus_cn_common.safetensors" && file.Size == 27833049
+        && file.Sha256 == "2089a30af23af6cf4fe9a4500e867c5bb5fcc0db4c99f5a47be9b859202e674f");
+
+    /// <summary>Fetch just the selected native weight. Both models are public and require no account key.</summary>
+    internal static async Task InstallWakeModelAsync(string id, CancellationToken cancel)
+    {
+        await _installLock.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            if ((id == "campplus" && SpeakerVerifier.IsAvailable) || (id == "silero_vad" && WakeWordService.VadInstalled))
+            {
+                return;
+            }
+            string card = id switch
+            {
+                "silero_vad" => "243c21bc-fbe9-4e26-9145-68062311efad",
+                "campplus" => HartsyRepacks.CardFor("indextts2_tts", "v2_5"),
+                _ => throw new InvalidDataException("Unknown wake model.")
+            };
+            (CardManifest manifest, _, string refusal) = await FetchManifestAsync(card, null, cancel).ConfigureAwait(false);
+            if ((refusal ?? Problem(manifest)) is string error)
+            {
+                throw new InvalidDataException(error);
+            }
+            CardFile file;
+            string path;
+            if (id == "campplus")
+            {
+                file = SpeakerEncoder(manifest) ?? throw new InvalidDataException("The verified CAM++ encoder is missing from IndexTTS.");
+                string root = Path.GetFullPath(AudioConfiguration.ModelRoot);
+                string folder = AudioWeights.WeightsDirectory(AudioProviderRegistry.GetById("indextts2_tts"));
+                path = LocalPath(root, Path.GetRelativePath(root, Path.Combine(folder, HartsyFolder, file.Name)));
+            }
+            else
+            {
+                if (!IsSileroVad(manifest))
+                {
+                    throw new InvalidDataException("Hartsy did not return the verified Silero VAD checkpoint.");
+                }
+                file = manifest.Main;
+                path = LocalPath(WakeWordService.ModelRoot(), "vad/silero_vad_16k.safetensors");
+            }
+            await DownloadAsync(_http, file, path, null, false, null, cancel).ConfigureAwait(false);
+        }
+        finally
+        {
+            _installLock.Release();
+        }
+    }
 
     /// <summary>Install or repair exactly one explicitly selected model.</summary>
     public static async Task<HartsyInstallResult> InstallAsync(AudioProviderDefinition provider, string modelId, string apiKey,

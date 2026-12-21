@@ -110,6 +110,8 @@ public static class WakeWordEndpoints
             ["noise_suppression"] = WakeWordService.GetSettings().NoiseSuppression,
             ["denoiser_available"] = WakeWordService.DenoiserAvailable,
             ["vad_installed"] = WakeWordService.VadInstalled,
+            ["speaker_installed"] = SpeakerVerifier.IsAvailable,
+            ["can_install_wake_models"] = session.User.HasPermission(WakeWordPermissions.PermManage) && session.User.HasPermission(AudioLabPermissions.PermManageBackends),
             ["backbone_installed"] = WakeWordService.BackboneInstalled,
             ["installed_heads"] = new JArray(WakeWordService.InstalledHeads.ToArray()),
         };
