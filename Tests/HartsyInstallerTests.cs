@@ -131,6 +131,20 @@ public class HartsyInstallerTests
         Assert.Equal(expected, HartsyInstaller.AbsoluteUrl(route));
     }
 
+    [Theory]
+    [InlineData("stt/kyutai--stt-1b-en_fr-trfs", "tokenizer_spm_8k_en_fr_audio.model", "stt/kyutai--stt-1b-en_fr/tokenizer_en_fr_audio_8000.model")]
+    [InlineData("stt/kyutai--stt-2.6b-en-trfs", "tokenizer_en_audio_4000.model", "stt/kyutai--stt-2.6b-en/tokenizer_en_audio_4000.model")]
+    [InlineData("tts/kyutai--pocket-tts-without-voice-cloning/languages/english", "tokenizer_en_audio_4000.model", "tts/kyutai--pocket-tts-without-voice-cloning/tokenizer.model")]
+    [InlineData("tts/other", "tokenizer_en_audio_4000.model", "tts/other/tokenizer_en_audio_4000.model")]
+    [InlineData("stt/kyutai--stt-1b-en_fr-trfs", "config.json", "stt/kyutai--stt-1b-en_fr-trfs/config.json")]
+    public void SidecarTargets_ResolveTheTokenizerForTheDeclaredCheckpoint(string folder, string name, string expected)
+    {
+        CardFile tokenizer = Companion(name);
+        CardManifest card = Manifest("main.safetensors", tokenizer);
+        string target = Assert.Single(HartsyInstaller.SidecarTargets(card, tokenizer, _ => [$"{folder}/model.safetensors"]));
+        Assert.Equal(expected, target);
+    }
+
     [Fact]
     public void SidecarTargets_ConfigGoesBesideTheUpstreamFileTheMainStandsInFor()
     {
