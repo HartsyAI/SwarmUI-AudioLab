@@ -1,3 +1,8 @@
+using Hartsy.Extensions.AudioLab.AudioBackends;
+using Hartsy.Extensions.AudioLab.AudioProviders;
+using Hartsy.Extensions.AudioLab.AudioProviderTypes;
+using Hartsy.Extensions.AudioLab.AudioServices;
+using HartsyInference.Engine.Requests;
 using SwarmUI.Text2Image;
 using SwarmUI.Utils;
 using Xunit;
@@ -6,10 +11,48 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 
 public class SwarmAudioPresetTests
 {
+    static SwarmAudioPresetTests()
+    {
+        T2IParamTypes.RegisterDefaults();
+        AudioLabParams.RegisterAll();
+    }
+
+    [Fact]
+    public void WhisperPresetRequestsTimingForTheSelectedCheckpoint()
+    {
+        AudioProviderDefinition provider = WhisperProvider.Instance.GetProvider();
+        T2IParamInput input = new(null);
+        T2IPreset preset = new() { ParamMap = new() { ["whisperwordtimestamps"] = "true", ["language"] = "fr" } };
+        preset.ApplyTo(input);
+        foreach (AudioModelDefinition model in provider.Models)
+        {
+            Dictionary<string, object> args = DynamicAudioBackend.BuildEngineArgs(input, provider, model);
+            Assert.Equal(model.Id, args["__model_id"]);
+            args["audio_data"] = "AQ==";
+            AudioRequest request = AudioEngineRequests.Transcribe(args);
+            Assert.True(request.WordTimestamps);
+            Assert.Equal("fr", request.Language);
+            Assert.DoesNotContain("beam_size", args.Keys);
+            Assert.DoesNotContain("initial_prompt", args.Keys);
+        }
+    }
+
+    [Fact]
+    public void KokoroPresetSetsVoiceAndSpeedOnTheSpeechRequest()
+    {
+        AudioProviderDefinition provider = KokoroProvider.Instance.GetProvider();
+        T2IParamInput input = new(null);
+        T2IPreset preset = new() { ParamMap = new() { ["kokorovoice"] = "af_bella", ["kokorospeed"] = "1.25" } };
+        preset.ApplyTo(input);
+        Dictionary<string, object> args = DynamicAudioBackend.BuildEngineArgs(input, provider, provider.Models.Single());
+        SpeechRequest request = AudioEngineRequests.Speech(args);
+        Assert.Equal("af_bella", request.Voice);
+        Assert.Equal(1.25, request.Speed);
+    }
+
     [Fact]
     public void SwarmAppliesTheTwoSileroSettingsIndependently()
     {
-        AudioLabParams.RegisterEndpointing();
         T2IParamInput input = new(null);
         T2IPreset preset = new() { ParamMap = new() { ["wakesilencems"] = "450", ["voicesilencems"] = "900" } };
         preset.ApplyTo(input);

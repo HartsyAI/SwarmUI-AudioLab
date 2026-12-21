@@ -172,7 +172,9 @@ A model marked local only needs files already on disk. The manager explains why 
 Use the model name in the manager to open its Hartsy card. The table lists approximate requirements.
 Kokoro requires local pronunciation files before installation. Place `misaki_us_gold.json`,
 `misaki_us_silver.json` and `cmudict.dict` in the audio model root. Other languages can require additional dictionaries.
-Whisper Turbo and Large v3 are local only until their configuration files match the checkpoints.
+Whisper can install all 11 sizes from Hartsy. Turn on **Whisper Word Timestamps** in Swarm's STT
+group to include word timings in the output metadata under `transcription_words`. Swarm presets
+use `whisperwordtimestamps`. Only multilingual checkpoints take language and translation settings.
 
 #### Text to Speech (22 engines, 30 models)
 
@@ -204,7 +206,7 @@ Whisper Turbo and Large v3 are local only until their configuration files match 
 
 **AuK** (Tencent; variants `flash` and `base`) is unverified: there is no parity run against the reference implementation yet. AuK itself is MIT, but it also downloads the Qwen2.5-Omni-3B text encoder (~10GB), which is under the Qwen Research License. Flash uses a fixed 4 steps with no CFG, so the AuK Steps and AuK CFG settings only affect the base variant.
 
-#### Speech to Text (7 engines, 18 models)
+#### Speech to Text (7 engines, 22 models)
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
@@ -214,7 +216,7 @@ Whisper Turbo and Large v3 are local only until their configuration files match 
 | Moonshine STT | 2 | CPU only, ~1GB (or CPU) | MIT | per model |
 | SheetSage2 Transcription | 1 | ~4GB | CC-BY-NC-4.0 | per model |
 | Whisper Streaming | 1 | ~1GB (or CPU) | MIT | per model |
-| Whisper STT | 7 | ~10GB to ~6GB | Apache 2.0 / MIT | per model |
+| Whisper STT | 11 | CPU or GPU | MIT | per model |
 
 #### Audio Generation (9 engines, 32 models)
 
