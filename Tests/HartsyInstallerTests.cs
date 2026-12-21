@@ -55,6 +55,24 @@ public class HartsyInstallerTests
         Assert.False(HartsyInstaller.IsSileroVad(card with { Main = main, Companions = [Companion("extra")] }));
     }
 
+    [Theory]
+    [InlineData("base", "base")]
+    [InlineData("sft", "base")]
+    [InlineData("turbo-shift3", "turbo-continuous")]
+    public void AceStepConfigFollowsOnlyTheSelectedTransformer(string variant, string stored)
+    {
+        CardFile config = Companion($"acestep-v15-{stored}.config.json");
+        CardManifest card = Manifest("main.safetensors", config, Companion("vae.safetensors")) with
+        {
+            CardId = HartsyRepacks.CardFor("acestep_music", variant)
+        };
+        IReadOnlyList<string> Declared(CardFile file) => file == card.Main
+            ? [$"music/acestep/acestep-v15-{variant}.safetensors"] : ["music/vae/model.safetensors"];
+
+        Assert.Equal([$"music/acestep/acestep-v15-{variant}.config.json"], HartsyInstaller.SidecarTargets(card, config, Declared));
+        Assert.Contains($"music/vae/{config.Name}", HartsyInstaller.SidecarTargets(card with { CardId = "other" }, config, Declared));
+    }
+
     [Fact]
     public void SpeakerDownloadSelectsJustTheVerifiedSharedEncoder()
     {
