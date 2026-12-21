@@ -618,6 +618,19 @@ public static class HartsyInstaller
     /// root; empty when no weights in that folder declare a stand-in.</summary>
     internal static IReadOnlyList<string> SidecarTargets(CardManifest manifest, CardFile sidecar, Func<CardFile, IReadOnlyList<string>> declaredFor)
     {
+        // CosyVoice shares the S3 generator with Chatterbox. Only its own Qwen vocabulary
+        // belongs under BlankEN. WeText reads both languages from the audio root.
+        if (manifest.CardId == HartsyRepacks.CardFor("cosyvoice_tts", "2-0.5b"))
+        {
+            switch (sidecar.RelativePath)
+            {
+                case "vocab.json" or "merges.txt":
+                    return [$"tts/FunAudioLLM--CosyVoice2-0.5B/CosyVoice-BlankEN/{sidecar.Name}"];
+                case "wetext/en/tn/tagger.fst" or "wetext/en/tn/verbalizer.fst"
+                    or "wetext/zh/tn/tagger.fst" or "wetext/zh/tn/verbalizer.fst":
+                    return [sidecar.RelativePath];
+            }
+        }
         // Kokoro reads these shared dictionaries from the audio root. A voice pack can declare
         // dozens of paths, so resolve the lexicons once, independently of those paths.
         if (manifest.CardId == HartsyRepacks.CardFor("kokoro_tts", "default"))

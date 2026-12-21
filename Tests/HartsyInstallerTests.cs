@@ -160,6 +160,22 @@ public class HartsyInstallerTests
     }
 
     [Theory]
+    [InlineData("vocab.json", "tts/FunAudioLLM--CosyVoice2-0.5B/CosyVoice-BlankEN/vocab.json")]
+    [InlineData("merges.txt", "tts/FunAudioLLM--CosyVoice2-0.5B/CosyVoice-BlankEN/merges.txt")]
+    [InlineData("wetext/en/tn/tagger.fst", "wetext/en/tn/tagger.fst")]
+    [InlineData("wetext/en/tn/verbalizer.fst", "wetext/en/tn/verbalizer.fst")]
+    [InlineData("wetext/zh/tn/tagger.fst", "wetext/zh/tn/tagger.fst")]
+    [InlineData("wetext/zh/tn/verbalizer.fst", "wetext/zh/tn/verbalizer.fst")]
+    public void CosyVoicePlacesTextFilesOnceWithoutCopyingThemToChatterbox(string name, string target)
+    {
+        CardFile file = Companion(name);
+        CardManifest card = Manifest("main.safetensors", file, Companion("s3gen.safetensors"));
+        CardManifest cosy = card with { CardId = HartsyRepacks.CardFor("cosyvoice_tts", "2-0.5b") };
+        Assert.Equal(target, Assert.Single(HartsyInstaller.SidecarTargets(cosy, file, _ => ["tts/voice/llm.pt", "tts/other/s3gen.safetensors"])));
+        Assert.DoesNotContain(target, HartsyInstaller.SidecarTargets(card, file, _ => ["tts/model/main.safetensors"]));
+    }
+
+    [Theory]
     [InlineData("misaki_us_gold.json", "misaki_us_gold.json")]
     [InlineData("misaki_us_silver.json", "misaki_us_silver.json")]
     [InlineData("misaki_gb_gold.json", "misaki_gb_gold.json")]
