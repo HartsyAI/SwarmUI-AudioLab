@@ -18,6 +18,23 @@ public class SwarmAudioPresetTests
     }
 
     [Fact]
+    public void YuEPassesOptionalStyleAudioAlongsideLyrics()
+    {
+        AudioProviderDefinition provider = YuEProvider.Instance.GetProvider();
+        AudioModelDefinition model = provider.Models.Single(entry => entry.Id == "en-icl");
+        T2IParamInput input = new(null);
+        input.Set(T2IParamTypes.Prompt, "[verse] A quiet song");
+        input.Set(T2IParamTypes.Text2AudioStyle, "piano");
+        Assert.Null(AudioEngineRequests.Music(DynamicAudioBackend.BuildEngineArgs(input, provider, model)).ReferenceAudio);
+
+        byte[] clip = [1, 2, 3, 4];
+        input.Set(AudioLabParams.YuEReferenceAudio.Type, Convert.ToBase64String(clip));
+        MusicRequest request = AudioEngineRequests.Music(DynamicAudioBackend.BuildEngineArgs(input, provider, model));
+        Assert.Equal("[verse] A quiet song", request.Prompt);
+        Assert.Equal(clip, request.ReferenceAudio?.Data);
+    }
+
+    [Fact]
     public void WhisperPresetRequestsTimingForTheSelectedCheckpoint()
     {
         AudioProviderDefinition provider = WhisperProvider.Instance.GetProvider();

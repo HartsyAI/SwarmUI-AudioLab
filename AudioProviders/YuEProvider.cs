@@ -31,44 +31,44 @@ public sealed class YuEProvider : IAudioProviderSource
         {
             Id = "en-cot",
             Name = "YuE English (Chain-of-Thought)",
-            Description = "7B params, best quality English song generation. Uses chain-of-thought reasoning for better lyric alignment. Slower but higher quality. Requires ~16GB VRAM (fp16), ~10GB (8-bit), or ~8GB (4-bit).",
+            Description = "7B model for English songs. Use section tags such as [verse] and [chorus] in the lyrics.",
             CacheRepo = "m-a-p/YuE-s1-7B-anneal-en-cot",
             License = "Apache-2.0",
-            EstimatedSize = "~14GB",
-            EstimatedVram = "~16GB (fp16)",
+            EstimatedSize = "~18GB",
+            EstimatedVram = "~8GB (automatic Q4_K on one GPU)",
             EngineConfig = new() { ["model_name"] = "m-a-p/YuE-s1-7B-anneal-en-cot" }
         },
         new()
         {
             Id = "en-icl",
             Name = "YuE English (In-Context Learning)",
-            Description = "7B params. This checkpoint is trained for in-context (reference-audio-driven) generation, but the Engine's YuE pipeline does not yet accept a reference clip, so it runs text/lyric-only, same as the Chain-of-Thought variant, with no style-transfer benefit today. Requires ~16GB VRAM (fp16), ~10GB (8-bit), or ~8GB (4-bit).",
+            Description = "7B params. Use Style Reference Audio to guide the song with a music clip, or leave it empty for lyrics and genre alone.",
             CacheRepo = "m-a-p/YuE-s1-7B-anneal-en-icl",
             License = "Apache-2.0",
-            EstimatedSize = "~14GB",
-            EstimatedVram = "~16GB (fp16)",
+            EstimatedSize = "~18GB",
+            EstimatedVram = "~8GB (automatic Q4_K on one GPU)",
             EngineConfig = new() { ["model_name"] = "m-a-p/YuE-s1-7B-anneal-en-icl" }
         },
         new()
         {
             Id = "zh-cot",
             Name = "YuE Chinese (Chain-of-Thought)",
-            Description = "7B params, Chinese/Cantonese song generation with chain-of-thought reasoning. Best for Mandarin and Cantonese lyrics. Requires ~16GB VRAM (fp16), ~10GB (8-bit), or ~8GB (4-bit).",
+            Description = "7B model for Mandarin and Cantonese songs. Use section tags such as [verse] and [chorus] in the lyrics.",
             CacheRepo = "m-a-p/YuE-s1-7B-anneal-zh-cot",
             License = "Apache-2.0",
-            EstimatedSize = "~14GB",
-            EstimatedVram = "~16GB (fp16)",
+            EstimatedSize = "~18GB",
+            EstimatedVram = "~8GB (automatic Q4_K on one GPU)",
             EngineConfig = new() { ["model_name"] = "m-a-p/YuE-s1-7B-anneal-zh-cot" }
         },
         new()
         {
             Id = "zh-icl",
             Name = "YuE Chinese (In-Context Learning)",
-            Description = "7B params. This checkpoint is trained for in-context (reference-audio-driven) generation, but the Engine's YuE pipeline does not yet accept a reference clip, so it runs text/lyric-only, same as the Chain-of-Thought variant, with no style-transfer benefit today. Requires ~16GB VRAM (fp16), ~10GB (8-bit), or ~8GB (4-bit).",
+            Description = "7B params. Use Style Reference Audio to guide the song with a music clip, or leave it empty for lyrics and genre alone.",
             CacheRepo = "m-a-p/YuE-s1-7B-anneal-zh-icl",
             License = "Apache-2.0",
-            EstimatedSize = "~14GB",
-            EstimatedVram = "~16GB (fp16)",
+            EstimatedSize = "~18GB",
+            EstimatedVram = "~8GB (automatic Q4_K on one GPU)",
             EngineConfig = new() { ["model_name"] = "m-a-p/YuE-s1-7B-anneal-zh-icl" }
         },
     ];

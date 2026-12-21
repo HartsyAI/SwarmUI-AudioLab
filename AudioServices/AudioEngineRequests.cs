@@ -251,12 +251,11 @@ public static class AudioEngineRequests
             RepaintEnd = Double(args, "repaint_end", 0d),
             Cover = task.Equals("cover", StringComparison.OrdinalIgnoreCase) ? RequireSource(source, task) : null,
             CoverStrength = Double(args, "cover_strength", 0.5),
-            // ControlFoley: video-to-audio and audio-conditioned generation. A separate reference key keeps ACE-Step's
-            // "reference_audio" (which the Engine's reference-audio field reads as a YuE prompt) out of it.
+            // ControlFoley accepts a clip without text. YuE uses its clip alongside the lyrics and genre.
             NegativePrompt = AudioIo.Str(args, "negative_prompt"),
             Video = VideoClipFrom(args),
             MaskAwayClip = Flag(args, "mask_away_clip", false),
-            ReferenceAudio = Clip(args, "controlfoley_reference_audio"),
+            ReferenceAudio = Clip(args, "controlfoley_reference_audio") ?? Clip(args, "yue_reference_audio"),
         };
     }
 
