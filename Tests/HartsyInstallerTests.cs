@@ -12,6 +12,20 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 public class HartsyInstallerTests
 {
     [Fact]
+    public void IndexTtsVocoderUsesOnlyTheMatchingNativeCache()
+    {
+        string repo = Assert.Single(AudioEngineBridge.GetWeightLocations("indextts_tts", "v1_5"));
+        string root = Directory.GetParent(repo).Parent.FullName;
+        CardFile vocoder = Companion("bigvgan_generator.safetensors", "a36d4f39522c111037e8d0706cfdb2866b40655666ec80f400928e651aca1c77");
+        Assert.Equal(Path.Combine(root, "tts", "IndexTeam--IndexTTS-1.5", vocoder.Name),
+            HartsyInstaller.NativeVocoder(root, "indextts_tts", "v1_5", vocoder));
+        Assert.Null(HartsyInstaller.NativeVocoder(root, "controlfoley_sfx", "large-44k", vocoder));
+        Assert.Null(HartsyInstaller.NativeVocoder(root, "indextts_tts", "other", vocoder));
+        Assert.Null(HartsyInstaller.NativeVocoder(root, "indextts_tts", "v1_5", Companion("indextts-v1-5_bf16.safetensors")));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.NativeVocoder(root, "indextts_tts", "v1_5", Companion(vocoder.Name)));
+    }
+
+    [Fact]
     public void SileroRequiresTheVerifiedSingleFile()
     {
         CardManifest card = Manifest("silero-vad-16k_fp32.safetensors");

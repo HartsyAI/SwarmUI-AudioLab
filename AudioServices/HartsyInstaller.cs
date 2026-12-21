@@ -202,7 +202,7 @@ public static class HartsyInstaller
             foreach (CardFile file in manifest.Companions.Where(f => f.IsWeights).Append(manifest.Main))
             {
                 cancel.ThrowIfCancellationRequested();
-                string path = native ?? LocalPath(folder, file.RelativePath);
+                string path = native ?? NativeVocoder(root, provider.Id, modelId, file) ?? LocalPath(folder, file.RelativePath);
                 await FetchAsync(run, file, path).ConfigureAwait(false);
                 weightPaths[file.RelativePath] = path;
                 run.Used.Add(path);
@@ -466,6 +466,22 @@ public static class HartsyInstaller
             Logs.Debug($"[AudioLab] Hartsy request to '{url}' failed: {ex.Message}");
             return (HttpStatusCode.ServiceUnavailable, "");
         }
+    }
+
+    /// <summary>The IndexTTS 1.5 vocoder predates stand-in metadata. The engine accepts its published
+    /// safetensors filename directly in the model cache.</summary>
+    internal static string NativeVocoder(string root, string providerId, string modelId, CardFile file)
+    {
+        if (providerId != "indextts_tts" || modelId != "v1_5" || file.RelativePath != "bigvgan_generator.safetensors")
+        {
+            return null;
+        }
+        if (file.Sha256 != "a36d4f39522c111037e8d0706cfdb2866b40655666ec80f400928e651aca1c77")
+        {
+            throw new InvalidDataException("Unexpected IndexTTS 1.5 vocoder.");
+        }
+        string repo = AudioEngineBridge.GetWeightLocations(providerId, modelId).Single();
+        return LocalPath(root, Path.GetRelativePath(root, Path.Combine(repo, file.Name)));
     }
 
     /// <summary>ACE Flash ships the exact file pinned by the engine. Use its existing cache location
