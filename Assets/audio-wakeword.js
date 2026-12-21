@@ -125,7 +125,7 @@ const WakeWordUI = {
                     else if (result.error) {
                         fail(result.error);
                     }
-                }, 0, fail);
+                }, 0, fail, getRequiredElementById('wakeword_model_downloads'));
             };
             el.querySelector(target).appendChild(install);
         }
@@ -325,6 +325,7 @@ const WakeWordUI = {
             <div class="audiolab-cat-header"><span class="audiolab-cat-arrow">&#x2B9F;</span><span>${translate('Models')}</span></div>
             <div class="audiolab-cat-body audiolab-wake-body">
                 <div id="wakeword_models_body"><em>${translate('Loading…')}</em></div>
+                <div id="wakeword_model_downloads"></div>
             </div>
         </div>
 

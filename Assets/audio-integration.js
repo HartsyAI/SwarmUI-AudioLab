@@ -688,11 +688,11 @@ function audioLabShowProgress(initialLine) {
 
 /** Installs one model's weights via WebSocket with streaming progress. Resolves true on success,
  * false on error (so Download All can sequence and keep going). */
-function audioLabInstallSocket(route, args, callback, depth, failure) {
+function audioLabInstallSocket(route, args, callback, depth, failure, controls = document.getElementById('audiolab_install_progress')) {
     const cancel = document.createElement('button');
     cancel.className = 'basic-button';
     cancel.innerText = translate('Cancel') + ' ' + (args.model_id || args.provider_id);
-    document.getElementById('audiolab_install_progress')?.appendChild(cancel);
+    controls?.appendChild(cancel);
     makeWSRequest(route, args, data => {
         if (data.success) cancel.remove();
         callback(data);

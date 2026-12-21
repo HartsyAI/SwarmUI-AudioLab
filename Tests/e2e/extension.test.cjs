@@ -147,13 +147,20 @@ test('Generate works independently and a voice call survives tab changes', async
     let action = page.locator('.audiolab-vad-action button');
     assert.equal(await action.count(), 0);
     await page.evaluate(() => {
-        window.makeWSRequest = (route, args) => { window.vadRequest = { route, args }; };
+        window.makeWSRequest = (route, args, callback, depth, fail, opened) => {
+            window.vadRequest = { route, args };
+            opened({ readyState: WebSocket.OPEN, send: data => { window.wakeCancel = data; }, addEventListener() {} });
+        };
         WakeWordUI.renderModels({ can_install_wake_models: true });
-        document.querySelector('.audiolab-vad-action button').click();
+        document.getElementById('wakeword_root_group').classList.remove('collapsed');
     });
+    await action.click();
     assert.deepEqual(await page.evaluate(() => window.vadRequest), {
         route: 'AudioLabInstallEngine', args: { provider_id: 'wake', model_id: 'silero_vad' }
     });
+    await page.evaluate(() => WakeWordUI.renderModels({ can_install_wake_models: true }));
+    await page.getByRole('button', { name: 'Cancel silero_vad' }).click();
+    assert.equal(await page.evaluate(() => window.wakeCancel), 'cancel');
     await page.evaluate(() => document.querySelector('.audiolab-speaker-action button').click());
     assert.deepEqual(await page.evaluate(() => window.vadRequest.args), { provider_id: 'wake', model_id: 'campplus' });
     await page.evaluate(() => WakeWordUI.renderModels({ can_install_wake_models: true, vad_installed: true, speaker_installed: true }));
