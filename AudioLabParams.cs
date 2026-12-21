@@ -1370,8 +1370,8 @@ public static class AudioLabParams
 
         #region TTS — Kyutai TTS
         KyutaiTTSVoice = T2IParamTypes.Register<string>(new("Kyutai TTS Voice",
-            "Voice file path within the kyutai/tts-voices repo.\nFolders: expresso/ (emotive), ears/ (per-speaker emotion), vctk/ (speaker ids), voice-donations/ (named).\nExamples: expresso/ex03-ex01_happy_001_channel1_334s.wav, vctk/p225_023.wav, voice-donations/James.wav",
-            "expresso/ex03-ex01_happy_001_channel1_334s.wav",
+            "Installed Kyutai voice embedding. The Hartsy package includes the donated voice 0a67. Enter a different voice path only if you have installed its matching embedding.",
+            "voice-donations/0a67_enhanced.wav",
             OrderPriority: -5, Group: TTSGroup, FeatureFlag: "kyutaitts_tts_params"));
 
         #endregion

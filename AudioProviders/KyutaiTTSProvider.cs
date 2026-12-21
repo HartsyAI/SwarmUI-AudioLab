@@ -18,7 +18,6 @@ public sealed class KyutaiTTSProvider : IAudioProviderSource
         .WithModelClass("kyutaitts_tts", "Kyutai TTS")
         .AddFeatureFlag("audiolab_tts")
         .AddFeatureFlag("kyutaitts_tts_params")
-        .AddFeatureFlag("tts_voice_ref")
         // Real incremental generation (IStreamingTtsRunner, chunks arrive as the model generates them), not
         // AudioLab's own text-chunk-and-regenerate loop — see AudioEngineBridge.SupportsNativeStreaming, the
         // single source of truth this flag also drives.
@@ -36,7 +35,7 @@ public sealed class KyutaiTTSProvider : IAudioProviderSource
         {
             Id = "1.6b-en-fr",
             Name = "Kyutai TTS 1.6B",
-            Description = "1.8B params, English + French, streaming generation, voice conditioning from audio samples. ~200ms latency, 75x real-time on GPU.",
+            Description = "1.6B parameters, English and French. Streams speech using a precomputed voice embedding.",
             CacheRepo = "kyutai/tts-1.6b-en_fr",
             License = "CC-BY 4.0",
             EstimatedSize = "~4GB",
