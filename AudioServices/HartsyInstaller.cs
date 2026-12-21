@@ -112,10 +112,42 @@ public static class HartsyInstaller
     internal static bool IsSileroVad(CardManifest manifest) => manifest.Companions.Count == 0 && manifest.Main.Size == 1241300
         && manifest.Main.Sha256 == "c183e2cc3ddabda93bda98b21f3a7e7896517c38c7620b455b36a96606b648c5";
 
+    private const string SpeakerEncoderPath = "tts/funasr--campplus/campplus_cn_common.bin";
+    private const string SpeakerEncoderHash = "2089a30af23af6cf4fe9a4500e867c5bb5fcc0db4c99f5a47be9b859202e674f";
+
+    /// <summary>These published companions predate stand-in metadata. Share the pinned encoders and
+    /// vocoder, but keep each release's conditioning tensors in its own engine directory.</summary>
+    internal static string IndexTts2Target(string card, CardFile file)
+    {
+        bool v20 = card == HartsyRepacks.CardFor("indextts2_tts", "v2_0");
+        if (!v20 && card != HartsyRepacks.CardFor("indextts2_tts", "v2_5"))
+        {
+            return null;
+        }
+        string repo = v20 ? "tts/IndexTeam--IndexTTS-2" : "tts/IndexTeam--IndexTTS-2.5";
+        return (file.RelativePath, file.Sha256) switch
+        {
+            ("campplus_cn_common.safetensors", SpeakerEncoderHash)
+                => SpeakerEncoderPath,
+            ("w2v-bert-model.safetensors", "eb890c9660ed6e3414b6812e27257b8ce5454365d5490d3ad581ea60b93be043")
+                => "tts/facebook--w2v-bert-2.0/model.safetensors",
+            ("bigvgan_generator.safetensors", "de3b0a3247adb12a986831f7e4252c67c05ae06e4dece8c479d443f74b8228f8")
+                => "tts/nvidia--bigvgan_v2_22khz_80band_256x/bigvgan_generator.pt",
+            ("maskgct-semantic-codec.safetensors", "ec947271175d8cad75ec37e83aa487e27c97a0f72a303393772da5ffa84bddf2") when v20
+                => "tts/amphion--MaskGCT/semantic_codec/model.safetensors",
+            ("model.safetensors" or "config.json" or "tokenizer.json", _) => $"{repo}/qwen0.6bemo4-merge/{file.Name}",
+            ("feat1.safetensors" or "feat2.safetensors" or "wav2vec2bert_stats.safetensors", _)
+                => $"{repo}/{Path.GetFileNameWithoutExtension(file.Name)}.pt",
+            ("campplus_cn_common.safetensors" or "w2v-bert-model.safetensors" or "bigvgan_generator.safetensors" or "maskgct-semantic-codec.safetensors", _)
+                => throw new InvalidDataException($"Unexpected shared IndexTTS weight '{file.Name}'."),
+            _ => null
+        };
+    }
+
     /// <summary>Reuse the speaker encoder already distributed as a companion to both IndexTTS releases.</summary>
     internal static CardFile SpeakerEncoder(CardManifest manifest) => manifest.Companions.SingleOrDefault(file =>
         file.RelativePath == "campplus_cn_common.safetensors" && file.Size == 27833049
-        && file.Sha256 == "2089a30af23af6cf4fe9a4500e867c5bb5fcc0db4c99f5a47be9b859202e674f");
+        && file.Sha256 == SpeakerEncoderHash);
 
     /// <summary>Fetch just the selected native weight. Both models are public and require no account key.</summary>
     internal static async Task InstallWakeModelAsync(string id, CancellationToken cancel)
@@ -144,8 +176,7 @@ public static class HartsyInstaller
             {
                 file = SpeakerEncoder(manifest) ?? throw new InvalidDataException("The verified CAM++ encoder is missing from IndexTTS.");
                 string root = Path.GetFullPath(AudioConfiguration.ModelRoot);
-                string folder = AudioWeights.WeightsDirectory(AudioProviderRegistry.GetById("indextts2_tts"));
-                path = LocalPath(root, Path.GetRelativePath(root, Path.Combine(folder, HartsyFolder, file.Name)));
+                path = LocalPath(root, SpeakerEncoderPath);
             }
             else
             {
@@ -202,7 +233,8 @@ public static class HartsyInstaller
             foreach (CardFile file in manifest.Companions.Where(f => f.IsWeights).Append(manifest.Main))
             {
                 cancel.ThrowIfCancellationRequested();
-                string path = native ?? NativeVocoder(root, provider.Id, modelId, file) ?? LocalPath(folder, file.RelativePath);
+                string path = native ?? NativeVocoder(root, provider.Id, modelId, file)
+                    ?? (IndexTts2Target(card, file) is string target ? LocalPath(root, target) : LocalPath(folder, file.RelativePath));
                 await FetchAsync(run, file, path).ConfigureAwait(false);
                 weightPaths[file.RelativePath] = path;
                 run.Used.Add(path);
@@ -618,6 +650,10 @@ public static class HartsyInstaller
     /// root; empty when no weights in that folder declare a stand-in.</summary>
     internal static IReadOnlyList<string> SidecarTargets(CardManifest manifest, CardFile sidecar, Func<CardFile, IReadOnlyList<string>> declaredFor)
     {
+        if (IndexTts2Target(manifest.CardId, sidecar) is string classifier)
+        {
+            return [classifier];
+        }
         // CosyVoice shares the S3 generator with Chatterbox. Only its own Qwen vocabulary
         // belongs under BlankEN. WeText reads both languages from the audio root.
         if (manifest.CardId == HartsyRepacks.CardFor("cosyvoice_tts", "2-0.5b"))

@@ -11,6 +11,25 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 /// installed, and deciding where each file goes. Manifests are shaped like the live ones Hartsy serves.</summary>
 public class HartsyInstallerTests
 {
+    [Theory]
+    [InlineData("v2_0", "tts/IndexTeam--IndexTTS-2")]
+    [InlineData("v2_5", "tts/IndexTeam--IndexTTS-2.5")]
+    public void IndexTts2KeepsDifferentConditioningAndClassifierFilesInTheirOwnRepos(string model, string repo)
+    {
+        string card = HartsyRepacks.CardFor("indextts2_tts", model);
+        Assert.Equal($"{repo}/feat1.pt", HartsyInstaller.IndexTts2Target(card, Companion("feat1.safetensors")));
+        Assert.Equal($"{repo}/wav2vec2bert_stats.pt", HartsyInstaller.IndexTts2Target(card, Companion("wav2vec2bert_stats.safetensors")));
+        Assert.Equal($"{repo}/qwen0.6bemo4-merge/model.safetensors", HartsyInstaller.IndexTts2Target(card, Companion("model.safetensors")));
+        CardManifest manifest = Manifest("tts.safetensors") with { CardId = card };
+        Assert.Equal([$"{repo}/qwen0.6bemo4-merge/tokenizer.json"],
+            HartsyInstaller.SidecarTargets(manifest, Companion("tokenizer.json"), _ => []));
+        Assert.Null(HartsyInstaller.IndexTts2Target(card, Companion("s2mel.safetensors")));
+        Assert.Null(HartsyInstaller.IndexTts2Target("another-card", Companion("feat1.safetensors")));
+        CardFile encoder = Companion("campplus_cn_common.safetensors", "2089a30af23af6cf4fe9a4500e867c5bb5fcc0db4c99f5a47be9b859202e674f");
+        Assert.Equal("tts/funasr--campplus/campplus_cn_common.bin", HartsyInstaller.IndexTts2Target(card, encoder));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.IndexTts2Target(card, Companion(encoder.Name)));
+    }
+
     [Fact]
     public void IndexTtsVocoderUsesOnlyTheMatchingNativeCache()
     {
