@@ -15,7 +15,7 @@ public sealed class MiniMaxMusic3Provider : IAudioProviderSource
     /// <summary>Builds and returns the MiniMax Music 3 generation provider definition.</summary>
     public AudioProviderDefinition GetProvider() => AudioProviderDefinitionBuilder.Create()
         .WithId("minimax_music3")
-        .WithName("MiniMax Music 3")
+        .WithName("MiniMax-Music3")
         .WithCategory(AudioCategory.AudioGeneration)
         .WithModelPrefix("MiniMaxMusic3")
         .WithModelClass("minimax-music-3", "MiniMax Music 3")
@@ -35,14 +35,14 @@ public sealed class MiniMaxMusic3Provider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        Make("base", "MiniMax Music 3", null,
+        Make("base", "MiniMax-Music3", null,
             "8B autoregressive + 2.4B flow-matching, 44.1 kHz stereo, songs to six minutes. Full checkpoint "
             + "precision. This is the parity baseline and wants a 24GB card.", "~28GB", "~22GB"),
-        Make("q8", "MiniMax Music 3 Q8 (recommended)", "q8_0",
+        Make("q8", "MiniMax-Music3 Q8 (recommended)", "q8_0",
             "8B autoregressive + 2.4B flow-matching, 44.1 kHz stereo. Q8 language model, BF16 transformer, F16 KV "
             + "cache. Near-lossless and the practical default. Converted once to a local cache on first use.",
             "~28GB download / ~8GB cache", "~12GB", "minimax_music3/base"),
-        Make("q4", "MiniMax Music 3 Q4 (smallest)", "q4_k",
+        Make("q4", "MiniMax-Music3 Q4 (smallest)", "q4_k",
             "8B autoregressive + 2.4B flow-matching, 44.1 kHz stereo. Q4 language model, smallest and fastest with "
             + "some quality loss. Converted once to a local cache on first use.",
             "~28GB download / ~5GB cache", "~10GB", "minimax_music3/base"),
@@ -56,10 +56,10 @@ public sealed class MiniMaxMusic3Provider : IAudioProviderSource
         {
             Id = id,
             Name = name,
-            Description = description,
+            Description = description + " Requires a local tokenizer at music/MiniMaxAI--MiniMax-Music3/tokenizer/tokenizer.json under the audio models folder.",
             CacheRepo = $"{Repo}",
-            License = "CC-BY-NC-4.0",
-            EstimatedSize = size,
+            License = "MiniMax-Music3 Community License",
+            EstimatedSize = $"{size} (requires local tokenizer)",
             EstimatedVram = vram,
             EngineConfig = cfg,
             BackedByArtifact = backedBy,
