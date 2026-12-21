@@ -37,6 +37,26 @@ public class SwarmAudioPresetTests
         }
     }
 
+    [Theory]
+    [InlineData(null, "en_US-joe-medium")]
+    [InlineData("en_US-amy-medium", "en_US-amy-medium")]
+    public void PiperPresetUsesThePackagedVoiceUnlessOverridden(string voice, string expected)
+    {
+        AudioProviderDefinition provider = PiperProvider.Instance.GetProvider();
+        T2IParamInput input = new(null);
+        T2IPreset preset = new() { ParamMap = new() { ["piperspeed"] = "1.5" } };
+        if (voice is not null)
+        {
+            preset.ParamMap["pipervoice"] = voice;
+        }
+        preset.ApplyTo(input);
+        Dictionary<string, object> args = DynamicAudioBackend.BuildEngineArgs(input, provider, provider.Models.Single());
+        SpeechRequest request = AudioEngineRequests.Speech(args);
+        Assert.Equal(expected, request.Voice);
+        Assert.Equal(1.5, request.Speed);
+        Assert.Equal("en_US-joe-medium", args["__model_id"]);
+    }
+
     [Fact]
     public void KokoroPresetSetsVoiceAndSpeedOnTheSpeechRequest()
     {

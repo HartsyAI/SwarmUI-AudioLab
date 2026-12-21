@@ -1,3 +1,4 @@
+using Hartsy.Extensions.AudioLab.AudioServices;
 using Hartsy.Extensions.AudioLab.AudioServices.Voice;
 using SwarmUI.Media;
 using SwarmUI.Text2Image;
@@ -962,8 +963,8 @@ public static class AudioLabParams
 
         #region TTS — Piper
         PiperVoice = T2IParamTypes.Register<string>(new("Piper Voice",
-            "Piper voice. Each voice is a separate download, named language-speaker-quality.\nAll 37 English voices from the official VOICES.md are listed; higher quality is larger and slower.",
-            "en_US-amy-medium",
+            "The Piper package includes Joe (US English, medium). Other voices require matching local weights and configuration.",
+            AudioConfiguration.DefaultPiperVoice,
             GetValues: _ => [.. PiperVoices.Select(v => $"{v.Id}///{v.Label}")],
             OrderPriority: -5, Group: TTSGroup, FeatureFlag: "piper_tts_params"));
 

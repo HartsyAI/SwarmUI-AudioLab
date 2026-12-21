@@ -22,9 +22,9 @@ public class AudioConfigurationTests
     [InlineData("   ")]
     [InlineData("default")]
     [InlineData("DEFAULT")]
-    public void ResolveVoice_NoRealVoice_Piper_ReturnsTheEngineDefault(string requestedVoice)
+    public void ResolveVoice_NoRealVoice_Piper_ReturnsThePackageDefault(string requestedVoice)
     {
-        Assert.Equal("en_US-lessac-medium", AudioConfiguration.ResolveVoice(requestedVoice, "piper_tts"));
+        Assert.Equal("en_US-joe-medium", AudioConfiguration.ResolveVoice(requestedVoice, "piper_tts"));
     }
 
     [Theory]
@@ -32,7 +32,7 @@ public class AudioConfigurationTests
     [InlineData("PIPER_TTS")]
     public void ResolveVoice_ProviderIdIsCaseInsensitive(string providerId)
     {
-        Assert.Equal("en_US-lessac-medium", AudioConfiguration.ResolveVoice(null, providerId));
+        Assert.Equal("en_US-joe-medium", AudioConfiguration.ResolveVoice(null, providerId));
     }
 
     [Theory]

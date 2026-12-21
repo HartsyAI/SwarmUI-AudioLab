@@ -1833,7 +1833,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 break;
 
             case "piper_tts":
-                args["voice"] = input.Get(AudioLabParams.PiperVoice, "en_US-amy-medium");
+                args["voice"] = input.Get(AudioLabParams.PiperVoice, AudioConfiguration.DefaultPiperVoice);
                 args["speed"] = input.Get(AudioLabParams.PiperSpeed, 1.0);
                 break;
 

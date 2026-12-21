@@ -197,7 +197,7 @@ use `whisperwordtimestamps`. Only multilingual checkpoints take language and tra
 | NeuTTS Air | 1 | ~2GB (or CPU) | Apache 2.0 | per model |
 | Orpheus TTS | 1 | ~16GB | Apache 2.0 | per model |
 | Hurston-1 TTS | 1 | ~8GB | Apache 2.0 | per model |
-| Piper TTS | 1 | CPU only | MIT | local only |
+| Piper Joe Medium | 1 | CPU only | MIT | per model |
 | Pocket TTS | 1 | CPU (no GPU needed) | CC-BY-4.0 | per model |
 | Qwen3 TTS | 5 | ~4GB, ~8GB | Apache 2.0 | per model |
 | Spark-TTS | 1 | ~4GB | CC-BY-NC-SA-4.0 | per model |
@@ -282,8 +282,8 @@ The short version as of the most recent passes:
   turn, and give it roughly 5-20 seconds of speech worth of text; a short single sentence often comes back as
   non-speech rather than silence, confirmed as upstream Dia's own behavior (same input through the reference
   implementation fails the same way), not an engine bug.
-- **Some are gated on engine work** and refuse cleanly with a specific reason rather than failing at generation
-  time: Piper, Zonos, MeloTTS and CosyVoice each need front end pieces the engine does not have yet.
+- **Piper Joe Medium** runs on CPU. Install it from the model manager to get the US English voice and its configuration.
+  The Hartsy preset starts at normal speed. Piper Speed also applies to streamed speech.
 - **Music generation works** across ACE-Step, ACE Music V1 Flash, MusicGen, AudioGen, HeartLib, YuE and YuE2, though the large
   autoregressive models are slow on consumer cards. YuE2 shares only its name with YuE: it plans an editable ABC
   score from your style tags and lyrics, then renders it to 48 kHz stereo, and its weights are non-commercial.
@@ -461,7 +461,7 @@ What is pinned per call and what is yours to pick:
 - **What hears you and what speaks are yours to pick**, from the models that work as a live call: **Hears you** is
   Whisper tiny.en, base.en, small.en (the default), medium.en, Distil-Whisper large v3.5, or Moonshine tiny or base;
   **Speaks with** is Kokoro (54 voices, the default engine and voice) or Piper (the English voices, light enough for a
-  CPU; each Piper voice needs its own local model and configuration). The `.en` Whisper sizes, Distil-Whisper and Moonshine hear English;
+  CPU. Joe comes with the Piper package. Other voices need their own local weights and configuration). The `.en` Whisper sizes, Distil-Whisper and Moonshine hear English;
   the four multilingual Whisper sizes (tiny, base, small, medium) hear the **Language** you pick (36 common ones, from
   Whisper's 99). The speech engine speaks its voice's language, so pick a voice to match; the tab says so when the
   language is not English. A call uses one recognizer, one language and one speech
@@ -667,8 +667,6 @@ Known and planned, so you can tell missing from broken:
 
 - **RealtimeSTT** needs a C# engine implementation.
 - **AuK editing.** Only AuK text-to-speech ships; a separate AuK editing provider is not built yet.
-- **Engine side gates.** Piper, Zonos, MeloTTS and CosyVoice are wired up and waiting on front end pieces from the
-  engine. They light up on their own once those land.
 - **Voice cloning for a few engines** (Chatterbox, Fish Speech, NeuTTS, Spark-TTS) is waiting on encoder support; the
   default voice works meanwhile. Fish Speech refuses a reference clip rather than ignoring it.
 - **Performance.** The large autoregressive music models are slow on consumer GPUs and are an active optimization

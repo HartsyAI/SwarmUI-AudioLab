@@ -185,9 +185,7 @@ public static class HartsyRepacks
         },
         ["piper_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            // One voice (en_US lessac medium) as a bare .onnx with no stand-in path, so the installer cannot place
-            // the package. Existing local voices remain usable.
-            ["default"] = "da49c57a-7d01-4f5a-9a11-ec60e2b3ba5d", // Piper TTS
+            [AudioConfiguration.DefaultPiperVoice] = "48a4296b-bb30-4a69-ac23-4321af001460", // Joe medium
         },
         ["pockettts_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -312,7 +310,6 @@ public static class HartsyRepacks
     /// <summary>Why a model is local-only. Never substitute another variant's files.</summary>
     public static string InstallIssue(string providerId, string modelId) => providerId switch
     {
-        "piper_tts" => "Hartsy has no verified voice and configuration pair for this Piper voice.",
         "rvc_clone" => "Supply a local RVC voice checkpoint. Shared encoders alone cannot supply a voice.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
         _ => null,

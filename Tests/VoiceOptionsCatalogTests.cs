@@ -66,7 +66,7 @@ public class VoiceOptionsCatalogTests
         Assert.Equal("af_heart", kokoro["default_voice"].ToString());
         Assert.Equal(AudioLabParams.KokoroVoices.Count, ((JArray)kokoro["voices"]).Count);
         JToken piper = engines.First(e => e["engine"].ToString() == "piper");
-        Assert.Equal("en_US-lessac-medium", piper["default_voice"].ToString());
+        Assert.Equal("en_US-joe-medium", piper["default_voice"].ToString());
         Assert.Equal(AudioLabParams.PiperVoices.Length, ((JArray)piper["voices"]).Count);
         Assert.Equal("piper_tts", piper["provider_id"].ToString());
     }
