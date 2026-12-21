@@ -332,9 +332,10 @@ Its UI sits on the backend card, but the listener itself is not a backend and do
 lifecycle: restarting or disabling the Audio Backend leaves the listener running. It holds its own small CPU
 models, so it neither takes the shared generation lock nor competes for VRAM with audio generation.
 
-The Wake Word section checks for the local backbone, trained heads, Silero VAD and RNNoise.
-Keep your existing files, including trained heads and speaker profiles. These assets and the CAM++ speaker
-model have no verified Hartsy installer yet. Training also requires local speech models.
+In **Wake Word**, use **Install from Hartsy** for Silero VAD or the optional CAM++ speaker encoder.
+CAM++ shares one file with IndexTTS. Installing it here downloads only the encoder. You need both
+backend and wake word management permissions. Keep the backbone, trained heads, RNNoise and
+speaker profiles on disk. Training also requires local speech models.
 
 ### Satellites
 
@@ -464,7 +465,7 @@ What is pinned per call and what is yours to pick:
   language is not English. A call uses one recognizer, one language and one speech
   model, shared by every concurrent call on this server (`HartsyInference.Voice`'s own model set, loaded once and
   kept warm). Choosing a different recognizer, engine or voice while another call is using the loaded ones gets you a
-  notice instead of a switch -- the model set is rebuilt only once every call using the old ones has ended. Install the speech models before calling. The English-only Whisper variants require local files. Other speech models (the cloning and music-style ones) are left
+  notice instead of a switch -- the model set is rebuilt only once every call using the old ones has ended. Install Whisper in Audio Backend and Silero VAD in Wake Word before calling. Other speech models (the cloning and music-style ones) are left
   out: they need a reference clip or are too slow to answer a sentence at a time.
 - **The language model is yours to pick** per call: an LLMAssistant model and, optionally, a specific assistant
   id and a system prompt override.

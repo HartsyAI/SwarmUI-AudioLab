@@ -11,6 +11,26 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 /// installed, and deciding where each file goes. Manifests are shaped like the live ones Hartsy serves.</summary>
 public class HartsyInstallerTests
 {
+    [Fact]
+    public void SileroRequiresTheVerifiedSingleFile()
+    {
+        CardManifest card = Manifest("silero-vad-16k_fp32.safetensors");
+        CardFile main = card.Main with { Sha256 = "c183e2cc3ddabda93bda98b21f3a7e7896517c38c7620b455b36a96606b648c5", Size = 1241300 };
+        Assert.True(HartsyInstaller.IsSileroVad(card with { Main = main }));
+        Assert.False(HartsyInstaller.IsSileroVad(card with { Main = main with { Size = 12 } }));
+        Assert.False(HartsyInstaller.IsSileroVad(card with { Main = main with { Sha256 = card.Main.Sha256 } }));
+        Assert.False(HartsyInstaller.IsSileroVad(card with { Main = main, Companions = [Companion("extra")] }));
+    }
+
+    [Fact]
+    public void SpeakerDownloadSelectsJustTheVerifiedSharedEncoder()
+    {
+        CardFile encoder = Companion("campplus_cn_common.safetensors", "2089a30af23af6cf4fe9a4500e867c5bb5fcc0db4c99f5a47be9b859202e674f") with { Size = 27833049 };
+        Assert.Same(encoder, HartsyInstaller.SpeakerEncoder(Manifest("tts.safetensors", Companion("codec.safetensors"), encoder)));
+        Assert.Null(HartsyInstaller.SpeakerEncoder(Manifest("tts.safetensors", encoder with { Sha256 = new string('0', 64) })));
+        Assert.Null(HartsyInstaller.SpeakerEncoder(Manifest("tts.safetensors", encoder with { RelativePath = "other.safetensors" })));
+    }
+
     private static CardFile Companion(string path, string sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") => new(path, 10, sha, $"/download/{Guid.NewGuid()}?type=companion", "completed");
 
     private static CardManifest Manifest(string mainPath, params CardFile[] companions)

@@ -578,7 +578,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
             parts.push(translate('The agent speaks in its voice\'s language: pick a voice that speaks') + ' ' + els.language.selectedOptions[0].text + '.');
         }
         if (parts.length) {
-            parts.push(translate('Install speech models in Audio Backend before calling. English-only Whisper, Piper and Silero VAD require local files.'));
+            parts.push(translate('Install speech models in Audio Backend and Silero VAD in Wake Word before calling. Piper requires local files.'));
         }
         els.engineNote.textContent = parts.join(' ');
         els.engineNote.hidden = parts.length === 0;

@@ -97,9 +97,38 @@ const WakeWordUI = {
         const status = available => available ? translate('Installed') : translate('Missing');
         el.innerHTML = `<div>${translate('Wake backbone')} — ${status(data.backbone_installed)}</div>
             <div>${translate('Wake words')} — ${escapeHtml(heads.join(', ') || translate('None'))}</div>
-            <div>Silero VAD — ${status(data.vad_installed)}</div>
+            <div>Silero VAD — ${status(data.vad_installed)} <span class="audiolab-vad-action"></span></div>
+            <div>CAM++ — ${status(data.speaker_installed)} <span class="audiolab-speaker-action"></span></div>
             <div>RNNoise — ${status(data.denoiser_available)}</div>
-            <div class="audiolab-wake-hint">${translate('Local files only until verified Hartsy packages are available.')} <code>${escapeHtml(data.model_root || '')}</code></div>`;
+            <div class="audiolab-wake-hint">${translate('Wake model folder')} <code>${escapeHtml(data.model_root || '')}</code></div>`;
+        if (!data.can_install_wake_models) {
+            return;
+        }
+        for (let [id, installed, target] of [['silero_vad', data.vad_installed, '.audiolab-vad-action'], ['campplus', data.speaker_installed, '.audiolab-speaker-action']]) {
+            if (installed) {
+                continue;
+            }
+            let install = document.createElement('button');
+            install.type = 'button';
+            install.className = 'basic-button';
+            install.textContent = translate('Install from Hartsy');
+            install.onclick = () => {
+                install.disabled = true;
+                let fail = message => {
+                    install.disabled = false;
+                    showError(message);
+                };
+                audioLabInstallSocket('AudioLabInstallEngine', { provider_id: 'wake', model_id: id }, result => {
+                    if (result.success) {
+                        this.refreshStatus();
+                    }
+                    else if (result.error) {
+                        fail(result.error);
+                    }
+                }, 0, fail);
+            };
+            el.querySelector(target).appendChild(install);
+        }
     },
 
     /// Distinguishes "off" from "on but the weights were never produced" -- the second runs unsuppressed and

@@ -140,6 +140,25 @@ test('Generate works independently and a voice call survives tab changes', async
         };
         WakeWordUI.refreshSettings();
     });
+    await page.evaluate(() => {
+        window.escapeHtml = text => text;
+        WakeWordUI.renderModels({ can_install_wake_models: false });
+    });
+    let action = page.locator('.audiolab-vad-action button');
+    assert.equal(await action.count(), 0);
+    await page.evaluate(() => {
+        window.makeWSRequest = (route, args) => { window.vadRequest = { route, args }; };
+        WakeWordUI.renderModels({ can_install_wake_models: true });
+        document.querySelector('.audiolab-vad-action button').click();
+    });
+    assert.deepEqual(await page.evaluate(() => window.vadRequest), {
+        route: 'AudioLabInstallEngine', args: { provider_id: 'wake', model_id: 'silero_vad' }
+    });
+    await page.evaluate(() => document.querySelector('.audiolab-speaker-action button').click());
+    assert.deepEqual(await page.evaluate(() => window.vadRequest.args), { provider_id: 'wake', model_id: 'campplus' });
+    await page.evaluate(() => WakeWordUI.renderModels({ can_install_wake_models: true, vad_installed: true, speaker_installed: true }));
+    assert.equal(await page.locator('.audiolab-speaker-action button').count(), 0);
+    assert.equal(await action.count(), 0);
     let wake = page.locator('#wakeword_swarm_preset');
     await wake.evaluate(select => {
         select.value = 'Short pauses';
