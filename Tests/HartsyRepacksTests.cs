@@ -74,12 +74,12 @@ public class HartsyRepacksTests
     }
 
     [Fact]
-    public void WhisperLargeV3AndTurbo_AreWithheld_UntilTheirCardsCarryTheirOwnSidecars()
+    public void WhisperTurbo_UsesItsOwnCard_WhileLargeV3IsWithheld()
     {
+        Assert.Equal("40cc4db8-2cc0-4e47-a162-8388e51ac554", HartsyRepacks.CardFor("whisper_stt", "turbo"));
+        Assert.Null(HartsyRepacks.PackageIssue("whisper_stt", "turbo"));
         Assert.Null(HartsyRepacks.CardFor("whisper_stt", "large-v3"));
-        Assert.Null(HartsyRepacks.CardFor("whisper_stt", "turbo"));
         Assert.Contains("whisper_stt/large-v3", HartsyRepacks.PendingUpload);
-        Assert.Contains("whisper_stt/turbo", HartsyRepacks.PendingUpload);
     }
 
     [Fact]
