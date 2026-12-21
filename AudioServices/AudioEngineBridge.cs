@@ -530,19 +530,20 @@ public static class AudioEngineBridge
     /// checkpoints the resolved local path is attached too, because AudioLab installs them under
     /// <c>{Models}/audio/{category}/{ModelPrefix}</c> ("AceStep", "RVC", …) while the Engine's own convention is
     /// its lowercase family id — on a case-sensitive filesystem those differ, so the path must be explicit.</summary>
-    private static ModelSpec BuildSpec(string providerId, AudioEngineBinding binding, IReadOnlyDictionary<string, object> args)
+    internal static ModelSpec BuildSpec(string providerId, AudioEngineBinding binding, IReadOnlyDictionary<string, object> args)
     {
         string modelId = AudioIo.Str(args, "__model_id");
         string token = string.IsNullOrEmpty(modelId) ? binding.EngineId : $"{binding.EngineId}:{modelId}";
         return new ModelSpec
         {
             Requested = token,
-            // The audio services key off the token and local path only; Modality is carried for diagnostics, so
-            // voice-conversion and effects (which have no Modality of their own) ride under Speech.
+            // ModelPrefetch uses this to choose a catalog, even during offline install verification.
             Modality = binding.Service switch
             {
                 AudioEngineService.Transcribe => Modality.Transcribe,
                 AudioEngineService.Music => Modality.Music,
+                AudioEngineService.Separate or AudioEngineService.Enhance => Modality.Fx,
+                AudioEngineService.VoiceConversion => Modality.VoiceConvert,
                 _ => Modality.Speech,
             },
             LocalPath = binding.ManagesOwnWeights ? null : ResolvePlacedCheckpoint(providerId, modelId),

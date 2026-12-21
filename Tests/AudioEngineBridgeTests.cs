@@ -1,6 +1,8 @@
 using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
+using HartsyInference.Engine;
+using HartsyInference.Engine.Dispatch;
 using HartsyInference.Engine.Requests;
 using Xunit;
 
@@ -11,6 +13,22 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 /// model weights.</summary>
 public class AudioEngineBridgeTests
 {
+    [Theory]
+    [InlineData(AudioEngineService.Separate, "demucs", Modality.Fx)]
+    [InlineData(AudioEngineService.Enhance, "resemble-enhance", Modality.Fx)]
+    [InlineData(AudioEngineService.VoiceConversion, "openvoice", Modality.VoiceConvert)]
+    [InlineData(AudioEngineService.Speech, "kokoro", Modality.Speech)]
+    [InlineData(AudioEngineService.Duplex, "haru", Modality.Speech)]
+    [InlineData(AudioEngineService.Music, "acestep", Modality.Music)]
+    [InlineData(AudioEngineService.Transcribe, "whisper", Modality.Transcribe)]
+    public void InstallVerificationUsesTheCorrectCatalog(AudioEngineService service, string id, Modality modality)
+    {
+        AudioEngineBinding binding = new(id, service, true);
+        ModelSpec spec = AudioEngineBridge.BuildSpec(id, binding, new Dictionary<string, object> { ["__model_id"] = "variant" });
+        Assert.Equal(modality, spec.Modality);
+        Assert.Equal(id + ":variant", spec.Requested);
+    }
+
     [Fact]
     public void KokoroProvider_DeclaresTtsStreamingFlag()
     {
