@@ -336,8 +336,6 @@ internal sealed class SatelliteTurnRunner
         Dictionary<string, object> args = new()
         {
             ["text"] = reply,
-            // No per-turn voice override exists here, so this always resolves the provider's own default --
-            // Piper's being the Engine's "en_US-lessac-medium" (see AudioConfiguration.ResolveVoice).
             ["voice"] = AudioConfiguration.ResolveVoice(null, provider.Id),
             ["language"] = AudioConfiguration.DefaultLanguage,
             ["volume"] = 1.0,

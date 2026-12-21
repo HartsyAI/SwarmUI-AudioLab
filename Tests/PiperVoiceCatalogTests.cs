@@ -9,7 +9,7 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 /// (<c>PiperPipeline.VoiceRepoPath</c>, not reachable from here -- it's `private` in a different package) is:
 ///
 /// <code>
-/// // "en_US-lessac-medium" -&gt; "en/en_US/lessac/medium/en_US-lessac-medium"
+/// // "en_US-joe-medium" -&gt; "en/en_US/joe/medium/en_US-joe-medium"
 /// string[] dash = voiceId.Split('-');
 /// string locale = dash[0];            // en_US
 /// string lang = locale.Split('_')[0]; // en
@@ -89,11 +89,9 @@ public class PiperVoiceCatalogTests
     }
 
     [Fact]
-    public void PiperVoices_EngineDefaultVoice_IsInTheListedCatalog()
+    public void PiperVoices_PackageDefaultVoice_IsInTheListedCatalog()
     {
-        // AudioConfiguration.DefaultPiperVoice ("en_US-lessac-medium") is what an unparameterised request now
-        // gets; it must be a real, listed voice, not just a plausible-looking string.
-        Assert.Contains("en_US-lessac-medium", AudioLabParams.PiperVoices.Select(v => v.Id));
+        Assert.Contains(AudioServices.AudioConfiguration.DefaultPiperVoice, AudioLabParams.PiperVoices.Select(v => v.Id));
     }
 
     public static IEnumerable<object[]> AllVoiceIds() =>

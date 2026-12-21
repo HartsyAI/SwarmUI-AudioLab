@@ -80,7 +80,7 @@ public class VoiceEngineCatalogTests
     public void KeyFor_EngineWithNoVoice_UsesThatEnginesDefault()
     {
         VoiceSessionStartRequest start = new("m", null, null, null, true, 16000, null, "piper");
-        Assert.Equal("piper:en_US-lessac-medium", VoiceEngineCatalog.KeyFor(start).Tts);
+        Assert.Equal("piper:en_US-joe-medium", VoiceEngineCatalog.KeyFor(start).Tts);
     }
 
     [Fact]

@@ -13,10 +13,6 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 /// admission from real files and sidecars rather than from a running host.</summary>
 public class AudioFileBackedTests
 {
-    /// <summary>The one carded provider that stays unflipped: its card has no identity and cannot be placed, so the
-    /// engine fetches its voices itself and an identity-driven listing would hide every one of them.</summary>
-    private const string UnplaceableProvider = "piper_tts";
-
     [Fact]
     public void AceFlash_AdoptsTheNativeCheckpointWithoutChangingItsBytes()
     {
@@ -46,7 +42,6 @@ public class AudioFileBackedTests
     public void FileBacked_IsSetOnEveryCardedProvider_AndOnNoOther()
     {
         HashSet<string> carded = [.. HartsyRepacks.All().Select(r => r.ProviderId)];
-        carded.Remove(UnplaceableProvider);
         HashSet<string> fileBacked = [.. AudioProviderRegistry.All
             .Where(p => p.FileBacked)
             .Select(p => p.Id)];
