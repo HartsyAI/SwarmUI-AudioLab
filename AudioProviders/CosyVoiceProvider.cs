@@ -20,7 +20,7 @@ public sealed class CosyVoiceProvider : IAudioProviderSource
         .AddFeatureFlag("cosyvoice_tts_params")
         .AddFeatureFlag("tts_voice_ref")
         // Real incremental generation (IStreamingTtsRunner, chunks arrive as the model generates them), not
-        // AudioLab's own text-chunk-and-regenerate loop — see AudioEngineBridge.SupportsNativeStreaming, the
+        // AudioLab's own text-chunk-and-regenerate loop â€” see AudioEngineBridge.SupportsNativeStreaming, the
         // single source of truth this flag also drives. CosyVoicePipeline.SynthesizeStream ships with one
         // known, quantified, accepted quality limitation (see CosyVoiceFlow.InferenceGrowingWindowed's doc
         // comment) -- real, not silent, but not blocking.
@@ -34,7 +34,7 @@ public sealed class CosyVoiceProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "2-0.5b", Name = "CosyVoice2 0.5B", Description = "Streaming TTS with ultra-low latency, multilingual", CacheRepo = "FunAudioLLM/CosyVoice2-0.5B", License = "Apache 2.0", EstimatedSize = "~2GB", EstimatedVram = "~8GB", EngineConfig = new() { ["model_name"] = "FunAudioLLM/CosyVoice2-0.5B" } }
+        new() { Id = "2-0.5b", Name = "CosyVoice2 0.5B", Description = "Streaming TTS with ultra-low latency, multilingual", CacheRepo = "FunAudioLLM/CosyVoice2-0.5B", License = "Apache 2.0", EstimatedSize = "~4.2GB", EstimatedVram = "~8GB", EngineConfig = new() { ["model_name"] = "FunAudioLLM/CosyVoice2-0.5B" } }
     ];
 
     #endregion

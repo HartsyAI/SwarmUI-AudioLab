@@ -3,7 +3,7 @@ using Hartsy.Extensions.AudioLab.WebAPI.Models;
 
 namespace Hartsy.Extensions.AudioLab.AudioProviders;
 
-/// <summary>Demucs provider — Meta's audio source separation (vocals, drums, bass, other).</summary>
+/// <summary>Demucs provider â€” Meta's audio source separation (vocals, drums, bass, other).</summary>
 public sealed class DemucsProvider : IAudioProviderSource
 {
     /// <summary>Singleton instance of the Demucs provider.</summary>
@@ -30,8 +30,8 @@ public sealed class DemucsProvider : IAudioProviderSource
     // installable here but could never load.
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "htdemucs", Name = "HTDemucs", Description = "Hybrid Transformer Demucs, best quality 4-stem separation", License = "MIT", EstimatedSize = "~80MB", EstimatedVram = "~2GB", EngineConfig = new() { ["model_name"] = "htdemucs" } },
-        new() { Id = "htdemucs_6s", Name = "HTDemucs 6-Stem", Description = "6-stem separation (vocals, drums, bass, guitar, piano, other)", License = "MIT", EstimatedSize = "~80MB", EstimatedVram = "~2GB", EngineConfig = new() { ["model_name"] = "htdemucs_6s" } }
+        new() { Id = "htdemucs", Name = "HTDemucs", Description = "Hybrid Transformer Demucs, best quality 4-stem separation", License = "MIT", EstimatedSize = "~84MB", EstimatedVram = "~2GB", EngineConfig = new() { ["model_name"] = "htdemucs" } },
+        new() { Id = "htdemucs_6s", Name = "HTDemucs 6-Stem", Description = "6-stem separation (vocals, drums, bass, guitar, piano, other)", License = "MIT", EstimatedSize = "~55MB", EstimatedVram = "~2GB", EngineConfig = new() { ["model_name"] = "htdemucs_6s" } }
     ];
 
     #endregion
