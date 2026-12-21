@@ -2059,9 +2059,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 string aceSrcAudio = GetBase64Audio(input, AudioLabParams.ACESourceAudio);
                 if (!string.IsNullOrEmpty(aceSrcAudio))
                     args["src_audio"] = aceSrcAudio;
-                string aceRefAudio = GetBase64Audio(input, AudioLabParams.ACEReferenceAudio);
-                if (!string.IsNullOrEmpty(aceRefAudio))
-                    args["reference_audio"] = aceRefAudio;
                 args["repaint_start"] = input.Get(AudioLabParams.RepaintStart, 0.0);
                 args["repaint_end"] = input.Get(AudioLabParams.RepaintEnd, -1.0);
                 args["cover_strength"] = input.Get(AudioLabParams.CoverStrength, 1.0);
@@ -2070,6 +2067,11 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
 
             case "yue_music":
+                string yueReference = GetBase64Audio(input, AudioLabParams.YuEReferenceAudio);
+                if (!string.IsNullOrEmpty(yueReference))
+                {
+                    args["yue_reference_audio"] = yueReference;
+                }
                 // Core's convention (Prompt = lyrics, Text2Audio Style = genre), as for HeartLib; a workflow that sets
                 // YuE Lyrics keeps the old meaning, Prompt as genre. EncodeStage1Prompt(genre, prompt) consumes them.
                 if (input.TryGet(AudioLabParams.YuELyrics, out string yueLy) && !string.IsNullOrWhiteSpace(yueLy))
@@ -2083,14 +2085,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     args["prompt"] = input.Get(T2IParamTypes.Prompt, "");
                     args["genre"] = input.Get(T2IParamTypes.Text2AudioStyle, "");
                 }
-                args["max_new_tokens"] = input.Get(AudioLabParams.YuEMaxTokens, 3000);
-                args["quantization"] = input.Get(AudioLabParams.YuEQuantization, "fp16");
                 args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
-                args["stage2_batch_size"] = input.Get(AudioLabParams.YuEStage2BatchSize, 4);
                 args["temperature"] = input.Get(AudioLabParams.YuETemperature, 0.9);
                 args["top_p"] = input.Get(AudioLabParams.YuETopP, 0.93);
                 args["repetition_penalty"] = input.Get(AudioLabParams.YuERepetitionPenalty, 1.2);
-                args["run_n_segments"] = input.Get(AudioLabParams.YuESegments, 2);
                 break;
 
             case "yue2_music":

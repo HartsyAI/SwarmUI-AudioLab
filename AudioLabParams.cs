@@ -547,8 +547,6 @@ public static class AudioLabParams
     public static T2IRegisteredParam<string> ACETaskType;
     /// <summary>Source audio for ACE-Step cover/repaint/extract/lego/complete tasks. Feature flag: <c>acestep_task_params</c>.</summary>
     public static T2IRegisteredParam<AudioFile> ACESourceAudio;
-    /// <summary>Style/timbre reference audio for ACE-Step. Feature flag: <c>acestep_task_params</c>.</summary>
-    public static T2IRegisteredParam<AudioFile> ACEReferenceAudio;
     /// <summary>Repaint start time in seconds for ACE-Step. Feature flag: <c>acestep_task_params</c>.</summary>
     public static T2IRegisteredParam<double> RepaintStart;
     /// <summary>Repaint end time in seconds for ACE-Step. Feature flag: <c>acestep_task_params</c>.</summary>
@@ -599,22 +597,16 @@ public static class AudioLabParams
 
     #region Music — YuE (flag: yue_music_params)
 
+    /// <summary>Optional reference clip for the YuE audio prompt. Feature flag: <c>yue_music_params</c>.</summary>
+    public static T2IRegisteredParam<AudioFile> YuEReferenceAudio;
     /// <summary>Song lyrics with [verse]/[chorus] section markers for YuE. Feature flag: <c>yue_music_params</c>.</summary>
     public static T2IRegisteredParam<string> YuELyrics;
-    /// <summary>Max new tokens for Stage-1 generation (controls output length). Feature flag: <c>yue_music_params</c>.</summary>
-    public static T2IRegisteredParam<int> YuEMaxTokens;
-    /// <summary>Quantization mode for YuE Stage-1 model. Feature flag: <c>yue_music_params</c>.</summary>
-    public static T2IRegisteredParam<string> YuEQuantization;
-    /// <summary>Stage-2 batch size (lower = less VRAM). Feature flag: <c>yue_music_params</c>.</summary>
-    public static T2IRegisteredParam<int> YuEStage2BatchSize;
     /// <summary>Sampling temperature for YuE generation. Feature flag: <c>yue_music_params</c>.</summary>
     public static T2IRegisteredParam<double> YuETemperature;
     /// <summary>Nucleus sampling threshold for YuE. Feature flag: <c>yue_music_params</c>.</summary>
     public static T2IRegisteredParam<double> YuETopP;
     /// <summary>Repetition penalty for YuE token generation. Feature flag: <c>yue_music_params</c>.</summary>
     public static T2IRegisteredParam<double> YuERepetitionPenalty;
-    /// <summary>Number of lyric segments to generate for YuE. Feature flag: <c>yue_music_params</c>.</summary>
-    public static T2IRegisteredParam<int> YuESegments;
 
     #endregion
 
@@ -1659,11 +1651,6 @@ public static class AudioLabParams
             null,
             OrderPriority: -9, Group: AudioGenGroup, FeatureFlag: "acestep_task_params"));
 
-        ACEReferenceAudio = T2IParamTypes.Register<AudioFile>(new("Style Reference Audio",
-            "Optional style/timbre reference audio.\nThe generated music will match the style of this reference.",
-            null,
-            OrderPriority: -8, Group: AudioGenGroup, FeatureFlag: "acestep_task_params"));
-
         RepaintStart = T2IParamTypes.Register<double>(new("Repaint Start",
             "Start time in seconds for repaint task.\nThe section from this point will be regenerated.",
             "0.0",
@@ -1751,6 +1738,11 @@ public static class AudioLabParams
         #endregion
 
         #region Music — YuE
+        YuEReferenceAudio = T2IParamTypes.Register<AudioFile>(new("Style Reference Audio",
+            "Optional music clip for YuE to use as a style prompt. Select an In-Context Learning checkpoint for reference-guided songs.",
+            null,
+            OrderPriority: -8, Group: AudioGenGroup, FeatureFlag: "yue_music_params"));
+
         YuELyrics = T2IParamTypes.Register<string>(new("YuE Lyrics",
             "Song lyrics for YuE. Structure them with SECTION MARKERS. Each becomes its own generated segment:\n"
             + "  [verse] [chorus] [bridge] [intro] [outro]\n"
@@ -1764,24 +1756,6 @@ public static class AudioLabParams
             "",
             ViewType: ParamViewType.PROMPT,
             OrderPriority: -9, Group: AudioGenGroup, FeatureFlag: "yue_music_params"));
-
-        YuEMaxTokens = T2IParamTypes.Register<int>(new("Max Tokens",
-            "Maximum new tokens for Stage-1 generation.\nControls output length. Higher = longer songs but slower.\n3000 ≈ ~30s of audio.",
-            "3000",
-            Min: 1000, Max: 12000, Step: 500, ViewType: ParamViewType.SLIDER,
-            OrderPriority: -8, Group: AudioGenGroup, FeatureFlag: "yue_music_params", IsAdvanced: true));
-
-        YuEQuantization = T2IParamTypes.Register<string>(new("Quantization",
-            "Weight quantization for the Stage-1 LM.\nThis is a HartsyInference engine feature, not an upstream YuE flag.",
-            "fp16",
-            GetValues: _ => ["fp16///FP16 (Best Quality)", "8bit///8-bit (Balanced)", "4bit///4-bit (Low VRAM)"],
-            OrderPriority: -7, Group: AudioGenGroup, FeatureFlag: "yue_music_params", IsAdvanced: true));
-
-        YuEStage2BatchSize = T2IParamTypes.Register<int>(new("Stage-2 Batch Size",
-            "Batch size for Stage-2 refinement.\nLower = less VRAM but slower. Higher = faster but more VRAM.\nProcesses in 6-second chunks.",
-            "4",
-            Min: 1, Max: 32, Step: 1, ViewType: ParamViewType.SLIDER,
-            OrderPriority: -5, Group: AudioGenGroup, FeatureFlag: "yue_music_params", IsAdvanced: true));
 
         YuETemperature = T2IParamTypes.Register<double>(new("YuE Temperature",
             "Sampling temperature for music generation.\nHigher = more creative/varied. Lower = more predictable.",
@@ -1800,12 +1774,6 @@ public static class AudioLabParams
             "1.1",
             Min: 1.0, Max: 2.0, Step: 0.05, ViewType: ParamViewType.SLIDER,
             OrderPriority: -2, Group: AudioGenGroup, FeatureFlag: "yue_music_params", IsAdvanced: true));
-
-        YuESegments = T2IParamTypes.Register<int>(new("Segments",
-            "Number of lyric segments to generate.\nMore segments = longer song. 0 = generate all segments from lyrics.",
-            "2",
-            Min: 0, Max: 10, Step: 1, ViewType: ParamViewType.SLIDER,
-            OrderPriority: -1, Group: AudioGenGroup, FeatureFlag: "yue_music_params", IsAdvanced: true));
 
         #endregion
 
