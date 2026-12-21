@@ -1,5 +1,6 @@
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
+using Hartsy.Extensions.AudioLab.AudioServices.Voice;
 using Xunit;
 
 namespace Hartsy.Extensions.AudioLab.Tests;
@@ -73,13 +74,29 @@ public class HartsyRepacksTests
         Assert.Equal("kokoro_tts", HartsyRepacks.FolderOwner("kokoro_tts"));
     }
 
-    [Fact]
-    public void WhisperTurbo_UsesItsOwnCard_WhileLargeV3IsWithheld()
+    [Theory]
+    [InlineData("large-v3", "e9e78570-f4d9-4c66-a32b-46767e1cab86")]
+    [InlineData("turbo", "40cc4db8-2cc0-4e47-a162-8388e51ac554")]
+    public void WhisperV3_UsesTheCorrectPackage(string model, string card)
     {
-        Assert.Equal("40cc4db8-2cc0-4e47-a162-8388e51ac554", HartsyRepacks.CardFor("whisper_stt", "turbo"));
-        Assert.Null(HartsyRepacks.PackageIssue("whisper_stt", "turbo"));
-        Assert.Null(HartsyRepacks.CardFor("whisper_stt", "large-v3"));
-        Assert.Contains("whisper_stt/large-v3", HartsyRepacks.PendingUpload);
+        Assert.Equal(card, HartsyRepacks.CardFor("whisper_stt", model));
+        Assert.Null(HartsyRepacks.PackageIssue("whisper_stt", model));
+    }
+
+    [Fact]
+    public void VoiceAgentWhisperChoices_HaveDistinctInstallableCheckpoints()
+    {
+        AudioProviderDefinition whisper = AudioProviderRegistry.GetById("whisper_stt");
+        HashSet<string> cards = [];
+        foreach (SttChoice choice in VoiceEngineCatalog.Stt.Where(c => c.Id.StartsWith("whisper:", StringComparison.Ordinal)))
+        {
+            AudioModelDefinition model = Assert.Single(whisper.Models, m => $"whisper:{m.CacheRepo}" == choice.Id);
+            Assert.Equal(model.Id, model.EngineConfig["model_name"]);
+            Assert.Equal(!choice.Multilingual, model.Id.EndsWith(".en", StringComparison.Ordinal));
+            Assert.Null(HartsyRepacks.PackageIssue(whisper.Id, model.Id));
+            Assert.True(cards.Add(HartsyRepacks.CardFor(whisper.Id, model.Id)), model.Id);
+        }
+        Assert.Contains(VoiceEngineCatalog.DefaultStt, whisper.Models.Select(m => $"whisper:{m.CacheRepo}"));
     }
 
     [Fact]
