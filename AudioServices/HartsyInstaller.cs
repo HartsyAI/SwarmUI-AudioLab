@@ -650,6 +650,14 @@ public static class HartsyInstaller
     /// root; empty when no weights in that folder declare a stand-in.</summary>
     internal static IReadOnlyList<string> SidecarTargets(CardManifest manifest, CardFile sidecar, Func<CardFile, IReadOnlyList<string>> declaredFor)
     {
+        // ACE-Step reads the config named after the selected transformer. Variants can share
+        // the same stored config, and the VAE in the same folder does not use it.
+        if (sidecar.Folder.Length == 0 && sidecar.Name.StartsWith("acestep-v15-", StringComparison.Ordinal)
+            && sidecar.Name.EndsWith(".config.json", StringComparison.Ordinal)
+            && HartsyRepacks.All().Any(row => row.ProviderId == "acestep_music" && row.CardId == manifest.CardId))
+        {
+            return [.. declaredFor(manifest.Main).Select(path => Path.ChangeExtension(path, ".config.json"))];
+        }
         if (IndexTts2Target(manifest.CardId, sidecar) is string classifier)
         {
             return [classifier];
