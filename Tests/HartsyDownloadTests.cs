@@ -135,8 +135,9 @@ public sealed class HartsyDownloadTests : IDisposable
     }
 
     [Fact]
-    public void KokoroNeedsLocalFrontendEvenWithItsCard()
+    public void KokoroCanInstallBeforeItsRequiredDictionariesArePresent()
     {
+        Assert.Null(HartsyRepacks.InstallIssue("kokoro_tts", "default"));
         foreach (string name in new[] { "misaki_us_gold.json", "misaki_us_silver.json", "cmudict.dict" })
         {
             Assert.Contains(name, HartsyRepacks.LocalRequirement("kokoro_tts", _root));

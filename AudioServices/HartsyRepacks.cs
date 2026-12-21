@@ -296,12 +296,8 @@ public static class HartsyRepacks
         return models.TryGetValue(modelId, out string card) ? card : null;
     }
 
-    /// <summary>Why a model is local-only. Never substitute another variant's files.</summary>
-    public static string InstallIssue(string providerId, string modelId)
-        => PackageIssue(providerId, modelId) ?? LocalRequirement(providerId, AudioConfiguration.ModelRoot);
-
-    // The engine initializes af_heart even when another voice is selected. Its pronunciation data is
-    // absent from the current card. Keep a locally provisioned front end usable.
+    // The engine initializes af_heart even when another voice is selected. Check after placing
+    // pronunciation files so a fresh install can supply them and local setups still work.
     internal static string LocalRequirement(string providerId, string root)
     {
         if (providerId != "kokoro_tts")
@@ -313,7 +309,8 @@ public static class HartsyRepacks
         return missing.Length == 0 ? null : $"Kokoro requires local pronunciation files in the audio root. Missing {string.Join(", ", missing)}.";
     }
 
-    internal static string PackageIssue(string providerId, string modelId) => providerId switch
+    /// <summary>Why a model is local-only. Never substitute another variant's files.</summary>
+    public static string InstallIssue(string providerId, string modelId) => providerId switch
     {
         "piper_tts" => "Hartsy has no verified voice and configuration pair for this Piper voice.",
         "rvc_clone" => "Supply a local RVC voice checkpoint. Shared encoders alone cannot supply a voice.",
