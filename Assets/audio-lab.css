@@ -301,7 +301,6 @@
 }
 .voice-agent-prompt { width: 100%; resize: vertical; font: inherit; box-sizing: border-box; }
 .voice-agent-presets { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.45rem; }
-.voice-agent-preset-select { width: auto; min-width: 8rem; }
 .voice-agent-preset-name { width: 10rem; }
 .voice-agent-with-button { display: flex; gap: 0.35rem; align-items: center; }
 .voice-agent-with-button .voice-agent-select { flex: 1 1 auto; min-width: 7rem; }

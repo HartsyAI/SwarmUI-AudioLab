@@ -244,16 +244,12 @@ const AudioVoiceState = (() => {
             : { kind: e.kind, turnId: e.turnId, time: e.time, text: textOf(e), metrics: e.metrics || undefined }), null, 2);
     }
 
-    // ===== Call settings and presets =====
+    // ===== Call settings =====
 
     /** The setup fields a call is started with, and what each defaults to. */
     const DEFAULT_SETTINGS = { model: '', assistantId: '', voice: 'af_heart', systemPrompt: '', bargeIn: true, silenceMs: 700, sttModel: '', ttsEngine: '', language: '', pushToTalk: false, pttKey: 'KeyH' };
 
-    /** Presets are capped so a runaway store cannot grow without bound; a name is trimmed and cut to this length. */
-    const MAX_PRESETS = 50;
-    const MAX_PRESET_NAME = 40;
-
-    /** Any value read from storage or a preset, made into a complete settings object: wrong types fall back to the defaults. */
+    /** Any value read from storage, made into a complete settings object: wrong types fall back to the defaults. */
     function normalizeSettings(raw) {
         const src = raw && typeof raw === 'object' ? raw : {};
         const text = (value, fallback) => typeof value === 'string' ? value : fallback;
@@ -319,101 +315,6 @@ const AudioVoiceState = (() => {
         return Array.isArray(ids) && ids.includes(wanted) ? wanted : fallback;
     }
 
-    /** A preset name as stored: trimmed, one line, length-limited. Empty when nothing usable is left. */
-    function cleanPresetName(name) {
-        return String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_PRESET_NAME);
-    }
-
-    /** An empty store: the last-used settings and the named presets. */
-    function createPresetStore() {
-        return { last: normalizeSettings(null), presets: [] };
-    }
-
-    /** A store from its stored JSON text; anything unreadable gives an empty store instead of an error. */
-    function parsePresetStore(jsonText) {
-        const store = createPresetStore();
-        let data = null;
-        try {
-            data = jsonText ? JSON.parse(jsonText) : null;
-        }
-        catch (e) {
-            return store;
-        }
-        if (!data || typeof data !== 'object') {
-            return store;
-        }
-        store.last = normalizeSettings(data.last);
-        for (const item of Array.isArray(data.presets) ? data.presets : []) {
-            const name = cleanPresetName(item?.name);
-            if (name && store.presets.length < MAX_PRESETS && !findPreset(store, name)) {
-                store.presets.push({ name, settings: normalizeSettings(item.settings) });
-            }
-        }
-        return store;
-    }
-
-    /** The store as JSON text for storage. */
-    function serializePresetStore(store) {
-        return JSON.stringify({ last: store.last, presets: store.presets });
-    }
-
-    /** The preset with this name (names match without regard to case), or null. */
-    function findPreset(store, name) {
-        const key = cleanPresetName(name).toLowerCase();
-        return key ? store.presets.find(p => p.name.toLowerCase() === key) || null : null;
-    }
-
-    /**
-     * Save settings under a name; the same name (any case) is overwritten. Returns the preset, or null when the name is empty
-     * or the store is full of other names.
-     */
-    function savePreset(store, name, settings) {
-        const clean = cleanPresetName(name);
-        if (!clean) {
-            return null;
-        }
-        const found = findPreset(store, clean);
-        if (found) {
-            found.name = clean;
-            found.settings = normalizeSettings(settings);
-            return found;
-        }
-        if (store.presets.length >= MAX_PRESETS) {
-            return null;
-        }
-        const preset = { name: clean, settings: normalizeSettings(settings) };
-        store.presets.push(preset);
-        return preset;
-    }
-
-    /**
-     * Rename a preset. Fails (returns false) when the old name is missing, the new one is empty, or the new name belongs to a
-     * different preset; changing only the case of its own name is allowed.
-     */
-    function renamePreset(store, oldName, newName) {
-        const preset = findPreset(store, oldName);
-        const clean = cleanPresetName(newName);
-        if (!preset || !clean) {
-            return false;
-        }
-        const clash = findPreset(store, clean);
-        if (clash && clash !== preset) {
-            return false;
-        }
-        preset.name = clean;
-        return true;
-    }
-
-    /** Remove a preset by name; returns whether one was removed. */
-    function deletePreset(store, name) {
-        const preset = findPreset(store, name);
-        if (!preset) {
-            return false;
-        }
-        store.presets.splice(store.presets.indexOf(preset), 1);
-        return true;
-    }
-
     /** Voices as `[{group, voices: [{id, name}]}]`, groups in first-seen order, so a long list reads as languages. */
     function groupVoices(voices) {
         const groups = [];
@@ -452,8 +353,7 @@ const AudioVoiceState = (() => {
     }
 
     return {
-        DEFAULT_SETTINGS, MAX_PRESETS, normalizeSettings, cleanPresetName, createPresetStore, parsePresetStore, serializePresetStore,
-        findPreset, savePreset, renamePreset, deletePreset, groupVoices, startBlocker, pickOption, isUsablePttKey, keyLabel, micOpen, micLabel, canType,
+        DEFAULT_SETTINGS, normalizeSettings, groupVoices, startBlocker, pickOption, isUsablePttKey, keyLabel, micOpen, micLabel, canType,
         describeState, clock, createTranscript, addTranscript, textOf, addTool, addMetrics, takePendingMetrics, formatMs, latencyOf,
         createNotices, pushNotice, dismissNotice, expireNotices, explainError, smoothLevel, timeOfDay, toText, toMarkdown, toJson,
         NOTICE_LIFETIME_MS

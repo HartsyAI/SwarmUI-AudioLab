@@ -51,6 +51,17 @@ public class SwarmAudioPresetTests
     }
 
     [Fact]
+    public void EveryVoiceLanguageIsAValidSwarmPresetValue()
+    {
+        foreach (AudioServices.Voice.LanguageChoice language in AudioServices.Voice.VoiceEngineCatalog.Languages)
+        {
+            T2IParamInput input = new(null);
+            T2IParamTypes.ApplyParameter("language", language.Id, input);
+            Assert.Equal(language.Id, input.Get(AudioLabParams.Language, ""));
+        }
+    }
+
+    [Fact]
     public void SwarmAppliesTheTwoSileroSettingsIndependently()
     {
         T2IParamInput input = new(null);

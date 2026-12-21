@@ -20,6 +20,8 @@ function createFixture() {
         <a id="maintab_voiceagent">Voice Agent</a>
         ${read('Tabs/Text2Image/Voice Agent.html')}
         <script>
+            let permissions = { hasPermission: key => key == 'manage_presets' && !sessionStorage.getItem('readOnly') };
+            function loadUserData(done) { allPresets.push(window.savedAudio); done(); }
             let allPresets = [
                 { title: 'Short pauses', param_map: { wakesilencems: '350', voicesilencems: '850', prompt: 'unrelated' } },
                 { title: 'Image only', param_map: { steps: '12' } }
@@ -42,6 +44,14 @@ function createFixture() {
             function createDiv(id, cls, text) { return element('div', cls, text); }
             function createSpan(id, cls, text) { return element('span', cls, text); }
             function genericRequest(name, data, callback) {
+                if (name == 'AudioLabVoiceAgentOptions') {
+                    return callback({
+                        stt: [{ id: 'english', name: 'English' }, { id: 'multi', name: 'Multilingual', multilingual: true }],
+                        languages: [{ id: 'en', name: 'English' }, { id: 'uk', name: 'Ukrainian' }],
+                        tts: [{ engine: 'kokoro', name: 'Kokoro', default_voice: 'af_heart', voices: [{ id: 'af_heart', name: 'Heart', group: 'English' }] }],
+                        default_stt: 'english', default_tts: 'kokoro'
+                    });
+                }
                 callback(name == 'LLMAssistantGetModels' ? { models: [{ id: 'test' }] } : {});
             }
         </script>
@@ -121,6 +131,10 @@ test('Generate works independently and a voice call survives tab changes', async
         document.body.appendChild(container);
         window.getRequiredElementById = id => document.getElementById(id);
         window.genericRequest = (name, args, callback) => {
+            if (name == 'AddNewPreset') {
+                window.savedAudio = args;
+                callback({ success: true });
+            }
             if (name == 'AudioLabWakeGetSettings') callback({ settings: { EndOfSpeechSilenceMs: 600 } });
             if (name == 'AudioLabWakeSaveSettings') window.savedWake = args.settings;
         };
@@ -141,6 +155,22 @@ test('Generate works independently and a voice call survives tab changes', async
     assert.equal(await swarm.locator('option[value="Image only"]').count(), 0);
     await swarm.selectOption('Short pauses');
     assert.equal(await panel.locator('input[type="number"][max="10000"]').inputValue(), '850');
+    let title = panel.getByPlaceholder('Swarm preset name');
+    let save = panel.getByRole('button', { name: 'Save Swarm preset' });
+    await title.fill('My voice');
+    await save.click();
+    let saved = await page.evaluate(() => window.savedAudio);
+    assert.equal(saved.title, 'My voice');
+    assert.deepEqual(saved.param_map, { voicesilencems: '850', kokorovoice: 'af_heart' });
+    await swarm.focus();
+    assert.equal(await swarm.locator('option[value="My voice"]').count(), 1);
+    let recognizer = panel.locator('select').filter({ has: page.locator('option[value="multi"]') });
+    await recognizer.selectOption('multi');
+    await panel.locator('select').filter({ has: page.locator('option[value="uk"]') }).selectOption('uk');
+    await title.fill('Ukrainian');
+    await save.click();
+    assert.equal(await page.evaluate(() => window.savedAudio.param_map.language), 'uk');
+    await recognizer.selectOption('english');
     let start = page.getByRole('button', { name: 'Start', exact: true });
     await page.evaluate(() => voiceFake.install({ micError: 'NotAllowedError' }));
     await start.click();
@@ -162,6 +192,7 @@ test('Generate works independently and a voice call survives tab changes', async
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     assert.equal(await page.evaluate(() => voiceFake.socket.sent.at(-1).end), true);
 
+    await page.evaluate(() => sessionStorage.setItem('readOnly', 'true'));
     // A bookmarked tab can already be visible when SwarmUI finishes initializing the session.
     await page.reload();
     await page.evaluate(() => {
@@ -169,6 +200,7 @@ test('Generate works independently and a voice call survives tab changes', async
         sessionReadyCallbacks.forEach(fn => fn());
     });
     assert.equal(await panel.count(), 1);
+    assert.equal(await save.count(), 0);
     assert.deepEqual(errors, []);
 });
 
