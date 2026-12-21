@@ -266,6 +266,7 @@ public static class WakeWordEndpoints
                                 + $"keeps only {maxUtterance:0.#} seconds of audio to transcribe from.",
                 };
             }
+            SwarmUI.Text2Image.T2IParamTypes.ValidateParam(AudioLabParams.WakeSilence.Type, settings.EndOfSpeechSilenceMs.ToString(), session);
             WakeWordService.SaveSettings(settings);
             string error = WakeWordService.ApplySettings();
             return new JObject { ["success"] = error is null, ["error"] = error, ["running"] = WakeWordService.Running };

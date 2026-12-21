@@ -1,3 +1,24 @@
+/** Offer matching Swarm presets on a live tab. Only apply settings the current model can use. */
+function bindAudioSwarmPresets(select, keys, apply) {
+    let refresh = () => {
+        select.replaceChildren(new Option(translate('Apply Swarm preset…'), ''));
+        for (let preset of allPresets) {
+            if (keys().some(key => Object.hasOwn(preset.param_map, key))) {
+                select.add(new Option(preset.title, preset.title));
+            }
+        }
+    };
+    select.onfocus = refresh;
+    select.onchange = () => {
+        let preset = getPresetByTitle(select.value);
+        select.value = '';
+        if (preset) {
+            apply(preset.param_map);
+        }
+    };
+    refresh();
+}
+
 /**
  * AudioVoice -- the "Voice Agent" tab: a live phone-style call with the server's
  * AudioLabVoiceSession WebSocket (HartsyInference.Voice, answered through LLMAssistant).
@@ -125,6 +146,7 @@
             voice: els.voice.value,
             systemPrompt: els.systemPrompt.value,
             bargeIn: els.bargeIn.checked,
+            silenceMs: Number(els.silence.value),
             sttModel: els.stt.value,
             ttsEngine: els.engine.value,
             language: els.language.value,
@@ -154,6 +176,7 @@
         els.systemPrompt.value = settings.systemPrompt;
         els.promptDetails.open = !!settings.systemPrompt;
         els.bargeIn.checked = settings.bargeIn;
+        els.silence.value = settings.silenceMs;
         els.ptt.checked = settings.pushToTalk;
         setPttKey(settings.pttKey);
         talking = false;
@@ -318,6 +341,30 @@
         els.previewBtn = btn(voiceWrap, translate('Preview'), 'basic-button voice-agent-tool', onPreviewClick);
         els.previewBtn.title = translate('Hear this voice');
         labeled(setup, 'Voice', voiceWrap);
+
+        els.silence = document.createElement('input');
+        Object.assign(els.silence, { type: 'number', min: 100, max: 10000, value: 700, required: true, className: 'form-control' });
+        els.silence.addEventListener('change', onSettingsChanged);
+        labeled(setup, 'End-of-turn silence (ms)', els.silence);
+        let swarm = document.createElement('select');
+        swarm.className = 'form-control voice-agent-select';
+        labeled(setup, 'Swarm preset', swarm);
+        bindAudioSwarmPresets(swarm, () => [
+            'voicesilencems',
+            ...(sttIsMultilingual() ? ['language'] : []),
+            ...(els.engine.value == 'kokoro' ? ['kokorovoice'] : [])
+        ], values => {
+            if (values.voicesilencems != null) {
+                els.silence.value = values.voicesilencems;
+            }
+            if (sttIsMultilingual() && engines.languages.some(l => l.id == values.language)) {
+                els.language.value = values.language;
+            }
+            if (els.engine.value == 'kokoro' && Array.from(els.voice.options).some(o => o.value == values.kokorovoice)) {
+                els.voice.value = values.kokorovoice;
+            }
+            onSettingsChanged();
+        });
 
         els.bargeIn = document.createElement('input');
         els.bargeIn.type = 'checkbox';
@@ -749,6 +796,9 @@
         if (starting || (callState !== 'idle' && callState !== 'ended') || AudioVoiceState.startBlocker({ status: llm.status, model: els.model.value })) {
             return;
         }
+        if (!els.silence.reportValidity()) {
+            return;
+        }
         stopPreview();
         starting = true;
         const hadReconnect = canReconnect;
@@ -931,6 +981,7 @@
                 voice: settings.voice,
                 systemPrompt: settings.systemPrompt.trim() || undefined,
                 bargeIn: settings.bargeIn,
+                voicesilencems: settings.silenceMs,
                 sttModel: settings.sttModel || undefined,
                 ttsEngine: settings.ttsEngine || undefined,
                 language: sttIsMultilingual() && settings.language ? settings.language : undefined,
