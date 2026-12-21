@@ -248,6 +248,10 @@ public static class HartsyInstaller
                 }
             }
             cancel.ThrowIfCancellationRequested();
+            if (HartsyRepacks.LocalRequirement(provider.Id, root) is string missing)
+            {
+                return new(HartsyInstallStatus.Unavailable, missing);
+            }
             await AudioEngineBridge.VerifyLocalAsync(provider.Id, modelId, cancel).ConfigureAwait(false);
             cancel.ThrowIfCancellationRequested();
             WriteRecord(root, provider.Id, modelId, card, run.Used, run.Ownership.Owned, requiredLinks, run.Hashes);
@@ -598,6 +602,19 @@ public static class HartsyInstaller
     /// root; empty when no weights in that folder declare a stand-in.</summary>
     internal static IReadOnlyList<string> SidecarTargets(CardManifest manifest, CardFile sidecar, Func<CardFile, IReadOnlyList<string>> declaredFor)
     {
+        // Kokoro reads these shared dictionaries from the audio root. A voice pack can declare
+        // dozens of paths, so resolve the lexicons once, independently of those paths.
+        if (manifest.CardId == HartsyRepacks.CardFor("kokoro_tts", "default"))
+        {
+            switch (sidecar.RelativePath)
+            {
+                case "misaki_us_gold.json" or "misaki_us_silver.json" or "misaki_gb_gold.json" or "misaki_gb_silver.json":
+                case "kokoro-pronunciation-licenses.txt":
+                    return [sidecar.RelativePath];
+                case "cmudict.txt":
+                    return ["cmudict.dict"];
+            }
+        }
         List<string> targets = [];
         foreach (CardFile weights in WeightsInFolder(manifest, sidecar.Folder))
         {

@@ -170,8 +170,10 @@ A model marked local only needs files already on disk. The manager explains why 
 ## Engines and models
 
 Use the model name in the manager to open its Hartsy card. The table lists approximate requirements.
-Kokoro requires local pronunciation files before installation. Place `misaki_us_gold.json`,
-`misaki_us_silver.json` and `cmudict.dict` in the audio model root. Other languages can require additional dictionaries.
+Kokoro installs the American and British English pronunciation dictionaries from its Hartsy package
+into the audio model root. The accompanying `kokoro-pronunciation-licenses.txt` covers
+[Misaki](https://github.com/hexgrad/misaki) and [CMUdict](https://github.com/cmusphinx/cmudict).
+Other languages can require additional local pronunciation data.
 Whisper can install all 11 sizes from Hartsy. Turn on **Whisper Word Timestamps** in Swarm's STT
 group to include word timings in the output metadata under `transcription_words`. Swarm presets
 use `whisperwordtimestamps`. Only multilingual checkpoints take language and translation settings.

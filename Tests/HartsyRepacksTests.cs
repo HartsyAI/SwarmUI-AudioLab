@@ -80,7 +80,7 @@ public class HartsyRepacksTests
     public void WhisperV3_UsesTheCorrectPackage(string model, string card)
     {
         Assert.Equal(card, HartsyRepacks.CardFor("whisper_stt", model));
-        Assert.Null(HartsyRepacks.PackageIssue("whisper_stt", model));
+        Assert.Null(HartsyRepacks.InstallIssue("whisper_stt", model));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class HartsyRepacksTests
             AudioModelDefinition model = Assert.Single(whisper.Models, m => $"whisper:{m.CacheRepo}" == choice.Id);
             Assert.Equal(model.Id, model.EngineConfig["model_name"]);
             Assert.Equal(!choice.Multilingual, model.Id.EndsWith(".en", StringComparison.Ordinal));
-            Assert.Null(HartsyRepacks.PackageIssue(whisper.Id, model.Id));
+            Assert.Null(HartsyRepacks.InstallIssue(whisper.Id, model.Id));
             Assert.True(cards.Add(HartsyRepacks.CardFor(whisper.Id, model.Id)), model.Id);
         }
         Assert.Contains(VoiceEngineCatalog.DefaultStt, whisper.Models.Select(m => $"whisper:{m.CacheRepo}"));

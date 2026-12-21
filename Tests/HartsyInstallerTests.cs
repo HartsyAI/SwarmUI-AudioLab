@@ -145,6 +145,22 @@ public class HartsyInstallerTests
         Assert.Equal(expected, target);
     }
 
+    [Theory]
+    [InlineData("misaki_us_gold.json", "misaki_us_gold.json")]
+    [InlineData("misaki_us_silver.json", "misaki_us_silver.json")]
+    [InlineData("misaki_gb_gold.json", "misaki_gb_gold.json")]
+    [InlineData("misaki_gb_silver.json", "misaki_gb_silver.json")]
+    [InlineData("kokoro-pronunciation-licenses.txt", "kokoro-pronunciation-licenses.txt")]
+    [InlineData("cmudict.txt", "cmudict.dict")]
+    public void OnlyKokoroPlacesKnownLexiconsOnceAtTheAudioRoot(string name, string target)
+    {
+        CardFile file = Companion(name);
+        CardManifest card = Manifest("main.safetensors", file);
+        CardManifest kokoro = card with { CardId = HartsyRepacks.CardFor("kokoro_tts", "default") };
+        Assert.Equal(target, Assert.Single(HartsyInstaller.SidecarTargets(kokoro, file, _ => ["tts/model/main.safetensors", "tts/voices/a.safetensors"])));
+        Assert.Equal($"tts/model/{name}", Assert.Single(HartsyInstaller.SidecarTargets(card, file, _ => ["tts/model/main.safetensors"])));
+    }
+
     [Fact]
     public void SidecarTargets_ConfigGoesBesideTheUpstreamFileTheMainStandsInFor()
     {
