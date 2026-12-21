@@ -30,7 +30,7 @@ public sealed class StableAudioProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "open-small", Name = "Stable Audio Open Small", Description = "341M rectified-flow DiT, 8-step pingpong sampling, no CFG. Text-to-audio/SFX up to ~11.89s.", CacheRepo = CacheRepoId, License = "Stability AI Community License", EstimatedSize = "~1.9GB", EstimatedVram = "~3GB" },
+        new() { Id = "open-small", Name = "Stable Audio Open Small", Description = "341M rectified-flow DiT, 8-step pingpong sampling, no CFG. Text-to-audio/SFX up to ~11.89s.", CacheRepo = CacheRepoId, License = "Stability AI Community License", EstimatedSize = "~2.4GB", EstimatedVram = "~3GB" },
     ];
 
     #endregion

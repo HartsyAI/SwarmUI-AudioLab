@@ -3,7 +3,7 @@ using Hartsy.Extensions.AudioLab.WebAPI.Models;
 
 namespace Hartsy.Extensions.AudioLab.AudioProviders;
 
-/// <summary>Chatterbox TTS provider — high-quality voice synthesis with expressive controls.</summary>
+/// <summary>Chatterbox TTS provider â€” high-quality voice synthesis with expressive controls.</summary>
 public sealed class ChatterboxProvider : IAudioProviderSource
 {
     /// <summary>Gets the singleton instance of the Chatterbox TTS provider.</summary>
@@ -19,7 +19,7 @@ public sealed class ChatterboxProvider : IAudioProviderSource
         .AddFeatureFlag("audiolab_tts")
         .AddFeatureFlag("chatterbox_tts_params")
         .AddFeatureFlag("tts_sampling")
-        // No tts_voice_ref: the engine's Chatterbox path has no PCM→mel voice-encoder front-end yet.
+        // No tts_voice_ref: the engine's Chatterbox path has no PCMâ†’mel voice-encoder front-end yet.
         .AddModels(Models)
         .WithFileBackedModels()
         .WithEngineGroup("chatterbox")
@@ -29,7 +29,7 @@ public sealed class ChatterboxProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "default", Name = "Chatterbox TTS", Description = "High-quality voice synthesis with expressive controls (Exaggeration, CFG Weight)", License = "MIT", EstimatedSize = "~2GB", EstimatedVram = "~4GB" }
+        new() { Id = "default", Name = "Chatterbox TTS", Description = "High-quality voice synthesis with expressive controls (Exaggeration, CFG Weight)", License = "MIT", EstimatedSize = "~3.2GB", EstimatedVram = "~4GB" }
     ];
 
     #endregion

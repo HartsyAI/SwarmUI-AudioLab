@@ -30,8 +30,8 @@ public sealed class AukProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "flash", Name = "AuK-Flash", Description = "Distilled 4-step zero-shot voice cloning and instruction TTS (no CFG; steps and CFG are ignored). Needs the Qwen2.5-Omni-3B text encoder (~10GB, Qwen Research License). 24kHz.", CacheRepo = "tencent/AuK-Flash", License = LicenseText, EstimatedSize = "~12GB (incl. ~10GB Qwen2.5-Omni-3B encoder)", EstimatedVram = "~10GB", EngineConfig = new() { ["model_name"] = "tencent/AuK-Flash" } },
-        new() { Id = "base", Name = "AuK", Description = "Full-quality zero-shot voice cloning and instruction TTS (default 32 steps, CFG 2.0). Needs the Qwen2.5-Omni-3B text encoder (~10GB, Qwen Research License). 24kHz.", CacheRepo = "tencent/AuK", License = LicenseText, EstimatedSize = "~12GB (incl. ~10GB Qwen2.5-Omni-3B encoder)", EstimatedVram = "~10GB", EngineConfig = new() { ["model_name"] = "tencent/AuK" } }
+        new() { Id = "flash", Name = "AuK-Flash", Description = "Distilled 4-step zero-shot voice cloning and instruction TTS (no CFG; steps and CFG are ignored). Needs the Qwen2.5-Omni-3B text encoder (~10GB, Qwen Research License). 24kHz.", CacheRepo = "tencent/AuK-Flash", License = LicenseText, EstimatedSize = "~14.2GB partial package (incomplete encoder)", EstimatedVram = "~10GB", EngineConfig = new() { ["model_name"] = "tencent/AuK-Flash" } },
+        new() { Id = "base", Name = "AuK", Description = "Full-quality zero-shot voice cloning and instruction TTS (default 32 steps, CFG 2.0). Needs the Qwen2.5-Omni-3B text encoder (~10GB, Qwen Research License). 24kHz.", CacheRepo = "tencent/AuK", License = LicenseText, EstimatedSize = "~9.8GB partial package (incomplete encoder)", EstimatedVram = "~10GB", EngineConfig = new() { ["model_name"] = "tencent/AuK" } }
     ];
 
     #endregion

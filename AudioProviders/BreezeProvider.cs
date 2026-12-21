@@ -35,7 +35,7 @@ public sealed class BreezeProvider : IAudioProviderSource
             Description = "Qwen3 backbone with a CSM-style depth decoder over a 12.5 Hz codec at 24 kHz. Voice design from an instruction, or cloning from a reference clip.",
             CacheRepo = "BreezeBlue/Breeze-TTS-2",
             License = "Research / non-commercial",
-            EstimatedSize = "~7GB",
+            EstimatedSize = "~7.6GB partial package (requires local tokenizer and audio tokenizer config)",
             EstimatedVram = "~10GB",
             EngineConfig = new() { ["model_name"] = "BreezeBlue/Breeze-TTS-2" }
         }

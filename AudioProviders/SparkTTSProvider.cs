@@ -3,7 +3,7 @@ using Hartsy.Extensions.AudioLab.WebAPI.Models;
 
 namespace Hartsy.Extensions.AudioLab.AudioProviders;
 
-/// <summary>Spark-TTS provider — Qwen2.5-0.5B LM + BiCodec, 16 kHz (SparkAudio). Engine-hosted; gated on the
+/// <summary>Spark-TTS provider â€” Qwen2.5-0.5B LM + BiCodec, 16 kHz (SparkAudio). Engine-hosted; gated on the
 /// engine's token-offset/BiCodec checkpoint reconciliation (engine TTS catalog id "sparktts").</summary>
 public sealed class SparkTTSProvider : IAudioProviderSource
 {
@@ -27,6 +27,6 @@ public sealed class SparkTTSProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "0.5B", Name = "Spark-TTS 0.5B", Description = "Qwen2.5-0.5B LM + BiCodec, 16 kHz, voice cloning", CacheRepo = "SparkAudio/Spark-TTS-0.5B", License = "CC-BY-NC-SA-4.0", EstimatedSize = "~1.2GB", EstimatedVram = "~4GB" }
+        new() { Id = "0.5B", Name = "Spark-TTS 0.5B", Description = "Qwen2.5-0.5B LM + BiCodec, 16 kHz, voice cloning", CacheRepo = "SparkAudio/Spark-TTS-0.5B", License = "CC-BY-NC-SA-4.0", EstimatedSize = "~2.7GB", EstimatedVram = "~4GB" }
     ];
 }

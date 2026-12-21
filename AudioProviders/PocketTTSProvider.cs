@@ -3,7 +3,7 @@ using Hartsy.Extensions.AudioLab.WebAPI.Models;
 
 namespace Hartsy.Extensions.AudioLab.AudioProviders;
 
-/// <summary>Pocket TTS provider — Kyutai's 100M parameter CPU-capable TTS with built-in voices and voice cloning.</summary>
+/// <summary>Pocket TTS provider â€” Kyutai's 100M parameter CPU-capable TTS with built-in voices and voice cloning.</summary>
 public sealed class PocketTTSProvider : IAudioProviderSource
 {
     /// <summary>Singleton instance of the Pocket TTS provider.</summary>
@@ -35,7 +35,7 @@ public sealed class PocketTTSProvider : IAudioProviderSource
             Description = "100M parameter TTS. 8 built-in voices, voice cloning from audio files. ~6x real-time on CPU, ~200ms to first chunk.",
 
             License = "CC-BY-4.0",
-            EstimatedSize = "~200MB",
+            EstimatedSize = "~390MB",
             EstimatedVram = "CPU (no GPU needed)"
         }
     ];

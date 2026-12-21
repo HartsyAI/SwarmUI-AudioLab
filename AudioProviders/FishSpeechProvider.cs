@@ -37,7 +37,7 @@ public sealed class FishSpeechProvider : IAudioProviderSource
             Description = "DualAR text-to-semantic (Llama-style backbone + depth transformer over 8 codebooks) decoded by firefly-gan-vq to 44.1 kHz. Multilingual, in the model's own voice (no voice cloning yet). ~4GB VRAM.",
             CacheRepo = "fishaudio/fish-speech-1.5",
             License = "CC-BY-NC-SA-4.0",
-            EstimatedSize = "~2GB",
+            EstimatedSize = "~1.5GB",
             EstimatedVram = "~4GB",
             EngineConfig = new() { ["model_name"] = "fishaudio/fish-speech-1.5" }
         },
@@ -49,7 +49,7 @@ public sealed class FishSpeechProvider : IAudioProviderSource
             Description = "The earlier release: the same DualAR text-to-semantic over 8 codebooks with an HF tokenizer, decoded by firefly-gan-vq to 44.1 kHz. Multilingual, in the model's own voice (no voice cloning yet). Unverified: not yet run on the real weights. ~4GB VRAM.",
             CacheRepo = "fishaudio/fish-speech-1.4",
             License = "CC-BY-NC-SA-4.0",
-            EstimatedSize = "~1.2GB",
+            EstimatedSize = "~1.2GB partial package (requires local tokenizer)",
             EstimatedVram = "~4GB",
             EngineConfig = new() { ["model_name"] = "fishaudio/fish-speech-1.4" }
         }

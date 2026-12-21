@@ -3,7 +3,7 @@ using Hartsy.Extensions.AudioLab.WebAPI.Models;
 
 namespace Hartsy.Extensions.AudioLab.AudioProviders;
 
-/// <summary>Meta AudioGen provider — text-to-sound-effects generation (AudioCraft family).</summary>
+/// <summary>Meta AudioGen provider â€” text-to-sound-effects generation (AudioCraft family).</summary>
 public sealed class AudioGenProvider : IAudioProviderSource
 {
     /// <summary>Singleton instance of the AudioGen provider.</summary>
@@ -27,7 +27,7 @@ public sealed class AudioGenProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "medium", Name = "AudioGen Medium", Description = "Text-to-sound-effects, 1.5B params", CacheRepo = "facebook/audiogen-medium", License = "CC-BY-NC-4.0", EstimatedSize = "~3.3GB", EstimatedVram = "~4GB", EngineConfig = new() { ["model_name"] = "facebook/audiogen-medium" } }
+        new() { Id = "medium", Name = "AudioGen Medium", Description = "Text-to-sound-effects, 1.5B params", CacheRepo = "facebook/audiogen-medium", License = "CC-BY-NC-4.0", EstimatedSize = "~6.9GB", EstimatedVram = "~4GB", EngineConfig = new() { ["model_name"] = "facebook/audiogen-medium" } }
     ];
 
     #endregion

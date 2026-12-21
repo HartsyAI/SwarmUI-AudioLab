@@ -3,7 +3,7 @@ using Hartsy.Extensions.AudioLab.WebAPI.Models;
 
 namespace Hartsy.Extensions.AudioLab.AudioProviders;
 
-/// <summary>Kokoro TTS provider — ultra-fast lightweight TTS (82M params, CPU-capable).</summary>
+/// <summary>Kokoro TTS provider â€” ultra-fast lightweight TTS (82M params, CPU-capable).</summary>
 public sealed class KokoroProvider : IAudioProviderSource
 {
     /// <summary>Gets the singleton instance of the Kokoro TTS provider.</summary>
@@ -18,9 +18,9 @@ public sealed class KokoroProvider : IAudioProviderSource
         .WithModelClass("kokoro_tts", "Kokoro TTS")
         .AddFeatureFlag("audiolab_tts")
         .AddFeatureFlag("kokoro_tts_params")
-        // Not per-frame streaming — Kokoro has no incremental decode loop. The engine synthesizes a sentence
+        // Not per-frame streaming â€” Kokoro has no incremental decode loop. The engine synthesizes a sentence
         // at a time (SentenceChunkedSynthesis, the same shared helper Piper uses) through the same
-        // IStreamingTtsRunner path Kyutai/CosyVoice/Orpheus/VibeVoice use — see
+        // IStreamingTtsRunner path Kyutai/CosyVoice/Orpheus/VibeVoice use â€” see
         // AudioEngineBridge.SupportsNativeStreaming, the single source of truth this flag also drives.
         // Needs HartsyInference 2.0.0-alpha.219 or newer (Kokoro became a StreamingTtsRunner there); below
         // that the engine has no streaming Kokoro runner and ProcessStreamAsync throws for this provider.
@@ -34,7 +34,7 @@ public sealed class KokoroProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "default", Name = "Kokoro Default", Description = "82M param model, 96x real-time on GPU, CPU-capable", CacheRepo = "hexgrad/Kokoro-82M", License = "Apache 2.0", EstimatedSize = "~200MB", EstimatedVram = "~1GB (or CPU)" }
+        new() { Id = "default", Name = "Kokoro Default", Description = "82M param model, 96x real-time on GPU, CPU-capable", CacheRepo = "hexgrad/Kokoro-82M", License = "Apache 2.0", EstimatedSize = "~372MB", EstimatedVram = "~1GB (or CPU)" }
     ];
 
     #endregion

@@ -3,7 +3,7 @@ using Hartsy.Extensions.AudioLab.WebAPI.Models;
 
 namespace Hartsy.Extensions.AudioLab.AudioProviders;
 
-/// <summary>Moonshine STT provider — ultra-fast speech recognition, 5x faster than Whisper.</summary>
+/// <summary>Moonshine STT provider â€” ultra-fast speech recognition, 5x faster than Whisper.</summary>
 public sealed class MoonshineProvider : IAudioProviderSource
 {
     /// <summary>Singleton instance of the Moonshine provider.</summary>
@@ -26,8 +26,8 @@ public sealed class MoonshineProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "base", Name = "Moonshine Base", Description = "Fast transcription, good accuracy", CacheRepo = "UsefulSensors/moonshine-base", License = "MIT", EstimatedSize = "~400MB", EstimatedVram = "~1GB (or CPU)", EngineConfig = new() { ["model_name"] = "moonshine/base" } },
-        new() { Id = "tiny", Name = "Moonshine Tiny", Description = "Fastest transcription, lighter accuracy, CPU-capable", CacheRepo = "UsefulSensors/moonshine-tiny", License = "MIT", EstimatedSize = "~200MB", EstimatedVram = "CPU only", EngineConfig = new() { ["model_name"] = "moonshine/tiny" } }
+        new() { Id = "base", Name = "Moonshine Base", Description = "Fast transcription, good accuracy", CacheRepo = "UsefulSensors/moonshine-base", License = "MIT", EstimatedSize = "~248MB", EstimatedVram = "~1GB (or CPU)", EngineConfig = new() { ["model_name"] = "moonshine/base" } },
+        new() { Id = "tiny", Name = "Moonshine Tiny", Description = "Fastest transcription, lighter accuracy, CPU-capable", CacheRepo = "UsefulSensors/moonshine-tiny", License = "MIT", EstimatedSize = "~110MB", EstimatedVram = "CPU only", EngineConfig = new() { ["model_name"] = "moonshine/tiny" } }
     ];
 
     #endregion
