@@ -603,7 +603,19 @@ public static class HartsyInstaller
         {
             foreach (string declared in declaredFor(weights))
             {
-                string target = Combine(Folder(declared), sidecar.Name);
+                // Kyutai keeps SentencePiece outside the weights directory. STT uses the original
+                // repos, and Pocket reads from the repo root above languages/english. Shared
+                // companions retain their stored filenames on Hartsy even when the engine uses an alias.
+                string target = (declared, sidecar.Name) switch
+                {
+                    ("stt/kyutai--stt-1b-en_fr-trfs/model.safetensors", "tokenizer_spm_8k_en_fr_audio.model")
+                        => "stt/kyutai--stt-1b-en_fr/tokenizer_en_fr_audio_8000.model",
+                    ("stt/kyutai--stt-2.6b-en-trfs/model.safetensors", "tokenizer_en_audio_4000.model")
+                        => "stt/kyutai--stt-2.6b-en/tokenizer_en_audio_4000.model",
+                    ("tts/kyutai--pocket-tts-without-voice-cloning/languages/english/model.safetensors", "tokenizer_en_audio_4000.model")
+                        => "tts/kyutai--pocket-tts-without-voice-cloning/tokenizer.model",
+                    _ => Combine(Folder(declared), sidecar.Name)
+                };
                 if (!targets.Contains(target))
                 {
                     targets.Add(target);
