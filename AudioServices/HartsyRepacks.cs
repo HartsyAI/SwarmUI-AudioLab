@@ -226,10 +226,15 @@ public static class HartsyRepacks
         ["whisper_stt"] = new(StringComparer.OrdinalIgnoreCase)
         {
             ["base"] = "c9618d12-d411-4fb0-acce-9d475b02a8e3", // Whisper Base
+            ["base.en"] = "ca83338f-45a2-4adc-95c2-821400a95948", // Whisper Base.en
             ["large-v2"] = "163b99cd-b7fa-4b57-8382-3fe4cbe39abc", // Whisper Large v2
+            ["large-v3"] = "e9e78570-f4d9-4c66-a32b-46767e1cab86", // Whisper Large v3
             ["medium"] = "bc615007-6b9b-42bf-8c41-f158c664a0de", // Whisper Medium
+            ["medium.en"] = "2bbafce1-a5cf-4c8b-9a7d-1b7ba4b23a96", // Whisper Medium.en
             ["small"] = "7323b95b-dd12-4b2e-9525-33eb26015be5", // Whisper Small
+            ["small.en"] = "a7489e05-30d4-48cf-b90a-da5717500fe9", // Whisper Small.en
             ["tiny"] = "949944e6-4477-4e32-85b4-985ee5271b47", // Whisper Tiny
+            ["tiny.en"] = "3a8c23da-4b7c-46f4-90b0-a42ac6b90907", // Whisper Tiny.en
             ["turbo"] = "40cc4db8-2cc0-4e47-a162-8388e51ac554", // Whisper Turbo
         },
         ["whisperstreaming_stt"] = new(StringComparer.OrdinalIgnoreCase)
@@ -258,15 +263,13 @@ public static class HartsyRepacks
         },
     };
 
-    /// <summary>Local models ("provider/model") with no usable Hartsy card: none yet, or a card withheld until its sidecars are correct.</summary>
+    /// <summary>Local models ("provider/model") awaiting a verified Hartsy package.</summary>
     internal static readonly HashSet<string> PendingUpload = new(StringComparer.OrdinalIgnoreCase)
     {
         "acemusicflash_music/acemusicflash",
         "fishaudio_drama3_tts/native",
         "fishaudio_drama3_tts/int4",
         "rvc_clone/v2",
-        // Large v3 still links Whisper Base's configuration and vocabulary.
-        "whisper_stt/large-v3",
     };
 
     /// <summary>Providers whose rows ride on another family's card, mapped to that family, so the card's files are
@@ -311,7 +314,6 @@ public static class HartsyRepacks
     {
         "piper_tts" => "Hartsy has no verified voice and configuration pair for this Piper voice.",
         "rvc_clone" => "Supply a local RVC voice checkpoint. Shared encoders alone cannot supply a voice.",
-        "whisper_stt" when modelId == "large-v3" => "The Hartsy package contains configuration files for Whisper Base.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
         _ => null,
     };

@@ -49,10 +49,10 @@ internal static class VoiceEngineCatalog
     /// the call always names one).</summary>
     public static IReadOnlyList<SttChoice> Stt { get; } =
     [
-        new("whisper:openai/whisper-tiny.en", "Whisper tiny.en", "Fastest Whisper, least accurate. About 75 MB."),
-        new("whisper:openai/whisper-base.en", "Whisper base.en", "Fast and light. About 150 MB."),
-        new(DefaultStt, "Whisper small.en", "The default: a good balance. About 480 MB."),
-        new("whisper:openai/whisper-medium.en", "Whisper medium.en", "More accurate, slower to hear you. About 1.5 GB."),
+        new("whisper:openai/whisper-tiny.en", "Whisper tiny.en", "Fastest Whisper, least accurate. About 152 MB."),
+        new("whisper:openai/whisper-base.en", "Whisper base.en", "Fast and light. About 292 MB."),
+        new(DefaultStt, "Whisper small.en", "The default: a good balance. About 968 MB."),
+        new("whisper:openai/whisper-medium.en", "Whisper medium.en", "More accurate, slower to hear you. About 3.1 GB."),
         new("distilwhisper:large-v3.5", "Distil-Whisper large v3.5", "Near large-model accuracy at a fraction of the time. About 1.5 GB."),
         new("moonshine:tiny", "Moonshine tiny", "Built for short live utterances, very fast. About 200 MB."),
         new("moonshine:base", "Moonshine base", "Moonshine with better accuracy. About 400 MB."),
