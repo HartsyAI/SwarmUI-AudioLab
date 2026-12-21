@@ -56,10 +56,10 @@ internal static class VoiceEngineCatalog
         new("distilwhisper:large-v3.5", "Distil-Whisper large v3.5", "Near large-model accuracy at a fraction of the time. About 1.5 GB."),
         new("moonshine:tiny", "Moonshine tiny", "Built for short live utterances, very fast. About 200 MB."),
         new("moonshine:base", "Moonshine base", "Moonshine with better accuracy. About 400 MB."),
-        new("whisper:openai/whisper-tiny", "Whisper tiny (multilingual)", "Fastest, least accurate; hears the chosen language. About 75 MB.", Multilingual: true),
-        new("whisper:openai/whisper-base", "Whisper base (multilingual)", "Fast and light; hears the chosen language. About 150 MB.", Multilingual: true),
-        new("whisper:openai/whisper-small", "Whisper small (multilingual)", "A good balance in another language. About 480 MB.", Multilingual: true),
-        new("whisper:openai/whisper-medium", "Whisper medium (multilingual)", "The most accurate here, slower to hear you. About 1.5 GB.", Multilingual: true),
+        new("whisper:openai/whisper-tiny", "Whisper tiny (multilingual)", "Fastest, least accurate; hears the chosen language. About 153 MB.", Multilingual: true),
+        new("whisper:openai/whisper-base", "Whisper base (multilingual)", "Fast and light; hears the chosen language. About 292 MB.", Multilingual: true),
+        new("whisper:openai/whisper-small", "Whisper small (multilingual)", "A good balance in another language. About 969 MB.", Multilingual: true),
+        new("whisper:openai/whisper-medium", "Whisper medium (multilingual)", "The most accurate here, slower to hear you. About 3.1 GB.", Multilingual: true),
     ];
 
     /// <summary>The languages a multilingual recognizer can be asked to hear: the commonly used ones of Whisper's list, English

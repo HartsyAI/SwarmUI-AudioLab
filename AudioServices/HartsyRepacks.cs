@@ -230,6 +230,7 @@ public static class HartsyRepacks
             ["medium"] = "bc615007-6b9b-42bf-8c41-f158c664a0de", // Whisper Medium
             ["small"] = "7323b95b-dd12-4b2e-9525-33eb26015be5", // Whisper Small
             ["tiny"] = "949944e6-4477-4e32-85b4-985ee5271b47", // Whisper Tiny
+            ["turbo"] = "40cc4db8-2cc0-4e47-a162-8388e51ac554", // Whisper Turbo
         },
         ["whisperstreaming_stt"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -264,9 +265,8 @@ public static class HartsyRepacks
         "fishaudio_drama3_tts/native",
         "fishaudio_drama3_tts/int4",
         "rvc_clone/v2",
-        // Withheld: these cards still link Whisper Base's config.json, vocab.json, added_tokens.json and generation_config.json.
+        // Large v3 still links Whisper Base's configuration and vocabulary.
         "whisper_stt/large-v3",
-        "whisper_stt/turbo",
     };
 
     /// <summary>Providers whose rows ride on another family's card, mapped to that family, so the card's files are
@@ -311,7 +311,7 @@ public static class HartsyRepacks
     {
         "piper_tts" => "Hartsy has no verified voice and configuration pair for this Piper voice.",
         "rvc_clone" => "Supply a local RVC voice checkpoint. Shared encoders alone cannot supply a voice.",
-        "whisper_stt" when modelId is "large-v3" or "turbo" => "The Hartsy package contains configuration files for Whisper Base.",
+        "whisper_stt" when modelId == "large-v3" => "The Hartsy package contains configuration files for Whisper Base.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
         _ => null,
     };
