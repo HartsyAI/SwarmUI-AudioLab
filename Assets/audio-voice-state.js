@@ -247,7 +247,7 @@ const AudioVoiceState = (() => {
     // ===== Call settings and presets =====
 
     /** The setup fields a call is started with, and what each defaults to. */
-    const DEFAULT_SETTINGS = { model: '', assistantId: '', voice: 'af_heart', systemPrompt: '', bargeIn: true, sttModel: '', ttsEngine: '', language: '', pushToTalk: false, pttKey: 'KeyH' };
+    const DEFAULT_SETTINGS = { model: '', assistantId: '', voice: 'af_heart', systemPrompt: '', bargeIn: true, silenceMs: 700, sttModel: '', ttsEngine: '', language: '', pushToTalk: false, pttKey: 'KeyH' };
 
     /** Presets are capped so a runaway store cannot grow without bound; a name is trimmed and cut to this length. */
     const MAX_PRESETS = 50;
@@ -262,6 +262,7 @@ const AudioVoiceState = (() => {
             assistantId: text(src.assistantId, DEFAULT_SETTINGS.assistantId),
             voice: text(src.voice, DEFAULT_SETTINGS.voice) || DEFAULT_SETTINGS.voice,
             systemPrompt: text(src.systemPrompt, DEFAULT_SETTINGS.systemPrompt),
+            silenceMs: Number.isInteger(src.silenceMs) ? src.silenceMs : DEFAULT_SETTINGS.silenceMs,
             bargeIn: typeof src.bargeIn === 'boolean' ? src.bargeIn : DEFAULT_SETTINGS.bargeIn,
             sttModel: text(src.sttModel, DEFAULT_SETTINGS.sttModel), // '' = the server's default recognizer
             ttsEngine: text(src.ttsEngine, DEFAULT_SETTINGS.ttsEngine), // '' = the server's default speech engine

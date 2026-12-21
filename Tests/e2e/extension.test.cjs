@@ -20,6 +20,11 @@ function createFixture() {
         <a id="maintab_voiceagent">Voice Agent</a>
         ${read('Tabs/Text2Image/Voice Agent.html')}
         <script>
+            let allPresets = [
+                { title: 'Short pauses', param_map: { wakesilencems: '350', voicesilencems: '850', prompt: 'unrelated' } },
+                { title: 'Image only', param_map: { steps: '12' } }
+            ];
+            function getPresetByTitle(name) { return allPresets.find(p => p.title === name); }
             let featureSetChangers = [], hideParamCallbacks = [], backendsRevisedCallbacks = [], sessionReadyCallbacks = [];
             let gen_param_types = [], currentModelHelper = { curArch: 'kokoro_tts' }, session_id = 'test';
             let mainGenHandler = { doGenerate: () => 'generate', internalHandleData: () => 'result' };
@@ -110,6 +115,32 @@ test('Generate works independently and a voice call survives tab changes', async
     }
 
     await show();
+    await page.evaluate(() => {
+        let container = document.createElement('div');
+        container.innerHTML = WakeWordUI.sectionHtml();
+        document.body.appendChild(container);
+        window.getRequiredElementById = id => document.getElementById(id);
+        window.genericRequest = (name, args, callback) => {
+            if (name == 'AudioLabWakeGetSettings') callback({ settings: { EndOfSpeechSilenceMs: 600 } });
+            if (name == 'AudioLabWakeSaveSettings') window.savedWake = args.settings;
+        };
+        WakeWordUI.refreshSettings();
+    });
+    let wake = page.locator('#wakeword_swarm_preset');
+    await wake.evaluate(select => {
+        select.value = 'Short pauses';
+        select.dispatchEvent(new Event('change'));
+    });
+    assert.equal(await page.locator('#wakeword_setting_eos_silence').inputValue(), '350');
+    assert.equal(await page.evaluate(() => window.savedWake), undefined);
+    assert.equal(await page.evaluate(() => {
+        WakeWordUI.saveSettings();
+        return window.savedWake.EndOfSpeechSilenceMs;
+    }), 350);
+    let swarm = panel.locator('select').filter({ has: page.locator('option[value="Short pauses"]') });
+    assert.equal(await swarm.locator('option[value="Image only"]').count(), 0);
+    await swarm.selectOption('Short pauses');
+    assert.equal(await panel.locator('input[type="number"][max="10000"]').inputValue(), '850');
     let start = page.getByRole('button', { name: 'Start', exact: true });
     await page.evaluate(() => voiceFake.install({ micError: 'NotAllowedError' }));
     await start.click();
@@ -118,6 +149,7 @@ test('Generate works independently and a voice call survives tab changes', async
     await page.evaluate(() => voiceFake.install());
     await start.click();
     await page.waitForFunction(() => voiceFake.setup?.model == 'test');
+    assert.equal(await page.evaluate(() => voiceFake.setup.voicesilencems), 850);
     await page.evaluate(() => {
         voiceFake.state('Listening');
         voiceFake.say('user', 'hello', 1);

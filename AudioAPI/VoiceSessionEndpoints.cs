@@ -69,6 +69,19 @@ public static class VoiceSessionEndpoints
             await ws.SendJsonNoError(new JObject { ["error"] = parseError }, API.WebsocketTimeout);
             return null;
         }
+        if (rawInput[AudioLabParams.VoiceSilence.Type.ID] is JToken silence)
+        {
+            try
+            {
+                string value = SwarmUI.Text2Image.T2IParamTypes.ValidateParam(AudioLabParams.VoiceSilence.Type, silence.ToString(), session);
+                start = start with { SilenceMs = int.Parse(value) };
+            }
+            catch (SwarmReadableErrorException ex)
+            {
+                await ws.SendJsonNoError(new JObject { ["error"] = ex.Message }, API.WebsocketTimeout);
+                return null;
+            }
+        }
         if (!VoiceInboundResampler.TryCreate(start.InputRate, out VoiceInboundResampler inbound, out string resamplerError))
         {
             await ws.SendJsonNoError(new JObject { ["error"] = resamplerError }, API.WebsocketTimeout);

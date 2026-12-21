@@ -149,6 +149,9 @@ const WakeWordUI = {
     },
 
     refreshSettings() {
+        bindAudioSwarmPresets(getRequiredElementById('wakeword_swarm_preset'), () => ['wakesilencems'], values => {
+            getRequiredElementById('wakeword_setting_eos_silence').value = values.wakesilencems;
+        });
         genericRequest('AudioLabWakeGetSettings', {}, data => {
             const s = data.settings ?? {};
             getRequiredElementById('wakeword_setting_enabled').checked = !!s.Enabled;
@@ -171,6 +174,9 @@ const WakeWordUI = {
     },
 
     saveSettings() {
+        if (!getRequiredElementById('wakeword_setting_eos_silence').reportValidity()) {
+            return;
+        }
         genericRequest('AudioLabWakeSaveSettings', {
             settings: {
                 Enabled: getRequiredElementById('wakeword_setting_enabled').checked,
@@ -309,7 +315,8 @@ const WakeWordUI = {
                         <span class="audiolab-wake-hint">${translate('Satellites send this in their hello frame. Empty is fine on a trusted LAN, but set it before this is reachable from the internet, or anyone who finds the endpoint can stream audio in and read every transcript.')}</span></label>
                     <label>${translate('End the utterance when you stop talking')}<input type="checkbox" id="wakeword_setting_eos" class="form-check-input" checked>
                         <span class="audiolab-wake-hint">${translate('Needs the end-of-speech model installed above. Off, transcription starts a fixed three seconds after the wake word: a short command waits the full three seconds and a longer question is cut off mid-word.')}</span></label>
-                    <label>${translate('End-of-speech silence (ms)')}<input type="number" id="wakeword_setting_eos_silence" class="form-control" value="500" min="100" max="3000" step="50">
+                    <label>${translate('Swarm preset')}<select id="wakeword_swarm_preset" class="form-control"></select></label>
+                    <label>${translate('End-of-speech silence (ms)')}<input type="number" id="wakeword_setting_eos_silence" required class="form-control" value="500" min="100" max="3000" step="1">
                         <span class="audiolab-wake-hint">${translate('How long a pause has to be before it counts as the end. Below about 400ms it will cut people off mid-sentence.')}</span></label>
                     <label>${translate('Longest utterance (s)')}<input type="number" id="wakeword_setting_utterance" class="form-control" value="12" min="2" max="15" step="0.5">
                         <span class="audiolab-wake-hint">${translate('Caps both the audio transcribed and how long end-of-speech waits, so someone who never stops talking still gets an answer.')}</span></label>

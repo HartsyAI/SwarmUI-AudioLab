@@ -8,6 +8,17 @@ namespace Hartsy.Extensions.AudioLab;
 /// Provider-specific params use provider flags (kokoro_tts_params, etc.) for visibility.</summary>
 public static class AudioLabParams
 {
+    /// <summary>Silero endpointing in the Wake Word and Voice Agent tabs.</summary>
+    public static T2IRegisteredParam<int> WakeSilence, VoiceSilence;
+
+    /// <summary>Swarm owns the preset keys and their validation. The two live tabs supply the controls.</summary>
+    internal static void RegisterEndpointing()
+    {
+        T2IParamGroup group = new("Voice Detection", Open: false, Toggles: true);
+        WakeSilence = T2IParamTypes.Register<int>(new("Wake Silence Ms", "", "500", Min: 100, Max: 3000, Step: 1, Group: group, VisibleNormally: false));
+        VoiceSilence = T2IParamTypes.Register<int>(new("Voice Silence Ms", "", "700", Min: 100, Max: 10000, Step: 1, Group: group, VisibleNormally: false));
+    }
+
     #region Groups
 
     /// <summary>Text-to-speech parameter group.</summary>
@@ -753,6 +764,7 @@ public static class AudioLabParams
     /// producing a plausible-looking song with the wrong words. Better to let those presets fail visibly.</para></summary>
     private static void RegisterRemaps()
     {
+        RegisterEndpointing();
         T2IParamTypes.ParameterRemaps["bpm"] = "textaudiobpm";
         T2IParamTypes.ParameterRemaps["keyscale"] = "textaudiokeyscale";
         T2IParamTypes.ParameterRemaps["timesignature"] = "textaudiotimesignature";

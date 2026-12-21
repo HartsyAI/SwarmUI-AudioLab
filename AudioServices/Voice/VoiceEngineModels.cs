@@ -138,6 +138,7 @@ internal sealed class VoiceEngineModels
             {
                 SystemPrompt = start.SystemPrompt ?? VoiceAgentOptions.DefaultSystemPrompt,
                 BargeInEnabled = start.BargeIn,
+                EndOfTurnSilenceMs = start.SilenceMs ?? set.Options.EndOfTurnSilenceMs,
                 OutboundSampleRate = outputRate,
             };
             return new VoiceModelLease(set, sessionOptions, selection.Notice, resource);
