@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -144,6 +145,80 @@ public sealed class HartsyDownloadTests : IDisposable
             File.WriteAllText(Path.Combine(_root, name), "fixture");
         }
         Assert.Null(HartsyRepacks.LocalRequirement("kokoro_tts", _root));
+    }
+
+    [Theory]
+    [InlineData("auk_tts", "base", "Qwen2.5-Omni")]
+    [InlineData("auk_tts", "flash", "Qwen2.5-Omni")]
+    [InlineData("fishaudio_drama3_tts", "native", "Drama3")]
+    [InlineData("fishaudio_drama3_tts", "int4", "Drama3")]
+    public void UnsupportedPackagesStayLocal(string provider, string model, string reason)
+    {
+        Assert.Contains(reason, HartsyRepacks.InstallIssue(provider, model));
+    }
+
+    [Fact]
+    public void AuKNeedsTheWholeLocalEncoder()
+    {
+        string path = Directory.CreateDirectory(Path.Combine(_root, "tts/Qwen--Qwen2.5-Omni-3B")).FullName;
+        File.WriteAllText(Path.Combine(path, "tokenizer.json"), "fixture");
+        File.WriteAllText(Path.Combine(path, "model.safetensors.index.json"), "fixture");
+        File.WriteAllText(Path.Combine(path, "model-00002-of-00003.safetensors"), "fixture");
+        Assert.NotNull(HartsyRepacks.LocalRequirement("auk_tts", _root, "base"));
+        File.WriteAllText(Path.Combine(path, "model-00001-of-00003.safetensors"), "fixture");
+        Assert.Null(HartsyRepacks.LocalRequirement("auk_tts", _root, "base"));
+        File.Delete(Path.Combine(path, "model.safetensors.index.json"));
+        File.WriteAllText(Path.Combine(path, "model.safetensors"), "fixture");
+        Assert.Null(HartsyRepacks.LocalRequirement("auk_tts", _root, "flash"));
+    }
+
+    [Theory]
+    [InlineData("fishspeech_tts", "fish-speech-1.4", "tts/fishaudio--fish-speech-1.4/tokenizer.json")]
+    [InlineData("breeze_tts", "breeze-tts-2", "tts/BreezeBlue--Breeze-TTS-2/tokenizer.json",
+        "tts/BreezeBlue--Breeze-TTS-2/audio_tokenizer/config.json")]
+    [InlineData("controlfoley_sfx", "large-44k", "music/YJX-Xiaomi--ControlFoley/ext_weights/v1-44.pth",
+        "music/apple--DFN5B-CLIP-ViT-H-14-384/open_clip_pytorch_model.bin",
+        "music/nvidia--bigvgan_v2_44khz_128band_512x/bigvgan_generator.pt")]
+    public async Task MissingPrerequisitesBlockBeforeTransfer(string provider, string model, params string[] missing)
+    {
+        string previous = AudioConfiguration.ModelRoot;
+        try
+        {
+            AudioConfiguration.ModelRoot = _root;
+            string issue = HartsyRepacks.InstallIssue(provider, model);
+            HartsyInstallResult result = await HartsyInstaller.InstallAsync(AudioProviderRegistry.GetById(provider), model,
+                null, null, new CancellationToken(canceled: true));
+            Assert.Equal(HartsyInstallStatus.NoCard, result.Status);
+            Assert.Equal(issue, result.Message);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+            foreach (string file in missing)
+            {
+                Assert.Contains(file, issue);
+                string path = Path.Combine(_root, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, "");
+                Assert.Contains(file, HartsyRepacks.InstallIssue(provider, model));
+                File.WriteAllText(path, "fixture");
+            }
+            Assert.Null(HartsyRepacks.InstallIssue(provider, model));
+            File.Delete(Path.Combine(_root, missing[0]));
+            Assert.Contains(missing[0], HartsyRepacks.LocalRequirement(provider, _root, model));
+        }
+        finally
+        {
+            AudioConfiguration.ModelRoot = previous;
+        }
+    }
+
+    [Fact]
+    public void OtherPrecisionsAndVersionsRemainInstallable()
+    {
+        Assert.Null(HartsyRepacks.InstallIssue("fishspeech_tts", "fish-speech-1.5"));
+        Assert.Null(HartsyRepacks.InstallIssue("fishaudio_tts", "s2-pro"));
+        foreach (string model in new[] { "base", "q4", "q8" })
+        {
+            Assert.Null(HartsyRepacks.InstallIssue("minimax_music3", model));
+        }
     }
 
     [Fact]

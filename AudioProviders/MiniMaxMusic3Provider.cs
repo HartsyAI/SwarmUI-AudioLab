@@ -56,10 +56,10 @@ public sealed class MiniMaxMusic3Provider : IAudioProviderSource
         {
             Id = id,
             Name = name,
-            Description = description + " Requires a local tokenizer at music/MiniMaxAI--MiniMax-Music3/tokenizer/tokenizer.json under the audio models folder.",
+            Description = description,
             CacheRepo = $"{Repo}",
             License = "MiniMax-Music3 Community License",
-            EstimatedSize = $"{size} (requires local tokenizer)",
+            EstimatedSize = size,
             EstimatedVram = vram,
             EngineConfig = cfg,
             BackedByArtifact = backedBy,

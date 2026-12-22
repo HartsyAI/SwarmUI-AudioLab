@@ -280,7 +280,7 @@ public static class HartsyInstaller
                 }
             }
             cancel.ThrowIfCancellationRequested();
-            if (HartsyRepacks.LocalRequirement(provider.Id, root) is string missing)
+            if (HartsyRepacks.LocalRequirement(provider.Id, root, modelId) is string missing)
             {
                 return new(HartsyInstallStatus.Unavailable, missing);
             }

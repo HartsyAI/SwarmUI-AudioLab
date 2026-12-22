@@ -294,25 +294,50 @@ public static class HartsyRepacks
         return models.TryGetValue(modelId, out string card) ? card : null;
     }
 
-    // The engine initializes af_heart even when another voice is selected. Check after placing
-    // pronunciation files so a fresh install can supply them and local setups still work.
-    internal static string LocalRequirement(string providerId, string root)
+    /// <summary>Files the engine needs alongside a package. Also checked for earlier installs whose
+    /// receipts only account for the files Hartsy supplied.</summary>
+    internal static string LocalRequirement(string providerId, string root, string modelId = null)
     {
-        if (providerId != "kokoro_tts")
+        bool Present(string file)
+        {
+            string path = Path.Combine(root, file);
+            return File.Exists(path) && AudioWeights.WeightFileSize(path) > 0;
+        }
+
+        const string omni = "tts/Qwen--Qwen2.5-Omni-3B/";
+        string[] required = (providerId, modelId) switch
+        {
+            ("kokoro_tts", _) => ["misaki_us_gold.json", "misaki_us_silver.json", "cmudict.dict"],
+            ("fishspeech_tts", "fish-speech-1.4") => ["tts/fishaudio--fish-speech-1.4/tokenizer.json"],
+            ("breeze_tts", "breeze-tts-2") => ["tts/BreezeBlue--Breeze-TTS-2/tokenizer.json",
+                "tts/BreezeBlue--Breeze-TTS-2/audio_tokenizer/config.json"],
+            ("controlfoley_sfx", "large-44k") => ["music/YJX-Xiaomi--ControlFoley/ext_weights/v1-44.pth",
+                "music/apple--DFN5B-CLIP-ViT-H-14-384/open_clip_pytorch_model.bin",
+                "music/nvidia--bigvgan_v2_44khz_128band_512x/bigvgan_generator.pt"],
+            // The original local index puts the thinker and audio tower in the first two files.
+            ("auk_tts", _) when Present(omni + "model.safetensors") => [omni + "tokenizer.json"],
+            ("auk_tts", _) => [omni + "tokenizer.json", omni + "model.safetensors.index.json",
+                omni + "model-00001-of-00003.safetensors", omni + "model-00002-of-00003.safetensors"],
+            _ => null,
+        };
+        if (required is null)
         {
             return null;
         }
-        string[] dictionaries = ["misaki_us_gold.json", "misaki_us_silver.json", "cmudict.dict"];
-        string[] missing = dictionaries.Where(file => !File.Exists(Path.Combine(root, file)) || AudioWeights.WeightFileSize(Path.Combine(root, file)) == 0).ToArray();
-        return missing.Length == 0 ? null : $"Kokoro requires local pronunciation files in the audio root. Missing {string.Join(", ", missing)}.";
+        string[] missing = required.Where(file => !Present(file)).ToArray();
+        return missing.Length == 0 ? null : $"Missing local files under the audio models folder: {string.Join(", ", missing)}.";
     }
 
-    /// <summary>Why a model is local-only. Never substitute another variant's files.</summary>
+    /// <summary>Explain incomplete packages before starting a transfer. Kokoro's package can supply
+    /// its own pronunciation files, so only check those after placement.</summary>
     public static string InstallIssue(string providerId, string modelId) => providerId switch
     {
         "rvc_clone" => "Supply a local RVC voice checkpoint. Shared encoders alone cannot supply a voice.",
+        "auk_tts" => "The Hartsy package includes only part of the Qwen2.5-Omni encoder. Supply a complete local AuK installation.",
+        "fishaudio_drama3_tts" => "No verified Drama3 package with tokenizer, configuration and codec. Supply a complete local installation.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
-        _ => null,
+        "kokoro_tts" => null,
+        _ => LocalRequirement(providerId, AudioConfiguration.ModelRoot, modelId),
     };
 
     /// <summary>Every card id in the table, for tests.</summary>
