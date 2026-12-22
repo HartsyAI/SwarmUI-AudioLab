@@ -148,8 +148,6 @@ public sealed class HartsyDownloadTests : IDisposable
     }
 
     [Theory]
-    [InlineData("auk_tts", "base", "Qwen2.5-Omni")]
-    [InlineData("auk_tts", "flash", "Qwen2.5-Omni")]
     [InlineData("fishaudio_drama3_tts", "native", "Drama3")]
     [InlineData("fishaudio_drama3_tts", "int4", "Drama3")]
     public void UnsupportedPackagesStayLocal(string provider, string model, string reason)
@@ -213,6 +211,8 @@ public sealed class HartsyDownloadTests : IDisposable
         Assert.Null(HartsyRepacks.InstallIssue("fishspeech_tts", "fish-speech-1.5"));
         Assert.Null(HartsyRepacks.InstallIssue("fishspeech_tts", "fish-speech-1.4"));
         Assert.Null(HartsyRepacks.InstallIssue("breeze_tts", "breeze-tts-2"));
+        Assert.Null(HartsyRepacks.InstallIssue("auk_tts", "base"));
+        Assert.Null(HartsyRepacks.InstallIssue("auk_tts", "flash"));
         Assert.Null(HartsyRepacks.InstallIssue("fishaudio_tts", "s2-pro"));
         foreach (string model in new[] { "base", "q4", "q8" })
         {
