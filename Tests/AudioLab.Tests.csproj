@@ -14,6 +14,11 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(UseLocalHartsy)' == 'true'">
+    <HartsyRepo Condition="'$(HartsyRepo)' == ''">$(MSBuildThisFileDirectory)../../../../../HartsyInference</HartsyRepo>
+    <HartsyCfg Condition="'$(HartsyCfg)' == ''">Release</HartsyCfg>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="xunit" Version="2.5.0" />
@@ -32,6 +37,13 @@
     <Reference Include="SwarmUI">
       <HintPath>../../../bin/live_release/SwarmUI.dll</HintPath>
     </Reference>
+  </ItemGroup>
+
+  <!-- Direct file references do not flow transitively through a ProjectReference. Match the extension's
+       local-engine mode so the tests compile against the same candidate assemblies. -->
+  <ItemGroup Condition="'$(UseLocalHartsy)' == 'true'">
+    <Reference Include="$(HartsyRepo)/src/HartsyInference.Cli/bin/$(HartsyCfg)/net8.0/HartsyInference.*.dll" />
+    <Reference Include="$(HartsyRepo)/src/HartsyInference.Voice/bin/$(HartsyCfg)/net8.0/HartsyInference.Voice.dll" />
   </ItemGroup>
 
   <ItemGroup>

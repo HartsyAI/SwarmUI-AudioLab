@@ -56,7 +56,8 @@
        the Engine assembly is not emitted to its own project bin, and Engine transitively needs every modality
        assembly at runtime, so the closure is the only complete source. Same pattern SwarmUI-LLMAssistant uses.
        Build it first:
-       dotnet build src/HartsyInference.Cli/HartsyInference.Cli.csproj -c Release -f net8.0 -->
+       dotnet build src/HartsyInference.Cli/HartsyInference.Cli.csproj -c Release -f net8.0
+       dotnet build src/HartsyInference.Voice/HartsyInference.Voice.csproj -c Release -f net8.0 -->
   <PropertyGroup Condition="'$(UseLocalHartsy)' == 'true'">
     <HartsyCfg Condition="'$(HartsyCfg)' == '' and Exists('$(HartsyRepo)/src/HartsyInference.Cli/bin/Release/net8.0/HartsyInference.Engine.dll')">Release</HartsyCfg>
     <HartsyCfg Condition="'$(HartsyCfg)' == ''">Debug</HartsyCfg>
@@ -76,7 +77,7 @@
     <Reference Include="HartsyInference.Vision"><HintPath>$(HartsyLocalBin)/HartsyInference.Vision.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="HartsyInference.World"><HintPath>$(HartsyLocalBin)/HartsyInference.World.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="HartsyInference.ThreeD"><HintPath>$(HartsyLocalBin)/HartsyInference.ThreeD.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.Cpu"><HintPath>$(HartsyLocalBin)/HartsyInference.Cpu.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.Voice"><HintPath>$(HartsyRepo)/src/HartsyInference.Voice/bin/$(HartsyCfg)/net8.0/HartsyInference.Voice.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="HartsyInference.Cuda"><HintPath>$(HartsyLocalBin)/HartsyInference.Cuda.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="HartsyInference.Vulkan"><HintPath>$(HartsyLocalBin)/HartsyInference.Vulkan.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="Google.Protobuf"><HintPath>$(HartsyLocalBin)/Google.Protobuf.dll</HintPath><Private>true</Private></Reference>

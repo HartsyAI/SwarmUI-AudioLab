@@ -114,6 +114,12 @@ GPU numbering is the engine's own enumeration, which is fastest first for CUDA a
 `nvidia-smi` prints. Software rasterizers are labelled as such so you do not pick one by accident. `Auto` is
 correct unless you are deliberately steering audio off a card another backend is using.
 
+With two or more NVIDIA GPUs, **Device** also offers ordered split pairs. The engine distributes supported
+language-model layers across the selected cards, while the first card runs the other audio stages. Splitting can
+make larger models fit, but transfers between cards can make generation slower. The engine checks MiniMax Music 3's
+estimated memory on both cards before loading its GPU weights; an unavailable or insufficient memory report refuses
+the run. Other audio families follow their own engine placement and memory policies.
+
 One thing to know: audio shares a single engine instance for the whole process, so `Device` is not really a per
 backend choice. Run one audio backend, and restart SwarmUI to change devices once audio has run.
 

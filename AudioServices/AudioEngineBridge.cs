@@ -7,6 +7,7 @@ using Hartsy.Extensions.AudioLab.AudioModels;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using HartsyInference.Audio.Cache;
 using HartsyInference.Audio.Streaming;
+using HartsyInference.Core.Backends;
 using HartsyInference.Core.Exceptions;
 using HartsyInference.Core.Memory.Vram;
 using HartsyInference.Engine;
@@ -217,12 +218,15 @@ public static class AudioEngineBridge
                 if (_engine is null)
                 {
                     AlignModelsRoot();
-                    string device = ResolveDeviceLoudly(DeviceSelector());
+                    string selection = DeviceSelector();
+                    ValidateDeviceSelection(selection);
+                    (string primary, PlacementConfig placement) = ParseDeviceSelection(selection);
+                    string device = ResolveDeviceLoudly(primary);
                     VramPolicy policy = VramPolicySelector();
-                    _engine = new InferenceEngine(device, new EngineOptions { VramPolicy = policy });
-                    _builtDevice = device;
+                    _engine = new InferenceEngine(device, new EngineOptions { VramPolicy = policy, Placement = placement });
+                    _builtDevice = selection;
                     _builtVramMode = _requestedVramMode;
-                    Logs.Init($"[AudioLab] HartsyInference engine created for device '{device}' "
+                    Logs.Init($"[AudioLab] HartsyInference engine created for device '{selection}' "
                         + $"(backend: {_engine.BackendDescription}, VRAM mode: {_requestedVramMode ?? "Auto"}).");
                 }
                 return _engine;
@@ -1258,6 +1262,39 @@ public static class AudioEngineBridge
 
     /// <summary>Device <see cref="_engine"/> was actually constructed with, or null while it doesn't exist yet.</summary>
     private static string _builtDevice;
+
+    /// <summary>Maps a device selection to the engine's primary device and optional layer placement.
+    /// The engine uses the first device for non-sharded components.</summary>
+    internal static (string Primary, PlacementConfig Placement) ParseDeviceSelection(string selection)
+    {
+        string[] devices = (selection ?? "auto").Split('+', StringSplitOptions.TrimEntries);
+        if (devices.Length == 1 && !string.IsNullOrWhiteSpace(devices[0]))
+        {
+            return (devices[0], null);
+        }
+        if (devices.Length != 2 || devices.Any(device => !BackendFactory.IsValidSelector(device)
+            || BackendFactory.Kind(device) != "cuda")
+            || BackendFactory.ParseOrdinal(devices[0]) == BackendFactory.ParseOrdinal(devices[1]))
+        {
+            throw new ArgumentException("Choose two distinct CUDA devices for audio layer splitting.", nameof(selection));
+        }
+        return (devices[0], new PlacementConfig { ShardDevices = devices });
+    }
+
+    /// <summary>Validates every requested selector, including both devices in a layer split.</summary>
+    internal static void ValidateDeviceSelection(string selection)
+    {
+        (string primary, PlacementConfig placement) = ParseDeviceSelection(selection);
+        if (placement is null)
+        {
+            BackendFactory.Validate(primary);
+            return;
+        }
+        foreach (string device in placement.ShardDevices)
+        {
+            BackendFactory.Validate(device);
+        }
+    }
 
     /// <summary>Asks for audio work to run on <paramref name="device"/> (an engine selector such as
     /// <c>auto</c>, <c>cuda:1</c> or <c>cpu</c>). Returns null when the request is honoured, or the device the

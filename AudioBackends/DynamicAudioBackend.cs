@@ -79,7 +79,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// <summary>Settings for the dynamic audio backend.</summary>
     public class DynamicAudioSettings : AutoConfiguration
     {
-        [ConfigComment("Which compute device audio models run on.\nThe list comes from the engine itself, so every compute backend it supports (CPU, CUDA, Vulkan, and whatever it gains later) shows up here, with one entry per GPU where the devices can be enumerated.\n'Auto' picks the best available, and is the right answer unless you are deliberately steering audio off a card another backend is using.\nGPU numbering is the engine's own enumeration (CUDA is fastest-first), which need not match nvidia-smi's order.\nCUDA entries only appear when a driver is present; Vulkan cannot be probed ahead of time, so a missing Vulkan driver only shows up when this backend starts.\nAudio shares one engine instance process-wide, so this is not really a per-backend choice: whichever audio backend initializes last before the first audio generation picks the device. Once audio has run, changing this needs a SwarmUI restart.\nRun one audio backend unless you know why you want two.")]
+        [ConfigComment("Which compute device audio models run on.\nThe list comes from the engine itself, so every compute backend it supports (CPU, CUDA, Vulkan, and whatever it gains later) shows up here, with one entry per GPU where the devices can be enumerated.\n'Auto' picks the best available, and is the right answer unless you are deliberately steering audio off a card another backend is using.\nGPU numbering is the engine's own enumeration (CUDA is fastest-first), which need not match nvidia-smi's order.\nWith multiple CUDA cards, choose a Split entry to distribute supported language models across both. The first listed GPU runs the other audio stages.\nCUDA entries only appear when a driver is present; Vulkan cannot be probed ahead of time, so a missing Vulkan driver only shows up when this backend starts.\nAudio shares one engine instance process-wide, so this is not really a per-backend choice: whichever audio backend initializes last before the first audio generation picks the device. Once audio has run, changing this needs a SwarmUI restart.\nRun one audio backend unless you know why you want two.")]
         [SettingsOptions(Impl = typeof(AudioDeviceOptions))]
         public string Device = "auto";
 
@@ -138,6 +138,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 {
                     AddIfUsable(vals, names, $"{kind}:{ordinal}", deviceLabel);
                 }
+                if (kind.Equals("cuda", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddCudaPairs(vals, names, devices);
+                }
             }
             if (vals.Count == 0)
             {
@@ -146,6 +150,28 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 names.Add(KindLabels["auto"]);
             }
             return ([.. vals], [.. names]);
+        }
+
+        /// <summary>Offers ordered pairs so the first card remains the primary for other audio stages.</summary>
+        internal static void AddCudaPairs(List<string> vals, List<string> names, IReadOnlyList<(int Ordinal, string Label)> devices)
+        {
+            foreach ((int first, string firstLabel) in devices)
+            {
+                foreach ((int second, string secondLabel) in devices)
+                {
+                    if (first == second)
+                    {
+                        continue;
+                    }
+                    if (!vals.Contains($"cuda:{first}", StringComparer.OrdinalIgnoreCase)
+                        || !vals.Contains($"cuda:{second}", StringComparer.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    vals.Add($"cuda:{first}+cuda:{second}");
+                    names.Add($"Split: {firstLabel} + {secondLabel} (primary: GPU {first})");
+                }
+            }
         }
 
         /// <summary>Adds a selector only if the engine agrees it could be built here, which is how a CUDA entry
@@ -340,7 +366,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
         string device = string.IsNullOrWhiteSpace(Settings?.Device) ? "auto" : Settings.Device.Trim();
         try
         {
-            BackendFactory.Validate(device);
+            AudioEngineBridge.ValidateDeviceSelection(device);
         }
         catch (Exception ex)
         {
