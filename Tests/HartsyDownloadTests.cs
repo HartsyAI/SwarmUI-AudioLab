@@ -170,39 +170,22 @@ public sealed class HartsyDownloadTests : IDisposable
         Assert.Null(HartsyRepacks.LocalRequirement("auk_tts", _root, "flash"));
     }
 
-    [Theory]
-    [InlineData("controlfoley_sfx", "large-44k", "music/YJX-Xiaomi--ControlFoley/ext_weights/v1-44.pth",
-        "music/apple--DFN5B-CLIP-ViT-H-14-384/open_clip_pytorch_model.bin",
-        "music/nvidia--bigvgan_v2_44khz_128band_512x/bigvgan_generator.pt")]
-    public async Task MissingPrerequisitesBlockBeforeTransfer(string provider, string model, params string[] missing)
+    [Fact]
+    public void ControlFoleyRequiresItsEngineFilesAfterInstallation()
     {
-        string previous = AudioConfiguration.ModelRoot;
-        try
+        string[] files = [
+            "music/YJX-Xiaomi--ControlFoley/ext_weights/v1-44.pth",
+            "music/apple--DFN5B-CLIP-ViT-H-14-384/open_clip_pytorch_model.bin",
+            "music/nvidia--bigvgan_v2_44khz_128band_512x/bigvgan_generator.pt",
+        ];
+        foreach (string file in files)
         {
-            AudioConfiguration.ModelRoot = _root;
-            string issue = HartsyRepacks.InstallIssue(provider, model);
-            HartsyInstallResult result = await HartsyInstaller.InstallAsync(AudioProviderRegistry.GetById(provider), model,
-                null, null, new CancellationToken(canceled: true));
-            Assert.Equal(HartsyInstallStatus.NoCard, result.Status);
-            Assert.Equal(issue, result.Message);
-            Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
-            foreach (string file in missing)
-            {
-                Assert.Contains(file, issue);
-                string path = Path.Combine(_root, file);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, "");
-                Assert.Contains(file, HartsyRepacks.InstallIssue(provider, model));
-                File.WriteAllText(path, "fixture");
-            }
-            Assert.Null(HartsyRepacks.InstallIssue(provider, model));
-            File.Delete(Path.Combine(_root, missing[0]));
-            Assert.Contains(missing[0], HartsyRepacks.LocalRequirement(provider, _root, model));
+            Assert.Contains(file, HartsyRepacks.LocalRequirement("controlfoley_sfx", _root, "large-44k"));
+            string path = Path.Combine(_root, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, "fixture");
         }
-        finally
-        {
-            AudioConfiguration.ModelRoot = previous;
-        }
+        Assert.Null(HartsyRepacks.LocalRequirement("controlfoley_sfx", _root, "large-44k"));
     }
 
     [Fact]
@@ -213,6 +196,7 @@ public sealed class HartsyDownloadTests : IDisposable
         Assert.Null(HartsyRepacks.InstallIssue("breeze_tts", "breeze-tts-2"));
         Assert.Null(HartsyRepacks.InstallIssue("auk_tts", "base"));
         Assert.Null(HartsyRepacks.InstallIssue("auk_tts", "flash"));
+        Assert.Null(HartsyRepacks.InstallIssue("controlfoley_sfx", "large-44k"));
         Assert.Null(HartsyRepacks.InstallIssue("fishaudio_tts", "s2-pro"));
         foreach (string model in new[] { "base", "q4", "q8" })
         {

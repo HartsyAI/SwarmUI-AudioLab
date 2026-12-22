@@ -504,6 +504,14 @@ public static class HartsyInstaller
     /// safetensors filename directly in the model cache.</summary>
     internal static string NativeVocoder(string root, string providerId, string modelId, CardFile file)
     {
+        if (providerId == "controlfoley_sfx" && modelId == "large-44k" && file.RelativePath == "bigvgan_generator.safetensors")
+        {
+            if (file.Sha256 != "00fcca91c1ce8e29e7842eea2151e591d9058af2272b599d7cb6b8a6127c831d")
+            {
+                throw new InvalidDataException("Unexpected ControlFoley vocoder.");
+            }
+            return LocalPath(root, "music/nvidia--bigvgan_v2_44khz_128band_512x/bigvgan_generator.pt");
+        }
         if (providerId != "indextts_tts" || modelId != "v1_5" || file.RelativePath != "bigvgan_generator.safetensors")
         {
             return null;
