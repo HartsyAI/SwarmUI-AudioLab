@@ -336,7 +336,7 @@ public static class HartsyRepacks
         "auk_tts" => "The Hartsy package includes only part of the Qwen2.5-Omni encoder. Supply a complete local AuK installation.",
         "fishaudio_drama3_tts" => "No verified Drama3 package with tokenizer, configuration and codec. Supply a complete local installation.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
-        "kokoro_tts" => null,
+        "kokoro_tts" or "fishspeech_tts" or "breeze_tts" => null,
         _ => LocalRequirement(providerId, AudioConfiguration.ModelRoot, modelId),
     };
 
