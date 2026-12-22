@@ -335,10 +335,9 @@ public static class HartsyRepacks
     /// its own pronunciation files, so only check those after placement.</summary>
     public static string InstallIssue(string providerId, string modelId) => providerId switch
     {
-        "auk_tts" => "The Hartsy package includes only part of the Qwen2.5-Omni encoder. Supply a complete local AuK installation.",
         "fishaudio_drama3_tts" => "No verified Drama3 package with tokenizer, configuration and codec. Supply a complete local installation.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
-        "kokoro_tts" or "fishspeech_tts" or "breeze_tts" => null,
+        "kokoro_tts" or "fishspeech_tts" or "breeze_tts" or "auk_tts" => null,
         _ => LocalRequirement(providerId, AudioConfiguration.ModelRoot, modelId),
     };
 
