@@ -186,6 +186,33 @@ public class AudioFileBackedTests
         }
     }
 
+    [Theory]
+    [InlineData(".pth")]
+    [InlineData(".safetensors")]
+    public void AdoptPlacedRvcVoice(string extension)
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        string previous = AudioConfiguration.ModelRoot;
+        try
+        {
+            AudioConfiguration.ModelRoot = root;
+            AudioProviderDefinition provider = AudioProviderRegistry.GetById("rvc_clone");
+            string folder = Path.Combine(root, AudioWeights.CategorySubfolder(provider.Category), provider.ModelPrefix);
+            Directory.CreateDirectory(folder);
+            string voice = Path.Combine(folder, "v2" + extension);
+            File.WriteAllBytes(voice, [1]);
+            Assert.Equal(1, AudioArtifactIdentity.AdoptPlacedInstalls([provider]));
+            JObject identity = JObject.Parse(File.ReadAllText(Path.ChangeExtension(voice, ".swarm.json")));
+            Assert.Equal("rvc_clone", identity["hartsy.provider_id"]?.ToString());
+            Assert.Equal("v2", identity["hartsy.model_id"]?.ToString());
+        }
+        finally
+        {
+            AudioConfiguration.ModelRoot = previous;
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void AdoptPlacedInstalls_StampsAPreviouslyPlacedFileOnce_AndNeverOverwritesAnIdentity()
     {
