@@ -34,7 +34,7 @@ public sealed class FishAudioS2Provider : IAudioProviderSource
             Description = "Dual-AR (36-layer slow + 4-layer fast) over a 10-codebook modified-DAC codec at 44.1 kHz. Voice cloning from a reference clip plus its transcript.",
             CacheRepo = "fishaudio/s2-pro",
             License = "Fish Audio Research License (non-commercial)",
-            EstimatedSize = "~11GB partial package (requires local tokenizer)",
+            EstimatedSize = "~11GB",
             EstimatedVram = "~12GB",
             EngineConfig = new() { ["model_name"] = "fishaudio/s2-pro" }
         }

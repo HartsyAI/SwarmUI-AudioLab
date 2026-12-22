@@ -722,7 +722,7 @@ public static class AudioLabAPI
     /// <para>A provider not yet file-backed never consults the index, so for it the weights check is the only evidence
     /// and is used instead. An unavailable engine is not probed for weights at all.</para></summary>
     public static bool InstalledOnDisk(AudioProviderDefinition provider, string modelId, bool available)
-        => HartsyRepacks.LocalRequirement(provider.Id, AudioConfiguration.ModelRoot) == null
+        => HartsyRepacks.LocalRequirement(provider.Id, AudioConfiguration.ModelRoot, modelId) == null
             && (HartsyInstaller.HasRecord(provider.Id, modelId)
                 ? HartsyInstaller.Complete(AudioConfiguration.ModelRoot, provider.Id, modelId)
                 : AudioArtifactIndex.IsInstalled(provider.Id, modelId)
