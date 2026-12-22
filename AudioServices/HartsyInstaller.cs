@@ -688,6 +688,11 @@ public static class HartsyInstaller
                     return ["cmudict.dict"];
             }
         }
+        if (manifest.CardId == HartsyRepacks.CardFor("breeze_tts", "breeze-tts-2")
+            && sidecar.RelativePath == "audio_tokenizer/config.json")
+        {
+            return ["tts/BreezeBlue--Breeze-TTS-2/audio_tokenizer/config.json"];
+        }
         List<string> targets = [];
         foreach (CardFile weights in WeightsInFolder(manifest, sidecar.Folder))
         {

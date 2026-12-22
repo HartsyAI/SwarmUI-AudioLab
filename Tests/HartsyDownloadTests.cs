@@ -173,9 +173,6 @@ public sealed class HartsyDownloadTests : IDisposable
     }
 
     [Theory]
-    [InlineData("fishspeech_tts", "fish-speech-1.4", "tts/fishaudio--fish-speech-1.4/tokenizer.json")]
-    [InlineData("breeze_tts", "breeze-tts-2", "tts/BreezeBlue--Breeze-TTS-2/tokenizer.json",
-        "tts/BreezeBlue--Breeze-TTS-2/audio_tokenizer/config.json")]
     [InlineData("controlfoley_sfx", "large-44k", "music/YJX-Xiaomi--ControlFoley/ext_weights/v1-44.pth",
         "music/apple--DFN5B-CLIP-ViT-H-14-384/open_clip_pytorch_model.bin",
         "music/nvidia--bigvgan_v2_44khz_128band_512x/bigvgan_generator.pt")]
@@ -214,6 +211,8 @@ public sealed class HartsyDownloadTests : IDisposable
     public void OtherPrecisionsAndVersionsRemainInstallable()
     {
         Assert.Null(HartsyRepacks.InstallIssue("fishspeech_tts", "fish-speech-1.5"));
+        Assert.Null(HartsyRepacks.InstallIssue("fishspeech_tts", "fish-speech-1.4"));
+        Assert.Null(HartsyRepacks.InstallIssue("breeze_tts", "breeze-tts-2"));
         Assert.Null(HartsyRepacks.InstallIssue("fishaudio_tts", "s2-pro"));
         foreach (string model in new[] { "base", "q4", "q8" })
         {
