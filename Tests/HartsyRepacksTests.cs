@@ -106,6 +106,6 @@ public class HartsyRepacksTests
         Assert.Equal($"https://hartsy.ai/Home?type=models&id={card}", HartsyRepacks.PageUrl(card));
         Assert.Equal($"https://hartsy.ai/download/{card}?type=model", HartsyRepacks.DownloadUrl(card));
         Assert.Equal($"https://hartsy.ai/download/{card}/manifest", HartsyRepacks.ManifestUrl(card));
-        Assert.Null(HartsyRepacks.PageUrlFor("rvc_clone", "v2"));
+        Assert.Equal(HartsyRepacks.PageUrl("5c3d5f76-c23d-4ce2-8dbf-c2d04ecb58e8"), HartsyRepacks.PageUrlFor("rvc_clone", "v2"));
     }
 }

@@ -1150,7 +1150,7 @@ public static class AudioEngineBridge
     {
         if (!ProviderManagesOwnWeights(providerId))
         {
-            return null;
+            return providerId == "rvc_clone" ? ResolvePlacedCheckpoint(providerId, modelId) : null;
         }
         IReadOnlyList<string> locations = GetWeightLocations(providerId, modelId);
         if (locations.Count == 0 || !WeightsPresent(providerId, modelId))

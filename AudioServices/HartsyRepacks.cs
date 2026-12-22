@@ -259,6 +259,10 @@ public static class HartsyRepacks
         {
             ["base"] = "9533c7bf-774c-48e6-9387-b0308fc6b606", // ZipVoice
         },
+        ["rvc_clone"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["v2"] = "5c3d5f76-c23d-4ce2-8dbf-c2d04ecb58e8", // RVC v2 with Nova HD voice
+        },
         ["zonos_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {
             ["transformer"] = "d0e9a4b9-aff4-42a6-9af3-5fe2a383ab0a", // Zonos v0.1
@@ -270,7 +274,6 @@ public static class HartsyRepacks
     {
         "fishaudio_drama3_tts/native",
         "fishaudio_drama3_tts/int4",
-        "rvc_clone/v2",
     };
 
     /// <summary>Providers whose rows ride on another family's card, mapped to that family, so the card's files are
@@ -332,7 +335,6 @@ public static class HartsyRepacks
     /// its own pronunciation files, so only check those after placement.</summary>
     public static string InstallIssue(string providerId, string modelId) => providerId switch
     {
-        "rvc_clone" => "Supply a local RVC voice checkpoint. Shared encoders alone cannot supply a voice.",
         "auk_tts" => "The Hartsy package includes only part of the Qwen2.5-Omni encoder. Supply a complete local AuK installation.",
         "fishaudio_drama3_tts" => "No verified Drama3 package with tokenizer, configuration and codec. Supply a complete local installation.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",

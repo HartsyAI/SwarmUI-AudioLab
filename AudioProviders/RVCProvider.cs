@@ -16,6 +16,7 @@ public sealed class RVCProvider : IAudioProviderSource
         .WithCategory(AudioCategory.VoiceConversion)
         .WithModelPrefix("RVC")
         .WithModelClass("rvc_clone", "RVC Voice Conversion")
+        .WithFileBackedModels()
         .AddFeatureFlag("audiolab_clone")
         .AddFeatureFlag("rvc_clone_params")
         .AddModels(Models)
@@ -26,7 +27,7 @@ public sealed class RVCProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "v2", Name = "RVC V2", Description = "Voice conversion: re-voices existing audio using a trained .pth voice model. Does not generate new speech: takes audio in, outputs the same speech in a different voice.", License = "MIT", EstimatedSize = "~500MB", EstimatedVram = "~4GB", EngineConfig = new() { ["model_version"] = "v2" } }
+        new() { Id = "v2", Name = "RVC V2", Description = "Voice conversion with the Nova HD voice by Kady (CC BY 4.0). Re-voices existing audio using a trained RVC v2 voice checkpoint.", License = "CC BY 4.0 (Nova HD); MIT (ContentVec and RMVPE)", EstimatedSize = "~620MB", EstimatedVram = "~4GB", EngineConfig = new() { ["model_version"] = "v2" } }
     ];
 
     #endregion
