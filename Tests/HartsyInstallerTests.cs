@@ -38,7 +38,7 @@ public class HartsyInstallerTests
         CardFile vocoder = Companion("bigvgan_generator.safetensors", "a36d4f39522c111037e8d0706cfdb2866b40655666ec80f400928e651aca1c77");
         Assert.Equal(Path.Combine(root, "tts", "IndexTeam--IndexTTS-1.5", vocoder.Name),
             HartsyInstaller.NativeVocoder(root, "indextts_tts", "v1_5", vocoder));
-        Assert.Null(HartsyInstaller.NativeVocoder(root, "controlfoley_sfx", "large-44k", vocoder));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.NativeVocoder(root, "controlfoley_sfx", "large-44k", vocoder));
         Assert.Null(HartsyInstaller.NativeVocoder(root, "indextts_tts", "other", vocoder));
         Assert.Null(HartsyInstaller.NativeVocoder(root, "indextts_tts", "v1_5", Companion("indextts-v1-5_bf16.safetensors")));
         Assert.Throws<InvalidDataException>(() => HartsyInstaller.NativeVocoder(root, "indextts_tts", "v1_5", Companion(vocoder.Name)));
@@ -264,6 +264,16 @@ public class HartsyInstallerTests
         Assert.Equal(new[] { "music/YuE/s2/config.json" }, HartsyInstaller.SidecarTargets(yue, stage2Config, declared));
         Assert.Equal(new[] { "music/YuE/en-cot/config.json" }, HartsyInstaller.SidecarTargets(yue, variantConfig, declared));
         Assert.Empty(HartsyInstaller.SidecarTargets(yue, Companion("other/notes.txt"), declared));
+    }
+
+    [Fact]
+    public void ControlFoleyUsesItsPublishedVocoderAtTheEnginePath()
+    {
+        string root = Path.GetFullPath(Path.GetTempPath());
+        CardFile file = Companion("bigvgan_generator.safetensors", "00fcca91c1ce8e29e7842eea2151e591d9058af2272b599d7cb6b8a6127c831d");
+        Assert.Equal(Path.Combine(root, "music", "nvidia--bigvgan_v2_44khz_128band_512x", "bigvgan_generator.pt"),
+            HartsyInstaller.NativeVocoder(root, "controlfoley_sfx", "large-44k", file));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.NativeVocoder(root, "controlfoley_sfx", "large-44k", Companion(file.Name)));
     }
 
     [Fact]

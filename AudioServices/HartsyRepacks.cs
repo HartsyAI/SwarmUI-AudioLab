@@ -337,7 +337,7 @@ public static class HartsyRepacks
     {
         "fishaudio_drama3_tts" => "No verified Drama3 package with tokenizer, configuration and codec. Supply a complete local installation.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
-        "kokoro_tts" or "fishspeech_tts" or "breeze_tts" or "auk_tts" => null,
+        "kokoro_tts" or "fishspeech_tts" or "breeze_tts" or "auk_tts" or "controlfoley_sfx" => null,
         _ => LocalRequirement(providerId, AudioConfiguration.ModelRoot, modelId),
     };
 
