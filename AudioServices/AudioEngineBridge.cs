@@ -230,6 +230,36 @@ public static class AudioEngineBridge
         }
     }
 
+    /// <summary>Holds the engine and the single conversation slot until the live call releases its session.</summary>
+    internal static Task RunLiveDuplexAsync(string providerId, IReadOnlyDictionary<string, object> args, int rate,
+        Func<DuplexVoiceSession, Task> run, CancellationToken cancel)
+    {
+        DuplexSpeechRequest request = AudioEngineRequests.Duplex(args);
+        return DuplexRunGate.RunAsync(async () =>
+        {
+            using IDisposable localOnly = DownloadPermission.LocalOnly();
+            using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
+            ModelSpec spec = BuildSpec(providerId, _bindings[providerId], WithDuplexModel(providerId, args));
+            IDuplexSpeechSession session = await Engine.Speech.OpenDuplexAsync(spec, request, cancel).ConfigureAwait(false);
+            DuplexVoiceSession voice;
+            try
+            {
+                voice = new DuplexVoiceSession(session, new DuplexVoiceOptions { InputSampleRate = rate, LeadFrames = 2 });
+            }
+            catch
+            {
+                session.Dispose();
+                throw;
+            }
+            using (voice)
+            {
+                cancel.ThrowIfCancellationRequested();
+                await run(voice).ConfigureAwait(false);
+            }
+            return true;
+        }, cancel);
+    }
+
     /// <summary>Whether the named provider is runnable in-process.</summary>
     public static bool IsProviderSupported(string providerId)
         => providerId is not null && _bindings.ContainsKey(providerId);
@@ -636,11 +666,15 @@ public static class AudioEngineBridge
             }
             using IDisposable localOnly = DownloadPermission.LocalOnly();
             ModelSpec spec = BuildSpec(providerId, binding, WithDuplexModel(providerId, new Dictionary<string, object> { ["__model_id"] = modelId ?? "" }));
-            using (await IdleRelease.BeginAsync(cancel).ConfigureAwait(false))
-            using (IDuplexSpeechSession session = await Engine.Speech.OpenDuplexAsync(spec, new DuplexSpeechRequest(), cancel).ConfigureAwait(false))
+            await DuplexRunGate.RunAsync(async () =>
             {
-            }
-            FreeMemory();
+                using (await IdleRelease.BeginAsync(cancel).ConfigureAwait(false))
+                using (IDuplexSpeechSession session = await Engine.Speech.OpenDuplexAsync(spec, new DuplexSpeechRequest(), cancel).ConfigureAwait(false))
+                {
+                }
+                FreeMemory();
+                return true;
+            }, cancel).ConfigureAwait(false);
             if (onProgress is not null)
             {
                 await onProgress("Weights converted and ready.").ConfigureAwait(false);

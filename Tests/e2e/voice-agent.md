@@ -104,3 +104,12 @@ Not covered: a real call, a real keyboard (synthetic events were dispatched), li
 ### 2026-11-19, language picker: dev server on 7801, built-in browser, stubbed WebSocket, microphone and LLM model list
 Rows 51 to 58 passed with the real options route (11 recognizers, 36 languages): the Language select is English and disabled for English-only recognizers, enables for the four multilingual Whisper sizes, shows the voice-language note for a non-English choice, and the setup frame carries `language` only with a multilingual recognizer (read from the stub). A preset round trip restored recognizer and language; a saved unlisted language became English after a real reload; a preset saved before this change loaded as English.
 Not run: a real call in another language (needs a multilingual Whisper download and an LLMAssistant model), light theme.
+
+### 2026-12-24 · Local Haru Q8
+
+Chromium used the Voice Agent UI and capture worklet with a silent MediaStream. An isolated loopback test host passed the Swarm handshake to the real AudioLab socket handler and published engine 2.0.0-alpha.501 on an RTX 3060 12 GB. The installation's checkpoint, config and tokenizer matched the SHA-256 hashes in the [hartsy.ai manifest](https://hartsy.ai/download/43e17e1b-baa6-45f7-bf16-aef937530e05/manifest).
+
+- First binary reply arrived in 52.04 seconds on a cold socket and 610 ms on the warm browser call. These are transport timings, including the initial frame. Playback buffers another two frames.
+- Chromium received 4,500 reply frames in 600.6 seconds. The 4,499 timed steps took 56.28 ms median and 108.60 ms p99. No late or dropped replies. Three empty input frames and 3,680 dropped mic samples (153 ms at 24 kHz) occurred during a concurrent build.
+- Mute toggled the track, the browser returned to Idle with the microphone ended, and the isolated host's memory release succeeded. After the close-handshake fix, a separate run cancelled during loading, cancelled a second waiting caller, stopped an active call and reconnected. All five sockets closed with code 1000.
+- Browser fixtures cover an unavailable model, the Hartsy link, Refresh, optional reference, transcript fragments, simulated device loss, socket loss and switching back to the assistant. Physical device changes, room echo, speech interruption, voice similarity and full Swarm authentication remain manual checks.

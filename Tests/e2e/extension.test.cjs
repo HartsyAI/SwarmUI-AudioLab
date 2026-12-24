@@ -44,7 +44,11 @@ function createFixture() {
             function createDiv(id, cls, text) { return element('div', cls, text); }
             function createSpan(id, cls, text) { return element('span', cls, text); }
             function genericRequest(name, data, callback) {
+                if (name == 'AudioLabDuplexOptions') {
+                    return callback({ models: [{ id: 'q8', installed: !!window.installed, hartsy_url: 'https://hartsy.ai/Home?type=models&id=43e17e1b-baa6-45f7-bf16-aef937530e05' }] });
+                }
                 if (name == 'AudioLabVoiceAgentOptions') {
+                    if (window.noAssistant) return callback({ llm_available: false, stt: [], tts: [] });
                     return callback({
                         stt: [{ id: 'english', name: 'English' }, { id: 'multi', name: 'Multilingual', multilingual: true }],
                         languages: [{ id: 'en', name: 'English' }, { id: 'uk', name: 'Ukrainian' }],
@@ -66,6 +70,67 @@ function createFixture() {
         response.end(files.get(request.url));
     });
 }
+
+test('Haru can call without LLMAssistant and keeps its settings separate', async t => {
+    const server = createFixture();
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(5000);
+    await page.goto('http://127.0.0.1:' + server.address().port);
+    await page.evaluate(() => {
+        window.noAssistant = true;
+        voiceFake.install();
+        sessionReadyCallbacks.forEach(fn => fn());
+        document.querySelector('#maintab_voiceagent').dispatchEvent(new Event('shown.bs.tab'));
+    });
+    const mode = page.locator('.voice-agent-mode');
+    const start = page.locator('.voice-agent-start');
+    await mode.selectOption('haru');
+    assert.equal(await start.isDisabled(), true);
+    assert.equal(await page.locator('.voice-agent-type').isVisible(), false);
+    assert.equal(await page.locator('.voice-agent-haru a').getAttribute('href'), 'https://hartsy.ai/Home?type=models&id=43e17e1b-baa6-45f7-bf16-aef937530e05');
+    await page.evaluate(() => window.installed = true);
+    await page.locator('.voice-agent-haru button').click();
+    await page.locator('.voice-agent-haru textarea').fill('A gardener');
+    await page.locator('.voice-agent-haru input[type=checkbox]').check();
+    await page.locator('.voice-agent-haru input[type=file]').setInputFiles({ name: 'ref.wav', mimeType: 'audio/wav', buffer: Buffer.from('fixture') });
+    await start.click();
+    await page.waitForFunction(() => voiceFake.setup?.model === 'q8');
+    assert.match(await page.evaluate(() => voiceFake.socket.url), /\/API\/AudioLabDuplexSession$/);
+    const input = await page.evaluate(() => voiceFake.setup);
+    assert.deepEqual(input, { session_id: 'test', inputRate: input.inputRate, model: 'q8', card: 'A gardener',
+        speak_first: true, reference_audio: Buffer.from('fixture').toString('base64') });
+    assert.equal(await mode.isDisabled(), true);
+    await page.evaluate(() => voiceFake.state('warming'));
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => voiceFake.socket.sent.length), 1);
+    await page.evaluate(() => {
+        voiceFake.send({ state: 'listening', leadMs: 267 });
+        voiceFake.send({ haruText: 'He', frame: 1 });
+        voiceFake.send({ haruText: 'llo!', frame: 2 });
+        voiceFake.send({ haruText: 'Again', frame: 14 });
+    });
+    assert.deepEqual(await page.locator('.voice-agent-bubble-text').allTextContents(), ['Hello!', 'Again']);
+    await page.waitForFunction(() => voiceFake.socket.sent.some(s => s.binary));
+    await page.evaluate(() => voiceFake.track.dispatchEvent(new Event('ended')));
+    assert.equal(await page.evaluate(() => voiceFake.track.readyState), 'ended');
+    await page.locator('.voice-agent-reconnect').click();
+    await page.waitForFunction(() => voiceFake.socket.sent.length === 1);
+    await page.evaluate(() => voiceFake.drop());
+    await page.locator('.voice-agent-reconnect').click();
+    await page.waitForFunction(() => voiceFake.socket.sent.length === 1);
+    await page.locator('.voice-agent-stop').click();
+    assert.equal(await page.evaluate(() => voiceFake.socket.sent.at(-1).end), true);
+    await mode.selectOption('assistant');
+    assert.equal(await start.isDisabled(), true);
+    assert.equal(await page.locator('.voice-agent-type').isVisible(), true);
+    assert.deepEqual(errors, []);
+});
 
 test('Generate works independently and a voice call survives tab changes', async t => {
     let server = createFixture();
