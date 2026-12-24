@@ -102,6 +102,28 @@ public class HartsyInstallerTests
     }
 
     [Fact]
+    public void Drama3Int4UsesThePinnedCheckpointInItsOwnEngineCache()
+    {
+        CardManifest manifest = Manifest("fishaudio-drama-3_int4.safetensors", Companion("codec/codec.safetensors"));
+        manifest = manifest with { Main = manifest.Main with { Sha256 = "f047330618b875ca80cfccee73f4d98bec4c2945145a2039f813c20f776cbba4" } };
+        string root = Path.GetFullPath("drama-test-root");
+        Assert.Equal(Path.Combine(root, "tts", "fishaudio--drama-3-int4", "model.safetensors"),
+            HartsyInstaller.NativeCheckpoint(root, "fishaudio_drama3_tts", "int4", manifest));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.NativeCheckpoint(root, "fishaudio_drama3_tts", "int4",
+            manifest with { Main = manifest.Main with { Sha256 = new string('0', 64) } }));
+    }
+
+    [Fact]
+    public void Drama3Int4SidecarsStayWithItsCheckpointAndNotTheSharedCodec()
+    {
+        CardFile codec = Companion("codec/fishaudio-s2-pro-codec_fp32.safetensors");
+        CardFile config = Companion("config.json");
+        CardManifest manifest = Manifest("fishaudio-drama-3_int4.safetensors", codec, config);
+        Assert.Equal(["tts/fishaudio--drama-3-int4/config.json"], HartsyInstaller.SidecarTargets(manifest, config,
+            file => file == codec ? ["tts/fishaudio--s2-pro/codec.pth"] : ["tts/fishaudio--drama-3-int4/model.safetensors"]));
+    }
+
+    [Fact]
     public void ParseManifest_ReadsMainAndCompanions()
     {
         JObject json = JObject.Parse("""
