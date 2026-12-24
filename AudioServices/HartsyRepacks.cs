@@ -89,6 +89,7 @@ public static class HartsyRepacks
         ["fishaudio_drama3_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {
             ["native"] = "3cb2d926-716e-4823-baa8-750dd50487da", // Fish Audio Drama 3 FP8
+            ["int4"] = "43119344-16ba-47cb-99e1-140e2f3bfafb", // Fish Audio Drama 3 INT4
         },
         ["fishaudio_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -276,7 +277,6 @@ public static class HartsyRepacks
     /// <summary>Local models ("provider/model") awaiting a verified Hartsy package.</summary>
     internal static readonly HashSet<string> PendingUpload = new(StringComparer.OrdinalIgnoreCase)
     {
-        "fishaudio_drama3_tts/int4",
     };
 
     /// <summary>Providers whose rows ride on another family's card, mapped to that family, so the card's files are
@@ -317,6 +317,8 @@ public static class HartsyRepacks
             ("fishspeech_tts", "fish-speech-1.4") => ["tts/fishaudio--fish-speech-1.4/tokenizer.json"],
             ("fishaudio_drama3_tts", "native") => ["tts/fishaudio--drama-3/config.json",
                 "tts/fishaudio--drama-3/tokenizer.json", "tts/fishaudio--drama-3/codec.pth"],
+            ("fishaudio_drama3_tts", "int4") => ["tts/fishaudio--drama-3-int4/config.json",
+                "tts/fishaudio--drama-3-int4/tokenizer.json", "tts/fishaudio--s2-pro/codec.pth"],
             ("breeze_tts", "breeze-tts-2") => ["tts/BreezeBlue--Breeze-TTS-2/tokenizer.json",
                 "tts/BreezeBlue--Breeze-TTS-2/audio_tokenizer/config.json"],
             ("controlfoley_sfx", "large-44k") => ["music/YJX-Xiaomi--ControlFoley/ext_weights/v1-44.pth",
@@ -340,8 +342,6 @@ public static class HartsyRepacks
     /// its own pronunciation files, so only check those after placement.</summary>
     public static string InstallIssue(string providerId, string modelId) => providerId switch
     {
-        "fishaudio_drama3_tts" when !string.Equals(modelId, "native", StringComparison.OrdinalIgnoreCase)
-            => "The Drama3 INT4 package is not ready for installation.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
         "kokoro_tts" or "fishspeech_tts" or "breeze_tts" or "auk_tts" or "controlfoley_sfx" or "fishaudio_drama3_tts" => null,
         _ => LocalRequirement(providerId, AudioConfiguration.ModelRoot, modelId),

@@ -233,7 +233,7 @@ public static class HartsyInstaller
             foreach (CardFile file in manifest.Companions.Where(f => f.IsWeights).Append(manifest.Main))
             {
                 cancel.ThrowIfCancellationRequested();
-                string path = native ?? NativeVocoder(root, provider.Id, modelId, file)
+                string path = (file == manifest.Main ? native : null) ?? NativeVocoder(root, provider.Id, modelId, file)
                     ?? (IndexTts2Target(card, file) is string target ? LocalPath(root, target) : LocalPath(folder, file.RelativePath));
                 await FetchAsync(run, file, path).ConfigureAwait(false);
                 weightPaths[file.RelativePath] = path;
@@ -243,7 +243,9 @@ public static class HartsyInstaller
             {
                 return new(HartsyInstallStatus.Unavailable, $"'{manifest.Main.RelativePath}' names no upstream path to stand in for, so the engine cannot find it.");
             }
-            IReadOnlyList<string> DeclaredFor(CardFile weights) => AudioStandIns.ReadDeclared(weightPaths[weights.RelativePath]);
+            IReadOnlyList<string> DeclaredFor(CardFile weights) => weights == manifest.Main && native is not null
+                ? [Path.GetRelativePath(root, native).Replace('\\', '/')]
+                : AudioStandIns.ReadDeclared(weightPaths[weights.RelativePath]);
             foreach (CardFile sidecar in manifest.Companions.Where(f => !f.IsWeights))
             {
                 cancel.ThrowIfCancellationRequested();
@@ -528,6 +530,14 @@ public static class HartsyInstaller
     /// instead of requiring a second copy stamped with stand-in metadata.</summary>
     internal static string NativeCheckpoint(string root, string providerId, string modelId, CardManifest manifest)
     {
+        if (providerId == "fishaudio_drama3_tts" && modelId == "int4")
+        {
+            if (manifest.Main.Sha256 != "f047330618b875ca80cfccee73f4d98bec4c2945145a2039f813c20f776cbba4")
+            {
+                throw new InvalidDataException("Unexpected Fish Audio Drama 3 INT4 checkpoint.");
+            }
+            return LocalPath(root, "tts/fishaudio--drama-3-int4/model.safetensors");
+        }
         if (providerId != "acemusicflash_music")
         {
             return null;

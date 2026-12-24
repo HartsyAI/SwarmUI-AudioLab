@@ -147,13 +147,6 @@ public sealed class HartsyDownloadTests : IDisposable
         Assert.Null(HartsyRepacks.LocalRequirement("kokoro_tts", _root));
     }
 
-    [Theory]
-    [InlineData("fishaudio_drama3_tts", "int4", "Drama3")]
-    public void UnsupportedPackagesStayLocal(string provider, string model, string reason)
-    {
-        Assert.Contains(reason, HartsyRepacks.InstallIssue(provider, model));
-    }
-
     [Fact]
     public void AuKNeedsTheWholeLocalEncoder()
     {
@@ -200,6 +193,21 @@ public sealed class HartsyDownloadTests : IDisposable
     }
 
     [Fact]
+    public void Drama3Int4RequiresItsOwnConfigurationAndTheSharedS2Codec()
+    {
+        string[] files = ["tts/fishaudio--drama-3-int4/config.json", "tts/fishaudio--drama-3-int4/tokenizer.json",
+            "tts/fishaudio--s2-pro/codec.pth"];
+        foreach (string file in files)
+        {
+            Assert.Contains(file, HartsyRepacks.LocalRequirement("fishaudio_drama3_tts", _root, "int4"));
+            string path = Path.Combine(_root, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, "fixture");
+        }
+        Assert.Null(HartsyRepacks.LocalRequirement("fishaudio_drama3_tts", _root, "int4"));
+    }
+
+    [Fact]
     public void OtherPrecisionsAndVersionsRemainInstallable()
     {
         Assert.Null(HartsyRepacks.InstallIssue("fishspeech_tts", "fish-speech-1.5"));
@@ -209,6 +217,7 @@ public sealed class HartsyDownloadTests : IDisposable
         Assert.Null(HartsyRepacks.InstallIssue("auk_tts", "flash"));
         Assert.Null(HartsyRepacks.InstallIssue("controlfoley_sfx", "large-44k"));
         Assert.Null(HartsyRepacks.InstallIssue("fishaudio_drama3_tts", "native"));
+        Assert.Null(HartsyRepacks.InstallIssue("fishaudio_drama3_tts", "int4"));
         Assert.Null(HartsyRepacks.InstallIssue("fishaudio_tts", "s2-pro"));
         foreach (string model in new[] { "base", "q4", "q8" })
         {
