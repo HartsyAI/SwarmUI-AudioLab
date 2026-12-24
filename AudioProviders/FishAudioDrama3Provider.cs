@@ -25,6 +25,7 @@ public sealed class FishAudioDrama3Provider : IAudioProviderSource
         .AddFeatureFlag("tts_streaming")
         .AddFeatureFlag("fishaudio_drama3_tts_params")
         .AddModels(Models)
+        .WithFileBackedModels()
         .WithEngineGroup("main")
         .Build();
 

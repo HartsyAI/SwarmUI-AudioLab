@@ -237,6 +237,19 @@ public class HartsyInstallerTests
         Assert.Equal(new[] { "stt/openai--whisper-base/config.json" }, targets);
     }
 
+    [Theory]
+    [InlineData("config.json")]
+    [InlineData("tokenizer.json")]
+    public void Drama3NativeSidecarsShareTheCheckpointAndCodecDirectory(string name)
+    {
+        CardFile codec = Companion("fishaudio-drama3-native-codec_fp32.safetensors");
+        CardFile sidecar = Companion(name);
+        CardManifest manifest = Manifest("fishaudio-drama-3_fp8.safetensors", codec, sidecar);
+        IReadOnlyList<string> targets = HartsyInstaller.SidecarTargets(manifest, sidecar, file =>
+            [file == codec ? "tts/fishaudio--drama-3/codec.pth" : "tts/fishaudio--drama-3/model.safetensors"]);
+        Assert.Equal(new[] { $"tts/fishaudio--drama-3/{name}" }, targets);
+    }
+
     [Fact]
     public void SidecarTargets_GoBesideEveryComponentInTheFolder_MainFirst()
     {
