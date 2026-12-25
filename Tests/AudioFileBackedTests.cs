@@ -53,12 +53,14 @@ public class AudioFileBackedTests
     }
 
     [Fact]
-    public void FileBacked_IsSetOnEveryCardedProvider_AndOnNoOther()
+    public void FileBacked_CoversCardedProvidersAndLocalOnlyDeFormer()
     {
         HashSet<string> carded = [.. HartsyRepacks.All().Select(r => r.ProviderId)];
         HashSet<string> fileBacked = [.. AudioProviderRegistry.All
             .Where(p => p.FileBacked)
             .Select(p => p.Id)];
+        Assert.True(fileBacked.Remove("deformer_fx"));
+        Assert.DoesNotContain("deformer_fx", carded);
         Assert.True(carded.SetEquals(fileBacked),
             $"Carded but not file-backed: {string.Join(", ", carded.Except(fileBacked))}. " +
             $"File-backed without a card: {string.Join(", ", fileBacked.Except(carded))}.");

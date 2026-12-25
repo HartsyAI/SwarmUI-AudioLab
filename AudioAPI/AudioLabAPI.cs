@@ -698,6 +698,7 @@ public static class AudioLabAPI
                     ["available"] = available,
                     ["unavailable_note"] = unavailableNote,
                     ["installed"] = available && installedIds.Contains(provider.Id),
+                    ["local_only"] = provider.Id == "deformer_fx",
                     // Capability flags (e.g. tts_voice_ref) so the UI only offers what the engine supports.
                     ["features"] = JArray.FromObject(provider.FeatureFlags),
                     ["models"] = models
@@ -842,6 +843,10 @@ public static class AudioLabAPI
     /// variant's weights are deleted — the engine stays installed and its other models are untouched.</summary>
     public static async Task<JObject> AudioLabUninstallEngine(Session session, string provider_id, bool delete_weights = false, string model_id = null)
     {
+        if (provider_id == "deformer_fx")
+        {
+            return AudioLab.CreateErrorResponse("DeFormer uses manually placed files. Manage them in Audio/fx/deformer.", "local_only");
+        }
         try
         {
             if (string.IsNullOrEmpty(provider_id))

@@ -1,4 +1,6 @@
+using System.IO;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
+using Hartsy.Extensions.AudioLab.AudioServices;
 using SwarmUI.Text2Image;
 using SwarmUI.Utils;
 
@@ -134,6 +136,23 @@ public static class AudioArtifactIndex
             meta.TryGetValue(ModelKey, out string modelId);
             foreach ((AudioProviderDefinition provider, AudioModelDefinition row) in ResolveCatalogRows(providers, providerId, modelId))
             {
+                // Core treats .pt as a legacy format and skips sidecar class resolution. Restrict the
+                // fallback to the audio catalog without enabling .pt as a native format process-wide.
+                if (provider.Id == "deformer_fx")
+                {
+                    string file = AudioEngineBridge.FindEnginePrimaryFile(provider.Id, row.Id);
+                    StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                    if (file is null || !Path.GetFullPath(file).Equals(Path.GetFullPath(model.RawFilePath), comparison)
+                        || !meta.TryGetValue("modelspec.architecture", out string architecture) || architecture != provider.ModelClassId)
+                    {
+                        continue;
+                    }
+                    T2IModel entry = AudioModelFactory.Create(row, provider);
+                    model.ModelClass = entry.ModelClass;
+                    model.Metadata ??= entry.Metadata;
+                    model.Title = entry.Title;
+                    model.Description = entry.Description;
+                }
                 string displayName = provider.GetFullModelName(row.Id);
                 admitted[displayName] = new AudioArtifact(displayName, provider.Id, row.Id, model.RawFilePath,
                     model.ModelClass?.ID, model);
