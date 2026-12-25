@@ -273,6 +273,37 @@
     transform: scale(calc(0.7 + var(--mic) * 0.3 + var(--out) * 0.3));
     transition: border-color 0.2s;
 }
+.voice-agent-face {
+    position: absolute;
+    inset: 0.26rem 0.14rem;
+    border-radius: 46% 46% 44% 44%;
+    background: #182133;
+    box-shadow: inset 0 0 0 2px var(--tone);
+    pointer-events: none;
+}
+.voice-agent-face::before, .voice-agent-face::after {
+    content: "";
+    position: absolute;
+    background: #a2f2f3;
+    border-radius: 999px;
+}
+.voice-agent-face::before {
+    width: 0.23rem;
+    height: 0.45rem;
+    left: calc(50% - 0.55rem);
+    top: 29%;
+    box-shadow: 0.87rem 0 #a2f2f3;
+}
+.voice-agent-face::after {
+    width: 0.6rem;
+    height: 0.5rem;
+    left: calc(50% - 0.3rem);
+    top: 54%;
+    transform: scaleY(calc(0.23 + var(--mouth, 0) * 0.77));
+}
+@media (prefers-reduced-motion: reduce) {
+    .voice-agent-face::after { transform: scaleY(0.23); }
+}
 .voice-agent-tone-listen { --tone: var(--emphasis); }
 .voice-agent-tone-think, .voice-agent-tone-busy { --tone: var(--yellow); }
 .voice-agent-tone-speak { --tone: var(--green); }

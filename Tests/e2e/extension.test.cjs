@@ -71,6 +71,37 @@ function createFixture() {
     });
 }
 
+test('Avatar follows the output clock across Haru frames, interruptions and hidden tabs', () => {
+    const source = readFileSync(join(__dirname, '../../Assets/audio-voice-state.js'), 'utf8');
+    const state = require('node:vm').runInNewContext(source + '\nAudioVoiceState');
+    const mouth = state.createMouthTrack(24000);
+    const samples = new Float32Array(3200);
+    samples.fill(0.2, 480, 960);
+    samples.fill(0.2, 2880);
+    let start = 0.267;
+    assert.equal(mouth.at(0), 0);
+    for (let frame = 0; frame < 4500; frame++) {
+        mouth.queue(0, start, samples);
+        const expected = 0.267 + frame * 3200 / 24000;
+        assert.equal(mouth.at(expected + 0.01999), 0);
+        assert.equal(mouth.at(expected + 0.02001), 1);
+        assert.equal(mouth.at(expected + 0.050), 0);
+        assert.equal(mouth.at(expected + 0.130), 1);
+        start += 3200 / 24000;
+    }
+    assert.equal(mouth.at(601), 0);
+    mouth.queue(1, 602, samples);
+    mouth.queue(2, 603, samples);
+    mouth.interrupt(1);
+    assert.equal(mouth.at(602.03), 0);
+    assert.equal(mouth.at(603.03), 1);
+    mouth.queue(3, 604, samples);
+    mouth.queue(4, 605, samples);
+    assert.equal(mouth.at(605.03), 1);
+    mouth.clear();
+    assert.equal(mouth.at(605.03), 0);
+});
+
 test('Haru can call without LLMAssistant and keeps its settings separate', async t => {
     const server = createFixture();
     await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
@@ -267,6 +298,24 @@ test('Generate works independently and a voice call survives tab changes', async
     await start.click();
     await page.getByText('The microphone is blocked.', { exact: false }).first().waitFor();
     assert.equal(await page.evaluate(() => voiceFake.socket), null);
+    const avatar = page.getByRole('checkbox', { name: 'Show talking avatar' });
+    const face = page.locator('.voice-agent-face');
+    assert.equal(await face.isVisible(), false);
+    await avatar.check();
+    assert.equal(await face.isVisible(), true);
+    await page.evaluate(() => {
+        // Exercise the scheduler without playing sound. Freeze the output clock independently of arrival.
+        window.starts = [];
+        window.output = 0;
+        AudioContext.prototype.getOutputTimestamp = () => ({ contextTime: window.output });
+        AudioBufferSourceNode.prototype.start = function (when) { window.starts.push(when); };
+        window.sendFrame = turn => {
+            const buffer = new ArrayBuffer(4 + 2 * 3200);
+            new DataView(buffer).setInt32(0, turn, true);
+            new Int16Array(buffer, 4).fill(5000);
+            voiceFake.socket.deliver(buffer);
+        };
+    });
     await page.evaluate(() => voiceFake.install());
     await start.click();
     await page.waitForFunction(() => voiceFake.setup?.model == 'test');
@@ -275,6 +324,25 @@ test('Generate works independently and a voice call survives tab changes', async
         voiceFake.state('Listening');
         voiceFake.say('user', 'hello', 1);
     });
+    await page.evaluate(() => {
+        sendFrame(1);
+        sendFrame(2);
+        window.output = starts[0] + 0.04;
+    });
+    const mouthAt = value => page.waitForFunction(expected =>
+        Number(document.querySelector('.voice-agent-face').style.getPropertyValue('--mouth')) === expected, value);
+    await mouthAt(1);
+    await page.evaluate(() => {
+        voiceFake.send({ bargein: { turnId: 1 } });
+        sendFrame(1); // Late packet from the interrupted turn.
+        sendFrame(2);
+    });
+    await mouthAt(0);
+    const starts = await page.evaluate(() => window.starts);
+    assert.equal(starts.length, 3);
+    assert.ok(starts[2] >= starts[1] + 3200 / 24000 - 1e-6);
+    await page.evaluate(() => { window.output = starts[1] + 0.04; });
+    await mouthAt(1);
     await panel.evaluate(el => { el.parentElement.hidden = true; });
     await panel.evaluate(el => { el.parentElement.hidden = false; });
     await show();
@@ -283,6 +351,7 @@ test('Generate works independently and a voice call survives tab changes', async
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     assert.equal(await page.evaluate(() => voiceFake.socket.sent.at(-1).end), true);
 
+    await mouthAt(0);
     await page.evaluate(() => sessionStorage.setItem('readOnly', 'true'));
     // A bookmarked tab can already be visible when SwarmUI finishes initializing the session.
     await page.reload();
@@ -291,6 +360,8 @@ test('Generate works independently and a voice call survives tab changes', async
         sessionReadyCallbacks.forEach(fn => fn());
     });
     assert.equal(await panel.count(), 1);
+    assert.equal(await avatar.isChecked(), true);
+    assert.equal(await face.isVisible(), true);
     assert.equal(await save.count(), 0);
     assert.deepEqual(errors, []);
 });

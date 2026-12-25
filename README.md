@@ -410,6 +410,10 @@ Detections are published for other extensions, which is the point of the feature
 
 ## Voice Agent
 
+Enable **Show talking avatar** in call settings to put a face on the call indicator for either conversation mode.
+Its mouth follows the volume of replies at playback time. It uses no camera or additional model. The setting stays
+in the browser. With reduced motion enabled the face stays still.
+
 ### Live Haru
 
 Install [Haru-4B](https://hartsy.ai/Home?type=models&id=43e17e1b-baa6-45f7-bf16-aef937530e05) from AudioLab's model manager.

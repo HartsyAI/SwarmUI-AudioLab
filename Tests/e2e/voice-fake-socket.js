@@ -66,11 +66,8 @@ const voiceFake = (() => {
                 throw new DOMException('stub', micError);
             }
             micCtx = micCtx || new AudioContext();
-            const osc = micCtx.createOscillator();
-            osc.frequency.value = 220;
+            // A silent live track keeps capture independent from reply activity.
             const dest = micCtx.createMediaStreamDestination();
-            osc.connect(dest);
-            osc.start();
             voiceFake.track = dest.stream.getAudioTracks()[0];
             return dest.stream;
         };

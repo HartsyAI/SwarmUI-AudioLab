@@ -247,7 +247,7 @@ const AudioVoiceState = (() => {
     // ===== Call settings =====
 
     /** The setup fields a call is started with, and what each defaults to. */
-    const DEFAULT_SETTINGS = { model: '', assistantId: '', voice: 'af_heart', systemPrompt: '', bargeIn: true, silenceMs: 700, sttModel: '', ttsEngine: '', language: '', pushToTalk: false, pttKey: 'KeyH' };
+    const DEFAULT_SETTINGS = { model: '', assistantId: '', voice: 'af_heart', systemPrompt: '', bargeIn: true, silenceMs: 700, sttModel: '', ttsEngine: '', language: '', pushToTalk: false, avatar: false, pttKey: 'KeyH' };
 
     /** Any value read from storage, made into a complete settings object: wrong types fall back to the defaults. */
     function normalizeSettings(raw) {
@@ -263,6 +263,7 @@ const AudioVoiceState = (() => {
             sttModel: text(src.sttModel, DEFAULT_SETTINGS.sttModel), // '' = the server's default recognizer
             ttsEngine: text(src.ttsEngine, DEFAULT_SETTINGS.ttsEngine), // '' = the server's default speech engine
             language: text(src.language, DEFAULT_SETTINGS.language), // '' = English; only a multilingual recognizer hears another
+            avatar: src.avatar === true,
             pushToTalk: typeof src.pushToTalk === 'boolean' ? src.pushToTalk : DEFAULT_SETTINGS.pushToTalk,
             pttKey: isUsablePttKey(src.pttKey) ? src.pttKey : DEFAULT_SETTINGS.pttKey
         };
@@ -352,8 +353,43 @@ const AudioVoiceState = (() => {
         }
     }
 
+    /** One RMS value per 20 ms of reply audio. Keep only levels and playback timestamps. */
+    function createMouthTrack(sampleRate) {
+        const stride = Math.round(sampleRate / 50);
+        let frames = [];
+        function queue(turnId, start, samples) {
+            const levels = new Float32Array(Math.ceil(samples.length / stride));
+            for (let i = 0; i < samples.length; i += stride) {
+                const end = Math.min(i + stride, samples.length);
+                let power = 0;
+                for (let j = i; j < end; j++) {
+                    power += samples[j] * samples[j];
+                }
+                const rms = Math.sqrt(power / (end - i));
+                levels[i / stride] = Math.min(1, Math.max(0, (rms - 0.008) * 9));
+            }
+            frames.push({ turnId, start, end: start + samples.length / sampleRate, levels });
+        }
+
+        // Look up the actual output clock on every draw. A slow or hidden tab skips missed poses.
+        function at(time) {
+            while (frames.length && frames[0].end <= time) {
+                frames.shift();
+            }
+            const frame = frames[0];
+            if (!frame || time < frame.start) return 0;
+            return frame.levels[Math.floor((time - frame.start) * sampleRate / stride)] || 0;
+        }
+
+        function interrupt(turnId) {
+            frames = frames.filter(f => !f.turnId || f.turnId > turnId);
+        }
+
+        return { queue, at, interrupt, clear: () => { frames = []; } };
+    }
+
     return {
-        DEFAULT_SETTINGS, normalizeSettings, groupVoices, startBlocker, pickOption, isUsablePttKey, keyLabel, micOpen, micLabel, canType,
+        createMouthTrack, DEFAULT_SETTINGS, normalizeSettings, groupVoices, startBlocker, pickOption, isUsablePttKey, keyLabel, micOpen, micLabel, canType,
         describeState, clock, createTranscript, addTranscript, textOf, addTool, addMetrics, takePendingMetrics, formatMs, latencyOf,
         createNotices, pushNotice, dismissNotice, expireNotices, explainError, smoothLevel, timeOfDay, toText, toMarkdown, toJson,
         NOTICE_LIFETIME_MS
