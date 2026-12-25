@@ -85,6 +85,7 @@ public class AudioLab : Extension
 
             // Before anything reads a sidecar, so artifacts stamped under our old class ids still classify.
             AudioModelFactory.RegisterLegacyClassRemaps();
+            AudioModelFactory.RegisterFileBackedClasses();
 
             // Register T2I parameters for audio workflows (TTS, STT, Music, Clone, FX, SFX)
             HashSet<string> foreignParamIds = [.. T2IParamTypes.Types.Keys];

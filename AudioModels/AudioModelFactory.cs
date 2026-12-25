@@ -132,6 +132,27 @@ public static class AudioModelFactory
         }
     }
 
+    /// <summary>Teach the first file scan how to classify stamped providers and their variant overrides.
+    /// Backend startup can happen later. Registering a class does not publish a model or enable a provider.</summary>
+    internal static void RegisterFileBackedClasses()
+    {
+        foreach (AudioProviderDefinition provider in AudioProviderRegistry.All)
+        {
+            if (!provider.FileBacked)
+            {
+                continue;
+            }
+            GetOrCreateModelClass(provider);
+            foreach (AudioModelDefinition row in provider.Models)
+            {
+                if (!string.IsNullOrWhiteSpace(row.ModelClassId))
+                {
+                    ResolveModelClass(row.ModelClassId, row.ModelClassName, provider);
+                }
+            }
+        }
+    }
+
     /// <summary>Gets or creates a T2IModelClass for the provider. Registers compat class with IsAudioModel = true.</summary>
     public static T2IModelClass GetOrCreateModelClass(AudioProviderDefinition provider)
         => GetOrCreateModelClass(provider.ModelClassId, provider.ModelClassName, provider.Category);
