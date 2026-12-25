@@ -3,6 +3,8 @@ using Hartsy.Extensions.AudioLab.AudioModels;
 using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
+using HartsyInference.Engine;
+using HartsyInference.Engine.Registry;
 using SwarmUI.Text2Image;
 using Xunit;
 
@@ -23,6 +25,10 @@ public class DeFormerPresenceTests
             AudioConfiguration.ModelRoot = root;
             AudioProviderDefinition provider = AudioProviderRegistry.GetById("deformer_fx");
             Assert.True(provider.FileBacked);
+            Assert.Equal(ModelStatus.Verified, ModelCatalog.Find("deformer")?.Status);
+            StemSeparatorInfo variant = Assert.Single(ModelCatalog.StemSeparators, item => item.Id == id);
+            Assert.Equal(12, variant.Sources.Count);
+            Assert.Equal(id + ".pt", Assert.Single(variant.CheckpointFiles));
             Assert.False(AudioEngineBridge.ProviderManagesOwnWeights(provider.Id));
             Assert.Contains("CC BY-NC", HartsyRepacks.InstallIssue(provider.Id, id));
             Assert.Empty(AudioWeightsRegistry.SpecsFor(provider.Id, id));
@@ -37,6 +43,10 @@ public class DeFormerPresenceTests
             Assert.False(AudioEngineBridge.WeightsPresent(provider.Id, absent));
             Assert.False(AudioEngineBridge.WeightsPresent(provider.Id, "../deformer/" + id));
             StringComparer paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            AudioEngineBinding binding = new(AudioEngineBridge.EngineIdFor(provider.Id), AudioEngineService.Separate, false);
+            var spec = AudioEngineBridge.BuildSpec(provider.Id, binding, new Dictionary<string, object> { ["__model_id"] = id });
+            Assert.Equal("deformer:" + id, spec.Requested);
+            Assert.Equal(file, spec.LocalPath, paths);
             Assert.Equal(file, AudioEngineBridge.FindEnginePrimaryFile(provider.Id, id), paths);
             Assert.Equal(file, Assert.Single(AudioEngineBridge.GetWeightLocations(provider.Id, id)), paths);
             AudioArtifactIndex.Admit([]);

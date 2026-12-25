@@ -6,6 +6,7 @@
          test host referencing a net8.0 library/SwarmUI.dll is a normal backward-compatible TFM consumption. -->
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <RestoreSources>https://api.nuget.org/v3/index.json</RestoreSources>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <AssemblyName>Hartsy.Extensions.AudioLab.Tests</AssemblyName>
@@ -21,6 +22,12 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+  </ItemGroup>
+
+  <!-- A transitive floating version can select an older cached engine than the extension under test. -->
+  <ItemGroup Condition="'$(UseLocalHartsy)' != 'true'">
+    <PackageReference Include="HartsyInference" Version="*-*" />
+    <PackageReference Include="HartsyInference.Voice" Version="*-*" />
   </ItemGroup>
 
   <ItemGroup>
