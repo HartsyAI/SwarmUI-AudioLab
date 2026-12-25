@@ -67,7 +67,9 @@ function bindAudioSwarmPresets(select, keys, apply) {
     // Playback scheduling: one AudioContext, sources queued back to back, each tagged with the turn it came
     // from so a `bargein` event can stop/drop only that turn's audio.
     let nextPlayTime = 0;
-    let scheduledSources = []; // { turnId, source }
+    let scheduledSources = []; // { turnId, source, end }
+    let lastInterruptedTurn = 0;
+    const mouth = AudioVoiceState.createMouthTrack(OUTBOUND_SAMPLE_RATE);
 
     let callState = 'idle'; // idle | connecting | Warming | Listening | Thinking | Speaking | ToolRunning | ended
 
@@ -145,6 +147,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
             ttsEngine: els.engine.value,
             language: els.language.value,
             pushToTalk: els.ptt.checked,
+            avatar: els.avatar.checked,
             pttKey: els.pttKeyBtn.dataset.code
         });
     }
@@ -172,6 +175,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.bargeIn.checked = settings.bargeIn;
         els.silence.value = settings.silenceMs;
         els.ptt.checked = settings.pushToTalk;
+        els.avatar.checked = settings.avatar;
         setPttKey(settings.pttKey);
         talking = false;
         applyMicGate();
@@ -318,6 +322,10 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.orb = createDiv(null, 'voice-agent-orb voice-agent-tone-idle');
         els.orb.appendChild(createDiv(null, 'voice-agent-orb-ring'));
         els.orb.appendChild(createDiv(null, 'voice-agent-orb-core'));
+        els.face = createDiv(null, 'voice-agent-face');
+        els.face.hidden = true;
+        els.face.setAttribute('aria-hidden', 'true');
+        els.orb.appendChild(els.face);
         head.appendChild(els.orb);
         const status = createDiv(null, 'voice-agent-status');
         const stateRow = createDiv(null, 'voice-agent-state-row');
@@ -455,6 +463,14 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.pttKeyBtn = btn(pttWrap, '', 'basic-button voice-agent-tool', onPttKeyBtnClick);
         els.pttKeyBtn.title = translate('Click, then press the key to hold while you talk');
         common.appendChild(pttWrap);
+        const avatarLabel = document.createElement('label');
+        avatarLabel.className = 'voice-agent-field voice-agent-field-inline';
+        els.avatar = document.createElement('input');
+        els.avatar.type = 'checkbox';
+        els.avatar.className = 'voice-agent-checkbox';
+        els.avatar.addEventListener('change', onSettingsChanged);
+        avatarLabel.append(els.avatar, createSpan(null, 'voice-agent-field-label', translate('Show talking avatar')));
+        common.appendChild(avatarLabel);
         els.assistantPanel.appendChild(setup);
         els.modelStatus = createDiv(null, 'voice-agent-model-status');
         els.assistantPanel.appendChild(els.modelStatus);
@@ -819,7 +835,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
     function refreshControls() {
         const live = AudioVoiceState.describeState(callState).live;
         const blocked = startBlocker();
-        els.mode.disabled = els.card.disabled = els.reference.disabled = els.speakFirst.disabled = starting || live;
+        els.avatar.disabled = els.mode.disabled = els.card.disabled = els.reference.disabled = els.speakFirst.disabled = starting || live;
         els.startBtn.hidden = live || canReconnect;
         els.startBtn.disabled = starting || !!blocked;
         els.startBtn.title = blocked ? translate(blocked) : '';
@@ -950,6 +966,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
     function resetCall() {
         clearTranscript();
         els.stats.textContent = '';
+        lastInterruptedTurn = 0;
         haruLead = haruTurn = 0;
         lastTextFrame = -Infinity;
         callStartedAt = Date.now();
@@ -1150,11 +1167,12 @@ function bindAudioSwarmPresets(select, keys, apply) {
     // ===== Outbound playback (turn-tagged PCM16 @ 24 kHz) =====
 
     function playOutboundFrame(buffer) {
-        if (buffer.byteLength <= 4 || !audioCtx) {
+        if (buffer.byteLength <= 4 || buffer.byteLength % 2 || !audioCtx) {
             return;
         }
         const view = new DataView(buffer);
         const turnId = view.getInt32(0, true); // little-endian, matches VoiceOutboundFrame.Encode
+        if (turnId !== 0 && turnId <= lastInterruptedTurn) return;
         const pcm = new Int16Array(buffer, 4);
         const floats = new Float32Array(pcm.length);
         for (let i = 0; i < pcm.length; i++) {
@@ -1174,7 +1192,11 @@ function bindAudioSwarmPresets(select, keys, apply) {
             nextPlayTime = now;
         }
         source.start(nextPlayTime);
-        const entry = { turnId: turnId, source: source };
+        if (els.avatar.checked) {
+            mouth.at(outputTime()); // Retire old frames even when the tab isn't drawing.
+            mouth.queue(turnId, nextPlayTime, floats);
+        }
+        const entry = { turnId, source, end: nextPlayTime + audioBuffer.duration };
         scheduledSources.push(entry);
         source.onended = () => {
             const idx = scheduledSources.indexOf(entry);
@@ -1187,6 +1209,10 @@ function bindAudioSwarmPresets(select, keys, apply) {
 
     /** Drops queued/playing audio for turnId and anything older, same rule the server's own pump uses. */
     function flushTurn(turnId) {
+        if (!Number.isInteger(turnId) || turnId <= lastInterruptedTurn) return;
+        lastInterruptedTurn = turnId;
+        mouth.interrupt(turnId);
+        els.face.style.setProperty('--mouth', '0');
         for (let i = scheduledSources.length - 1; i >= 0; i--) {
             if (scheduledSources[i].turnId !== 0 && scheduledSources[i].turnId <= turnId) {
                 try { scheduledSources[i].source.stop(); } catch (e) { /* already finished */ }
@@ -1194,7 +1220,8 @@ function bindAudioSwarmPresets(select, keys, apply) {
             }
         }
         if (audioCtx) {
-            nextPlayTime = audioCtx.currentTime;
+            // A newer turn may already have a start time. Keep subsequent frames behind it.
+            nextPlayTime = Math.max(audioCtx.currentTime, scheduledSources.at(-1)?.end || 0);
         }
     }
 
@@ -1203,6 +1230,8 @@ function bindAudioSwarmPresets(select, keys, apply) {
             try { entry.source.stop(); } catch (e) { /* already finished */ }
         }
         scheduledSources = [];
+        mouth.clear();
+        els.face.style.setProperty('--mouth', '0');
         nextPlayTime = 0;
     }
 
@@ -1336,6 +1365,10 @@ function bindAudioSwarmPresets(select, keys, apply) {
         return Math.min(1, peak / 100);
     }
 
+    function outputTime() {
+        return audioCtx.getOutputTimestamp?.().contextTime ?? audioCtx.currentTime;
+    }
+
     function startMeter() {
         const micData = new Uint8Array(analyserNode.fftSize);
         const outData = new Uint8Array(outAnalyser.fftSize);
@@ -1347,6 +1380,10 @@ function bindAudioSwarmPresets(select, keys, apply) {
             outLevel = AudioVoiceState.smoothLevel(outLevel, outAnalyser ? peakOf(outAnalyser, outData) : 0);
             els.orb.style.setProperty('--mic', micLevel.toFixed(3));
             els.orb.style.setProperty('--out', outLevel.toFixed(3));
+            if (els.avatar.checked) {
+                const level = audioCtx.state === 'running' ? mouth.at(outputTime()) : 0;
+                els.face.style.setProperty('--mouth', level.toFixed(3));
+            }
             meterRaf = requestAnimationFrame(step);
         };
         meterRaf = requestAnimationFrame(step);
@@ -1360,6 +1397,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.state.innerText = translate(info.label);
         els.state.className = `voice-agent-state voice-agent-state-${info.key}`;
         els.orb.className = `voice-agent-orb voice-agent-tone-${info.tone}`;
+        els.face.hidden = !els.avatar.checked;
         const blocked = info.live ? '' : startBlocker();
         const hint = isHaru() && info.key === 'warming' ? 'Waiting for Haru. The first load may take several minutes.' : info.hint;
         els.hint.innerText = translate(blocked || hint); // when idle and not ready to call, say what is missing
