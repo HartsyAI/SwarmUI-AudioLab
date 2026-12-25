@@ -22,7 +22,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
 
 /**
  * AudioVoice -- the "Voice Agent" tab: a live phone-style call with the server's
- * AudioLabVoiceSession WebSocket (HartsyInference.Voice, answered through LLMAssistant).
+ * AudioLabVoiceSession (LLMAssistant) or AudioLabDuplexSession (local Haru) WebSocket.
  *
  * Open once per session so a call survives switching tabs.
  *
@@ -219,6 +219,96 @@ function bindAudioSwarmPresets(select, keys, apply) {
         return wrap;
     }
 
+    let haruModel = null;
+    let haruLead = 0;
+    let haruTurn = 0;
+    let lastTextFrame = -Infinity;
+
+    function isHaru() {
+        return els.mode.value === 'haru';
+    }
+
+    function startBlocker() {
+        if (!isHaru()) {
+            return AudioVoiceState.startBlocker({ status: llm.status, model: els.model.value });
+        }
+        if (!haruModel) return 'Check Haru availability with Refresh.';
+        return haruModel.installed ? '' : 'Install Haru-4B (Q8) in AudioLab, then press Refresh.';
+    }
+
+    function refreshHaru() {
+        haruModel = null;
+        els.haruRefresh.disabled = true;
+        els.haruLink.hidden = true;
+        setState(callState);
+        const loaded = data => {
+            haruModel = data.models?.find(model => model.id === 'q8');
+            els.haruRefresh.disabled = false;
+            if (haruModel?.hartsy_url) {
+                els.haruLink.href = haruModel.hartsy_url;
+                els.haruLink.hidden = false;
+            }
+            if (data.knobs?.card?.max) els.card.maxLength = data.knobs.card.max;
+            setState(callState);
+        };
+        genericRequest('AudioLabDuplexOptions', {}, loaded, 0, () => loaded({}));
+    }
+
+    function buildHaruSettings() {
+        const common = createDiv(null, 'voice-agent-setup');
+        els.mode = document.createElement('select');
+        els.mode.className = 'form-control voice-agent-select voice-agent-mode';
+        els.mode.setAttribute('aria-label', translate('Conversation'));
+        els.mode.add(new Option(translate('Voice Agent (LLMAssistant)'), 'assistant'));
+        els.mode.add(new Option(translate('Haru-4B (local Q8)'), 'haru'));
+        labeled(common, 'Conversation', els.mode);
+        els.settings.appendChild(common);
+        els.haruPanel = createDiv(null, 'voice-agent-haru');
+        els.haruPanel.hidden = true;
+        const row = createDiv(null, 'voice-agent-setup');
+        els.card = document.createElement('textarea');
+        Object.assign(els.card, { rows: 2, className: 'form-control', placeholder: translate('Who is Haru? (optional)') });
+        labeled(row, 'Character card', els.card);
+        els.reference = document.createElement('input');
+        Object.assign(els.reference, { type: 'file', accept: '.wav,audio/wav', className: 'form-control' });
+        labeled(row, 'Optional voice reference (WAV)', els.reference);
+        els.speakFirst = document.createElement('input');
+        Object.assign(els.speakFirst, { type: 'checkbox', className: 'voice-agent-checkbox' });
+        labeled(row, 'Haru speaks first', els.speakFirst);
+        els.haruRefresh = btn(row, translate('Refresh'), 'basic-button voice-agent-tool', refreshHaru);
+        els.haruLink = document.createElement('a');
+        Object.assign(els.haruLink, { target: '_blank', rel: 'noopener noreferrer', textContent: translate('Haru on hartsy.ai'), hidden: true });
+        row.appendChild(els.haruLink);
+        els.haruPanel.appendChild(row);
+        els.haruPanel.appendChild(createDiv(null, 'voice-agent-model-status', translate(
+            'Use headphones. Haru listens while speaking. Only its words appear here. For instructions and tools, choose Voice Agent. Use 3–180 seconds of one speaker with permission.')));
+        els.settings.appendChild(els.haruPanel);
+        els.mode.addEventListener('change', () => {
+            stopPreview();
+            els.assistantPanel.hidden = els.typeRow.hidden = isHaru();
+            els.haruPanel.hidden = !isHaru();
+            els.stats.textContent = '';
+            if (isHaru()) refreshHaru();
+            else setState(callState);
+        });
+        return common;
+    }
+
+    async function haruSettings() {
+        const input = { model: haruModel.id, card: els.card.value, speak_first: els.speakFirst.checked };
+        const file = els.reference.files[0];
+        if (file) {
+            if (!file.size || file.size > 48 * 1024 * 1024) throw new Error('Choose a non-empty WAV up to 48 MB.');
+            input.reference_audio = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = () => reject(new Error('Could not read the voice reference.'));
+                reader.readAsDataURL(file);
+            });
+        }
+        return input;
+    }
+
     function buildUi(container) {
         container.innerHTML = '';
         const root = createDiv(null, 'voice-agent-root');
@@ -260,6 +350,11 @@ function bindAudioSwarmPresets(select, keys, apply) {
         summary.innerText = translate('Call settings');
         els.settings.appendChild(summary);
 
+        const common = buildHaruSettings();
+        els.assistantPanel = createDiv(null, 'voice-agent-assistant');
+        els.settings.appendChild(els.assistantPanel);
+        els.stats = createDiv(null, 'voice-agent-hint');
+        status.appendChild(els.stats);
         const setup = createDiv(null, 'voice-agent-setup');
 
         // The language model comes from LLMAssistant; Refresh asks again (a provider may have started since the page loaded)
@@ -359,12 +454,12 @@ function bindAudioSwarmPresets(select, keys, apply) {
         pttWrap.appendChild(createSpan(null, 'voice-agent-field-label', translate('Push-to-talk')));
         els.pttKeyBtn = btn(pttWrap, '', 'basic-button voice-agent-tool', onPttKeyBtnClick);
         els.pttKeyBtn.title = translate('Click, then press the key to hold while you talk');
-        setup.appendChild(pttWrap);
-        els.settings.appendChild(setup);
+        common.appendChild(pttWrap);
+        els.assistantPanel.appendChild(setup);
         els.modelStatus = createDiv(null, 'voice-agent-model-status');
-        els.settings.appendChild(els.modelStatus);
+        els.assistantPanel.appendChild(els.modelStatus);
         els.engineNote = createDiv(null, 'voice-agent-model-status');
-        els.settings.appendChild(els.engineNote);
+        els.assistantPanel.appendChild(els.engineNote);
 
         // The system prompt is long and rarely changed, so it folds
         els.promptDetails = document.createElement('details');
@@ -378,7 +473,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.systemPrompt.placeholder = translate('Leave blank for the assistant default');
         els.systemPrompt.addEventListener('input', onSettingsChanged);
         els.promptDetails.appendChild(els.systemPrompt);
-        els.settings.appendChild(els.promptDetails);
+        els.assistantPanel.appendChild(els.promptDetails);
         root.appendChild(els.settings);
         if (permissions.hasPermission('manage_presets')) {
             let row = createDiv(null, 'voice-agent-presets');
@@ -410,7 +505,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
                     showError(error);
                 });
             });
-            els.settings.appendChild(row);
+            els.assistantPanel.appendChild(row);
         }
 
         // --- Notices: chips you can dismiss ---
@@ -449,6 +544,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.typeInput.addEventListener('input', refreshControls);
         typeRow.appendChild(els.typeInput);
         els.typeSend = btn(typeRow, translate('Send'), 'basic-button voice-agent-tool', onSendTyped);
+        els.typeRow = typeRow;
         root.appendChild(typeRow);
 
         // --- Transcript tools ---
@@ -722,16 +818,17 @@ function bindAudioSwarmPresets(select, keys, apply) {
     /** Which buttons make sense for the call as it is now. */
     function refreshControls() {
         const live = AudioVoiceState.describeState(callState).live;
-        const blocked = AudioVoiceState.startBlocker({ status: llm.status, model: els.model.value });
+        const blocked = startBlocker();
+        els.mode.disabled = els.card.disabled = els.reference.disabled = els.speakFirst.disabled = starting || live;
         els.startBtn.hidden = live || canReconnect;
-        els.startBtn.disabled = !!blocked;
+        els.startBtn.disabled = starting || !!blocked;
         els.startBtn.title = blocked ? translate(blocked) : '';
-        els.reconnectBtn.disabled = !!blocked;
+        els.reconnectBtn.disabled = starting || !!blocked;
         els.reconnectBtn.title = els.startBtn.title;
         els.reconnectBtn.hidden = live || !canReconnect;
         els.stopBtn.hidden = !live;
         els.muteBtn.hidden = !live;
-        const canType = AudioVoiceState.canType(callState, !!ws && ws.readyState === WebSocket.OPEN);
+        const canType = !isHaru() && AudioVoiceState.canType(callState, !!ws && ws.readyState === WebSocket.OPEN);
         els.typeInput.disabled = !canType;
         els.typeSend.disabled = !canType || !els.typeInput.value.trim();
         els.copyBtn.disabled = els.clearBtn.disabled = transcript.entries.length === 0;
@@ -742,19 +839,28 @@ function bindAudioSwarmPresets(select, keys, apply) {
 
     /** Start (or reconnect) a call; one attempt at a time, since the mic and the worklet load are asynchronous. */
     async function onStartClick() {
-        if (starting || (callState !== 'idle' && callState !== 'ended') || AudioVoiceState.startBlocker({ status: llm.status, model: els.model.value })) {
+        if (starting || (callState !== 'idle' && callState !== 'ended') || startBlocker()) {
             return;
         }
-        if (!els.silence.reportValidity()) {
+        if (!isHaru() && !els.silence.reportValidity()) {
             return;
         }
         stopPreview();
         starting = true;
         const hadReconnect = canReconnect;
-        els.startBtn.disabled = true;
-        els.reconnectBtn.disabled = true;
+        refreshControls();
         try {
-            if (!await openCall()) {
+            let haru = null;
+            if (isHaru()) {
+                try {
+                    haru = await haruSettings();
+                }
+                catch (error) {
+                    pushNotice(translate(error.message), 'error');
+                    return;
+                }
+            }
+            if (!await openCall(haru)) {
                 canReconnect = hadReconnect; // a failed attempt leaves the tab as it was, Reconnect included
             }
         }
@@ -765,7 +871,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
     }
 
     /** Open the microphone and the audio graph, then the socket. Returns false (after telling the user why) if it could not start. */
-    async function openCall() {
+    async function openCall(haru) {
         try {
             micStream = await navigator.mediaDevices.getUserMedia({
                 audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
@@ -790,6 +896,14 @@ function bindAudioSwarmPresets(select, keys, apply) {
         muted = false; // a new call starts with the microphone open (or held shut by push-to-talk)
         talking = false;
         applyMicGate();
+        const stream = micStream;
+        stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+            if (stream !== micStream) return;
+            onStopClick();
+            pushNotice(translate('Microphone disconnected. Reconnect with the current input device.'), 'error');
+            canReconnect = true;
+            refreshControls();
+        });
         micSource = audioCtx.createMediaStreamSource(micStream);
         analyserNode = audioCtx.createAnalyser();
         analyserNode.fftSize = 512;
@@ -804,7 +918,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
         const frameSize = Math.round(audioCtx.sampleRate * (CAPTURE_FRAME_MS / 1000));
         captureNode = new AudioWorkletNode(audioCtx, 'voice-capture-processor', { processorOptions: { frameSize } });
         captureNode.port.onmessage = (ev) => {
-            if (ws && ws.readyState === WebSocket.OPEN) {
+            if (ws && ws.readyState === WebSocket.OPEN && (!haru || (callState === 'listening' && ws.bufferedAmount < 65536))) {
                 ws.send(ev.data);
             }
         };
@@ -812,7 +926,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
 
         canReconnect = false;
         resetCall();
-        connectSocket(Math.round(audioCtx.sampleRate));
+        connectSocket(Math.round(audioCtx.sampleRate), haru);
         return true;
     }
 
@@ -835,6 +949,9 @@ function bindAudioSwarmPresets(select, keys, apply) {
     /** Clear the previous call's transcript and start the clock. */
     function resetCall() {
         clearTranscript();
+        els.stats.textContent = '';
+        haruLead = haruTurn = 0;
+        lastTextFrame = -Infinity;
         callStartedAt = Date.now();
         els.settings.open = false;
         startTick();
@@ -879,6 +996,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
             meterRaf = null;
         }
         if (captureNode) {
+            captureNode.port.onmessage = null;
             try { captureNode.disconnect(); } catch (e) { /* ignore */ }
             captureNode = null;
         }
@@ -910,7 +1028,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
 
     // ===== WebSocket =====
 
-    function connectSocket(inputRate) {
+    function connectSocket(inputRate, haru) {
         setState('connecting');
         const address = getWSAddress();
         if (!address) {
@@ -918,10 +1036,16 @@ function bindAudioSwarmPresets(select, keys, apply) {
             endCallLocally(true);
             return;
         }
-        const socket = new WebSocket(`${address}/API/AudioLabVoiceSession`);
+        const route = haru ? 'AudioLabDuplexSession' : 'AudioLabVoiceSession';
+        const socket = new WebSocket(`${address}/API/${route}`);
         ws = socket;
         socket.binaryType = 'arraybuffer';
         socket.onopen = () => {
+            if (socket !== ws) return;
+            if (haru) {
+                socket.send(JSON.stringify({ session_id, inputRate, ...haru }));
+                return;
+            }
             const settings = readSettings();
             socket.send(JSON.stringify({
                 session_id: session_id,
@@ -964,7 +1088,29 @@ function bindAudioSwarmPresets(select, keys, apply) {
         catch (e) {
             return;
         }
-        if (data.state) {
+        if (data.haruText) {
+            if (!data.haruText.trim() && data.frame - lastTextFrame > 8) return;
+            if (data.frame - lastTextFrame > 8) haruTurn++;
+            lastTextFrame = data.frame;
+            addTranscript('assistant', data.haruText, haruTurn, true);
+        }
+        else if (data.haruStats) {
+            const stats = data.haruStats;
+            els.stats.textContent = `p50 ${Math.round(stats.MedianComputeMs)} ms · p99 ${Math.round(stats.P99ComputeMs)} ms · ${translate('Late frames')} ${stats.LateFrames} · ${translate('Dropped replies')} ${stats.DroppedReplyFrames} · ${translate('Dropped mic samples')} ${stats.DroppedUserSamples}`;
+            els.stats.title = els.stats.textContent;
+        }
+        else if (data.state) {
+            if (data.leadMs) haruLead = data.leadMs / 1000;
+            if (isHaru() && data.state === 'ended') {
+                // Let the last scheduled frames play before releasing the audio graph.
+                const ctx = audioCtx;
+                ws.close();
+                ws = null;
+                setTimeout(() => {
+                    if (audioCtx === ctx && !ws) endCallLocally(false);
+                }, Math.max(0, nextPlayTime - ctx.currentTime) * 1000);
+                return;
+            }
             if (!AudioVoiceState.describeState(data.state).live && ws) {
                 // The server says the call is over (Ended/Idle): release the mic and the socket now instead of waiting for a close.
                 const closing = ws;
@@ -1020,6 +1166,10 @@ function bindAudioSwarmPresets(select, keys, apply) {
         source.buffer = audioBuffer;
         source.connect(outGain || audioCtx.destination);
         const now = audioCtx.currentTime;
+        if (haruLead) {
+            nextPlayTime = now + haruLead;
+            haruLead = 0;
+        }
         if (nextPlayTime < now) {
             nextPlayTime = now;
         }
@@ -1210,8 +1360,9 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.state.innerText = translate(info.label);
         els.state.className = `voice-agent-state voice-agent-state-${info.key}`;
         els.orb.className = `voice-agent-orb voice-agent-tone-${info.tone}`;
-        const blocked = info.live ? '' : AudioVoiceState.startBlocker({ status: llm.status, model: els.model.value });
-        els.hint.innerText = translate(blocked || info.hint); // when idle and not ready to call, say what is missing
+        const blocked = info.live ? '' : startBlocker();
+        const hint = isHaru() && info.key === 'warming' ? 'Waiting for Haru. The first load may take several minutes.' : info.hint;
+        els.hint.innerText = translate(blocked || hint); // when idle and not ready to call, say what is missing
         if (!info.live) {
             els.timer.innerText = '';
         }
@@ -1272,8 +1423,9 @@ function bindAudioSwarmPresets(select, keys, apply) {
         return el;
     }
 
-    function addTranscript(role, text, turnId) {
-        const { entry } = AudioVoiceState.addTranscript(transcript, role, text, turnId);
+    function addTranscript(role, text, turnId, fragment = false) {
+        const { entry } = AudioVoiceState.addTranscript(transcript, role, fragment ? '' : text, turnId);
+        if (fragment) entry.parts[0] = (entry.parts[0] || '') + text;
         els.empty.hidden = true;
         if (entry.kind === 'assistant') {
             const held = AudioVoiceState.takePendingMetrics(transcript, entry.turnId);

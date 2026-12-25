@@ -65,6 +65,14 @@ public static class AudioEngineRequests
     public static DuplexRespondArgs DuplexRespond(IReadOnlyDictionary<string, object> args)
     {
         AudioClip user = Clip(args, "user_audio") ?? throw new ArgumentException("No recording of the user was supplied: add the audio the model should answer.");
+        DuplexSpeechRequest request = Duplex(args);
+        double tail = Math.Clamp(Double(args, "tail_seconds", DefaultTailSeconds), 0.0, MaxTailSeconds);
+        return new DuplexRespondArgs(request, user, tail, Flag(args, "stereo", false));
+    }
+
+    /// <summary>Shared settings for a live conversation or an answer to a recording.</summary>
+    public static DuplexSpeechRequest Duplex(IReadOnlyDictionary<string, object> args)
+    {
         DuplexSpeechRequest defaults = new();
         string card = AudioIo.Str(args, "card");
         if (card.Length > MaxCardCharacters)
@@ -78,7 +86,7 @@ public static class AudioEngineRequests
             throw new ArgumentException($"The reference voice is {referenceSeconds:0.0} seconds long; use {MinReferenceSeconds:0} seconds to 3 minutes of one clean speaker.");
         }
         int seed = Seed(args);
-        DuplexSpeechRequest request = new()
+        return new DuplexSpeechRequest()
         {
             Card = card,
             Reference = reference,
@@ -92,8 +100,6 @@ public static class AudioEngineRequests
             MaxFrames = Math.Clamp(Integer(args, "max_frames") ?? MaxRespondFrames, 1, MaxRespondFrames),
             Seed = seed == 0 ? defaults.Seed : seed,
         };
-        double tail = Math.Clamp(Double(args, "tail_seconds", DefaultTailSeconds), 0.0, MaxTailSeconds);
-        return new DuplexRespondArgs(request, user, tail, Flag(args, "stereo", false));
     }
 
     /// <summary>The longest character card, in characters.</summary>

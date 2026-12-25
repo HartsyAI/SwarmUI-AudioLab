@@ -26,6 +26,7 @@ const voiceFake = (() => {
             this.readyState = 0; // CONNECTING
             this.binaryType = 'blob';
             this.sent = [];
+            this.bufferedAmount = 0;
             this.onopen = this.onmessage = this.onclose = this.onerror = null;
             socket = this;
             setTimeout(() => {
@@ -55,7 +56,7 @@ const voiceFake = (() => {
     /** Install the stubs. `micError` makes getUserMedia fail with that DOMException name, to test the denied paths. */
     function install({ micError = '' } = {}) {
         window.WebSocket = function (url, ...rest) {
-            return /AudioLabVoiceSession/.test(String(url)) ? new FakeSocket(url) : new RealWebSocket(url, ...rest);
+            return /AudioLab(Voice|Duplex)Session/.test(String(url)) ? new FakeSocket(url) : new RealWebSocket(url, ...rest);
         };
         window.WebSocket.OPEN = 1;
         window.WebSocket.CONNECTING = 0;
@@ -70,6 +71,7 @@ const voiceFake = (() => {
             const dest = micCtx.createMediaStreamDestination();
             osc.connect(dest);
             osc.start();
+            voiceFake.track = dest.stream.getAudioTracks()[0];
             return dest.stream;
         };
         return 'installed';

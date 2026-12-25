@@ -278,7 +278,9 @@ public static class VoiceSessionEndpoints
             while (!result.EndOfMessage);
             if (messageType == WebSocketMessageType.Binary)
             {
-                float[] resampled = inbound.Push(Pcm16.ToFloat(messageBuffer.AsSpan(0, messageLength)));
+                // Haru resamples directly to the model rate in DuplexVoiceSession.
+                float[] samples = Pcm16.ToFloat(messageBuffer.AsSpan(0, messageLength));
+                float[] resampled = inbound?.Push(samples) ?? samples;
                 if (resampled.Length > 0)
                 {
                     pushInbound(resampled);

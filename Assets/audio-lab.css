@@ -286,6 +286,8 @@
 .voice-agent-settings { flex: 0 0 auto; border: 1px solid var(--shadow); border-radius: 0.3rem; padding: 0.25rem 0.5rem; }
 .voice-agent-settings-summary { cursor: pointer; font-size: 0.8rem; color: var(--text-soft); }
 .voice-agent-settings[open] .voice-agent-settings-summary { margin-bottom: 0.35rem; }
+.voice-agent-type[hidden] { display: none; }
+.voice-agent-haru .voice-agent-field:has(textarea) { flex: 1 1 16rem; }
 .voice-agent-setup { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.4rem; }
 .voice-agent-field { display: flex; flex-direction: column; gap: 0.15rem; min-width: 8rem; }
 .voice-agent-field-inline { flex-direction: row; align-items: center; gap: 0.35rem; min-width: auto; }

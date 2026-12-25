@@ -12,13 +12,14 @@ namespace Hartsy.Extensions.AudioLab.AudioAPI;
 
 /// <summary>Routes for the full-duplex speech-to-speech model (Haru): what it offers, and an answer to a recording. The Generate tab and
 /// <c>ProcessAudio</c> reach the same model; these routes take typed fields and return the words the model spoke and its frame timing.</summary>
-[API.APIClass("Speech to speech: the full-duplex model's options and an offline answer to a recording.")]
-public static class DuplexEndpoints
+[API.APIClass("Speech to speech: the full-duplex model's options, live calls and recorded replies.")]
+public static partial class DuplexEndpoints
 {
     /// <summary>Registers the routes.</summary>
     public static void Register()
     {
         API.RegisterAPICall(AudioLabDuplexOptions, false, AudioLabPermissions.PermCheckStatus);
+        API.RegisterAPICall(AudioLabDuplexSession, false, AudioLabPermissions.PermProcessAudio);
         API.RegisterAPICall(AudioLabDuplexRespond, false, AudioLabPermissions.PermProcessAudio);
     }
 
@@ -68,7 +69,7 @@ internal static class DuplexRequestArgs
         ["card", "guidance", "temperature", "top_k", "top_p", "repetition_penalty", "eop_bias", "speak_first", "max_frames", "seed", "tail_seconds", "stereo"];
 
     /// <summary>Reads and checks the fields. A clip too large, a missing recording or an unknown model is refused here, before any model is touched.</summary>
-    public static bool TryParse(JObject input, out Dictionary<string, object> args, out string error, out string errorCode)
+    public static bool TryParse(JObject input, out Dictionary<string, object> args, out string error, out string errorCode, bool live = false)
     {
         args = [];
         error = errorCode = null;
@@ -93,7 +94,13 @@ internal static class DuplexRequestArgs
             }
             args[clip] = base64;
         }
-        if (!args.ContainsKey("user_audio"))
+        if (live && (args.ContainsKey("user_audio") || input["tail_seconds"] != null || input["stereo"] != null))
+        {
+            error = "Use AudioLabDuplexRespond for recorded audio, tail_seconds or stereo.";
+            errorCode = "recording_only";
+            return false;
+        }
+        if (!live && !args.ContainsKey("user_audio"))
         {
             error = "user_audio is required: the base64 recording the model should answer.";
             errorCode = "missing_audio";
@@ -153,7 +160,7 @@ internal static class DuplexOptionsCatalog
                 ["estimated_size"] = model.EstimatedSize,
                 ["estimated_vram"] = model.EstimatedVram,
                 ["license"] = model.License,
-                ["hartsy_url"] = HartsyRepacks.PageUrlFor("haru_s2s", model.Id),
+                ["hartsy_url"] = HartsyRepacks.PageUrlFor(HaruProvider.ProviderId, model.Id),
                 ["installed"] = weightsPresent(HaruProvider.ProviderId, model.Id),
             });
         }
@@ -168,7 +175,7 @@ internal static class DuplexOptionsCatalog
             ["frame_ms"] = Math.Round(1000.0 * FrameSamples / SampleRate, 2),
             ["knobs"] = new JObject
             {
-                ["card"] = Knob("string", "", null, null, $"Who the model is, in plain text; at most {AudioEngineRequests.MaxCardCharacters} characters. May be empty."),
+                ["card"] = Knob("string", "", null, AudioEngineRequests.MaxCardCharacters, $"Who the model is, in plain text; at most {AudioEngineRequests.MaxCardCharacters} characters. May be empty."),
                 ["guidance"] = Knob("number", defaults.Guidance, 1, 2, "Audio guidance weight; higher follows the voice reference more closely."),
                 ["temperature"] = Knob("number", defaults.Temperature, 0, null, "Sampling temperature of the spoken words; 0 takes the most likely word."),
                 ["top_k"] = Knob("integer", defaults.TopK, 1, 1000, "Samples from the K most likely words."),

@@ -16,6 +16,8 @@ internal sealed class FakeInboundWebSocket : WebSocket
     private WebSocketMessageType _currentType;
     private WebSocketState _state = WebSocketState.Open;
 
+    public List<string> SentText { get; } = [];
+
     public WebSocketCloseStatus? ClosedWith { get; private set; }
 
     public string ClosedDescription { get; private set; }
@@ -78,5 +80,11 @@ internal sealed class FakeInboundWebSocket : WebSocket
     }
 
     public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
-        => Task.CompletedTask;
+    {
+        if (messageType == WebSocketMessageType.Text)
+        {
+            SentText.Add(System.Text.Encoding.UTF8.GetString(buffer));
+        }
+        return Task.CompletedTask;
+    }
 }

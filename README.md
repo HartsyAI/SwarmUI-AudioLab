@@ -34,7 +34,7 @@ The extension build restores the engine from NuGet.
 | **No Python** | Models load and run inside the SwarmUI process on the HartsyInference C# engine |
 | **Install only what you want** | Per model Install and Remove, with Download All for multi variant engines |
 | **Wake word listener** | Voice satellites stream microphone audio in; detections are published on a WebSocket other extensions can subscribe to |
-| **Voice Agent** | A live, barge-in-capable phone call in your browser tab: your mic in, a spoken reply out, answered by LLMAssistant |
+| **Voice Agent** | A live, barge-in-capable phone call in your browser tab: your mic in, a spoken reply out, answered by Haru-4B or LLMAssistant |
 | **Works like any Swarm model** | Pick an audio model in the Generate tab, type a prompt, and the result lands in your output history |
 | **Streaming speech** | Chunked text to speech plays back while it is still generating |
 
@@ -44,9 +44,8 @@ The extension build restores the engine from NuGet.
 - `ffmpeg` on your PATH, for audio decode and encode and for the video plus audio endpoints.
 - A CUDA or Vulkan GPU is recommended. Several models (Kokoro, Piper, Pocket TTS, Moonshine) run acceptably on CPU.
 
-Voice Agent also needs [LLMAssistant](https://github.com/HartsyAI/SwarmUI-LLMAssistant), a configured language
-model and permission to use the microphone. Browsers require a secure context such as HTTPS or localhost
-for microphone capture.
+Voice Agent needs microphone permission on HTTPS or localhost. Choose Haru for local speech or install
+[LLMAssistant](https://github.com/HartsyAI/SwarmUI-LLMAssistant) and configure a language model for tools and instructions.
 
 Audio weights are stored under your Swarm model root, in `<ModelRoot>/audio`. There is no separate path setting to
 keep in sync: AudioLab follows `Server` > `Server Configuration` > `Paths` > `ModelRoot`.
@@ -256,11 +255,11 @@ use `whisperwordtimestamps`. Only multilingual checkpoints take language and tra
 | --- | --- | --- | --- | --- |
 | Haru-4B | 1 (Q8) | ~8GB | Apache-2.0; the VibeVoice acoustic codec is MIT and forbids voice impersonation without consent | per model, then local conversion |
 
-Haru listens and speaks at once, one 133 ms frame at a time, so it takes **a recording of you** instead of text to read. In the Generate tab the Prompt box
+Haru listens and speaks at once, one 133 ms frame at a time. In the Generate tab the Prompt box
 holds its character card (who it is; it may be empty), **Conversation Audio** is what it answers, and **Haru Reference Voice** is the voice it speaks with (one speaker,
 3 seconds to 3 minutes, a voice you have consent to use). The output is the model's reply, as long as your recording plus **Haru Reply Time**; the words it
 spoke are saved in the output's `speech_text` metadata. It is a pretrained base model: it holds a natural conversation but does not follow instructions, call tools
-or transcribe you. Only the Q8 build is offered; lower-bit builds are unintelligible. A live conversation over a WebSocket is not in this version of AudioLab yet.
+or transcribe you. Only the Q8 build is offered; lower-bit builds are unintelligible. For a live call, open [Voice Agent](#voice-agent).
 
 ### Verification status
 
@@ -410,6 +409,21 @@ Detections are published for other extensions, which is the point of the feature
 - Configured webhook URLs receive a JSON POST per detection.
 
 ## Voice Agent
+
+### Live Haru
+
+Install [Haru-4B](https://hartsy.ai/Home?type=models&id=43e17e1b-baa6-45f7-bf16-aef937530e05) from AudioLab's model manager.
+AudioLab converts the downloaded weights to Q8 once. Open **Voice Agent**, choose **Haru-4B (local Q8)** and click
+**Refresh** if you just installed it. Wear headphones to avoid echo. Optionally describe a character, choose a WAV
+with 3–180 seconds of one consenting speaker or let Haru speak first. Press **Start** and wait for **Listening**.
+
+Haru hears your microphone while it speaks. Mute and push-to-talk control what it hears. Only Haru's words appear
+in the transcript. The header shows median and p99 compute time per frame and counts of late frames, dropped replies and dropped microphone samples.
+A call lasts up to ten minutes. One conversation runs at a time, including recorded replies. **Stop** also cancels
+a waiting call. A reconnect starts a new conversation. Microphone data goes to your Swarm server, and the call
+runs locally there without contacting hartsy.ai.
+
+### LLMAssistant
 
 The **Voice Agent** main tab in SwarmUI is a live phone-style call running
 in your browser: your microphone in, endpointed and transcribed on the server, a reply from your LLM assistant,
@@ -587,6 +601,12 @@ same turns are saved in the output's `speech_turns` metadata, and the "Drama 3 H
 #### Speech to speech
 
 `AudioLabDuplexOptions` lists the model, whether it is installed, every knob with its default and range, the frame length and the limits, and loads nothing.
+`AudioLabDuplexSession` takes a Swarm WebSocket handshake with `inputRate` in Hz (8000–96000, divisible by 50)
+and the optional model, card, voice and sampling fields below. Wait for `{"state":"listening"}` and buffer
+`leadMs` before playback. Send mono PCM16 little-endian messages (20 ms recommended) and receive 24 kHz PCM16
+with a four-byte little-endian zero turn ID. JSON messages carry state, `haruText` fragments with frame indices,
+`haruStats` or errors. Send `{"end":true}` to hang up.
+
 `AudioLabDuplexRespond` plays a recording to the model as a conversation and returns its reply; `ProcessAudio` with `provider_id: haru_s2s` takes the same fields in `args`.
 
 ```bash
@@ -609,6 +629,7 @@ curl -s -H "Content-Type: application/json" -X POST http://localhost:7801/API/Au
 | `AudioLabPlanScore` | POST | `audio_process` | `style`, `lyrics`, `duration`, `seed`, `cot`, `abc`, `budget_only` |
 | `ProcessAudio` | POST | `audio_process` | `provider_id`, `args` |
 | `AudioLabDuplexOptions` | POST | `audio_check_status` | none |
+| `AudioLabDuplexSession` | WebSocket | `audio_process` | `inputRate`, `model`, `card`, `reference_audio`, `guidance`, `temperature`, `top_k`, `top_p`, `repetition_penalty`, `eop_bias`, `speak_first`, `max_frames`, `seed` |
 | `AudioLabDuplexRespond` | POST | `audio_process` | `user_audio`, `model`, `card`, `reference_audio`, `guidance`, `temperature`, `top_k`, `top_p`, `repetition_penalty`, `eop_bias`, `speak_first`, `max_frames`, `seed`, `tail_seconds`, `stereo` |
 | `AudioLabListEngines` | POST | `audio_check_status` | none |
 | `AudioLabInstallEngine` | WebSocket | `audio_manage_backends` | `provider_id`, `model_id` |

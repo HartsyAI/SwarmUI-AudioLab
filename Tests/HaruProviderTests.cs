@@ -169,6 +169,7 @@ public class HaruProviderTests
         Assert.Equal("q8", installed["default_model"]!.ToString());
         JObject model = (JObject)Assert.Single((JArray)installed["models"]!);
         Assert.True(model["installed"]!.Value<bool>());
+        Assert.Equal("https://hartsy.ai/Home?type=models&id=43e17e1b-baa6-45f7-bf16-aef937530e05", model["hartsy_url"]!.ToString());
         Assert.Equal(24000, installed["sample_rate"]!.Value<int>());
         Assert.Equal(3200, installed["frame_samples"]!.Value<int>());
         Assert.Equal(133.33, installed["frame_ms"]!.Value<double>());
