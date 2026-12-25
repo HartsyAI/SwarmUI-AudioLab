@@ -14,6 +14,20 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 public class AudioFileBackedTests
 {
     [Fact]
+    public void BeforeBackendStartup_StampedAudioClassesAndOverridesResolveOnRepeatedScans()
+    {
+        AudioModelFactory.RegisterFileBackedClasses();
+        AudioModelFactory.RegisterFileBackedClasses();
+        foreach (string id in new[] { "kokoro_tts", "whisper_stt", "distilwhisper_stt", "acestep_music_turbo" })
+        {
+            Assert.True(T2IModelClassSorter.ModelClasses.TryGetValue(id, out T2IModelClass modelClass), id);
+            Assert.True(modelClass.CompatClass.IsAudioModel);
+        }
+        Assert.Same(T2IModelClassSorter.ModelClasses["ace-step-1_5"].CompatClass,
+            T2IModelClassSorter.ModelClasses["acestep_music_turbo"].CompatClass);
+    }
+
+    [Fact]
     public void AceFlash_AdoptsTheNativeCheckpointWithoutChangingItsBytes()
     {
         AudioProviderDefinition provider = AudioProviderRegistry.GetById("acemusicflash_music");
