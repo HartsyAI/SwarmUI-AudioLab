@@ -17,7 +17,7 @@ public class HartsyRepacksTests
     }
 
     [Fact]
-    public void EveryLocalModel_HasACard_OrIsPendingUpload()
+    public void EveryLocalModel_HasOneDistributionPolicy()
     {
         List<string> uncovered = [];
         List<string> both = [];
@@ -26,17 +26,18 @@ public class HartsyRepacksTests
             string key = $"{provider.Id}/{model.Id}";
             bool hasCard = HartsyRepacks.CardFor(provider.Id, model.Id) is not null;
             bool pending = HartsyRepacks.PendingUpload.Contains(key);
-            if (!hasCard && !pending)
+            bool localOnly = key is "deformer_fx/deformer_s" or "deformer_fx/deformer_m";
+            if (!hasCard && !pending && !localOnly)
             {
                 uncovered.Add(key);
             }
-            if (hasCard && pending)
+            if ((hasCard && pending) || (localOnly && (hasCard || pending)))
             {
                 both.Add(key);
             }
         }
         Assert.True(uncovered.Count == 0, $"No Hartsy card and not pending: {string.Join(", ", uncovered)}");
-        Assert.True(both.Count == 0, $"Has a card but is still listed as pending: {string.Join(", ", both)}");
+        Assert.True(both.Count == 0, $"Conflicting distribution policies: {string.Join(", ", both)}");
     }
 
     [Fact]

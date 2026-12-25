@@ -453,10 +453,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 Logs.Debug($"[AudioLab] Loaded installed provider: {definition.Name} ({providerId})");
             }
 
-            if (_providers.Count > 0)
-            {
-                ReRegisterModelsAfterRefresh();
-            }
+            ReRegisterModelsAfterRefresh();
             ReconcileWeights();
             Program.ModelRefreshEvent += ReRegisterModelsAfterRefresh;
             Program.ModelPathsChangedEvent += ReRegisterModelsAfterPathChange;
@@ -543,6 +540,15 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// the disk scan it reads has already completed.</para></summary>
     private void RefreshFileBackedModels()
     {
+        // Local-only checkpoints have no installer to create an engine record. Discover them on
+        // startup and on refresh, leaving the user's files outside installer ownership.
+        const string localId = "deformer_fx";
+        AudioProviderDefinition local = AudioProviderRegistry.GetById(localId);
+        bool present = local is not null && local.Models.Any(row => AudioEngineBridge.WeightsPresent(localId, row.Id));
+        if (present && _providers.TryAdd(localId, new AudioProviderMetadata { Definition = local, IsEnabled = true }))
+        {
+            RebuildFeatureFlags();
+        }
         List<AudioProviderDefinition> fileBacked = [];
         foreach (AudioProviderMetadata meta in _providers.Values)
         {
@@ -594,6 +600,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                     }
                 }
             }
+        }
+        if (!present && _providers.TryRemove(localId, out _))
+        {
+            RebuildFeatureFlags();
         }
     }
 
@@ -1335,10 +1345,9 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// <summary>Returns the set of currently installed engine IDs.</summary>
     public IReadOnlySet<string> GetInstalledEngineIds()
     {
-        lock (_modelsLock)
-        {
-            return new HashSet<string>(InstalledEngines, StringComparer.Ordinal);
-        }
+        HashSet<string> installed = InstalledEnginesSnapshot();
+        if (_providers.ContainsKey("deformer_fx")) installed.Add("deformer_fx");
+        return installed;
     }
 
     /// <summary>A point-in-time copy, so callers can iterate without racing an install.</summary>
@@ -2207,6 +2216,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 args["language"] = input.Get(AudioLabParams.CloneLanguage, "en");
                 break;
             }
+
+            case "deformer_fx":
+                args["overlap"] = input.Get(AudioLabParams.DeFormerOverlap, 0.5);
+                break;
 
             case "demucs_fx":
                 args["overlap"] = input.Get(AudioLabParams.Overlap, 0.25);

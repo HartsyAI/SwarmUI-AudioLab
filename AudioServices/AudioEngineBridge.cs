@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using SwarmUI.Utils;
 using Hartsy.Extensions.AudioLab.AudioModels;
+using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using HartsyInference.Audio.Cache;
 using HartsyInference.Audio.Streaming;
@@ -136,6 +137,7 @@ public static class AudioEngineBridge
         // Effects.
         // Demucs uses the engine cache.
         ["demucs_fx"] = new AudioEngineBinding("demucs", AudioEngineService.Separate, true),
+        ["deformer_fx"] = new AudioEngineBinding("deformer", AudioEngineService.Separate, false),
         ["resemble_enhance_fx"] = new AudioEngineBinding("resemble-enhance", AudioEngineService.Enhance, true),
     };
 
@@ -563,6 +565,10 @@ public static class AudioEngineBridge
     internal static ModelSpec BuildSpec(string providerId, AudioEngineBinding binding, IReadOnlyDictionary<string, object> args)
     {
         string modelId = AudioIo.Str(args, "__model_id");
+        if (providerId == "deformer_fx" && HartsyInference.Engine.Registry.ModelCatalog.Find(binding.EngineId) is null)
+        {
+            throw new InvalidOperationException("DeFormer needs HartsyInference 2.0.0-alpha.505 or newer. Update the engine packages first.");
+        }
         string token = string.IsNullOrEmpty(modelId) ? binding.EngineId : $"{binding.EngineId}:{modelId}";
         return new ModelSpec
         {
@@ -592,6 +598,13 @@ public static class AudioEngineBridge
         try
         {
             string directory = AudioWeights.WeightsDirectory(provider);
+            if (providerId == "deformer_fx")
+            {
+                long expected = DeFormerProvider.CheckpointBytes(modelId);
+                if (expected == 0) return null;
+                string file = AudioWeights.FindPlacedFile(provider, modelId + ".pt");
+                return file is not null && AudioWeights.WeightFileSize(file) == expected ? file : null;
+            }
             // Folder checkpoints (YuE) load a whole variant directory.
             if (AudioWeightsRegistry.IsFolderCheckpoint(providerId))
             {
@@ -1057,6 +1070,11 @@ public static class AudioEngineBridge
             if (!binding.ManagesOwnWeights)
             {
                 string dir = AudioWeights.WeightsDirectory(provider);
+                if (providerId == "deformer_fx" && !string.IsNullOrEmpty(modelId))
+                {
+                    if (!provider.Models.Any(row => row.Id == modelId)) return [];
+                    return [ResolvePlacedCheckpoint(providerId, modelId) ?? Path.Combine(dir, modelId + ".pt")];
+                }
                 // Every ACE-Step / YuE variant is a distinct multi-GB checkpoint, so resolve THIS model's own
                 // files. Returning the shared directory for all of them marked every sibling variant installed
                 // as soon as one was.
@@ -1144,6 +1162,10 @@ public static class AudioEngineBridge
     /// config had downloaded. Everything else keeps the any-location heuristic.</para></summary>
     public static bool WeightsPresent(string providerId, string modelId)
     {
+        if (providerId == "deformer_fx" && !string.IsNullOrEmpty(modelId))
+        {
+            return ResolvePlacedCheckpoint(providerId, modelId) is string path && PathHoldsWeights(path);
+        }
         AudioWeightsRegistry.DownloadSpec[] specs = AudioWeightsRegistry.SpecsFor(providerId, modelId);
         if (specs.Length > 0)
         {
@@ -1184,7 +1206,8 @@ public static class AudioEngineBridge
     {
         if (!ProviderManagesOwnWeights(providerId))
         {
-            return providerId == "rvc_clone" ? ResolvePlacedCheckpoint(providerId, modelId) : null;
+            if (providerId == "deformer_fx" && !WeightsPresent(providerId, modelId)) return null;
+            return providerId is "rvc_clone" or "deformer_fx" ? ResolvePlacedCheckpoint(providerId, modelId) : null;
         }
         IReadOnlyList<string> locations = GetWeightLocations(providerId, modelId);
         if (locations.Count == 0 || !WeightsPresent(providerId, modelId))

@@ -61,6 +61,7 @@ public static class AudioProviderDefinitions
         GPTSoVITSProvider.Instance,
         // Local audio processing providers
         DemucsProvider.Instance,
+        DeFormerProvider.Instance,
         ResembleEnhanceProvider.Instance,
         HeartLibProvider.Instance,
         MiniMaxMusic3Provider.Instance,

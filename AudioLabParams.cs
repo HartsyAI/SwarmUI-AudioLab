@@ -718,6 +718,9 @@ public static class AudioLabParams
 
     #endregion
 
+    /// <summary>Overlap between adjacent four-second DeFormer windows.</summary>
+    public static T2IRegisteredParam<double> DeFormerOverlap;
+
     #region FX — Demucs (flag: demucs_fx_params)
 
     /// <summary>Processing chunk overlap for Demucs separation. Feature flag: <c>demucs_fx_params</c>.</summary>
@@ -2027,6 +2030,11 @@ public static class AudioLabParams
             OrderPriority: -10, Group: AudioProcGroup, FeatureFlag: "audiolab_audioproc"));
 
         #endregion
+
+        DeFormerOverlap = T2IParamTypes.Register<double>(new("DeFormer Overlap",
+            "Fraction shared by consecutive four-second windows. Larger values require more processing.",
+            "0.5", Min: 0.0, Max: 0.95, Step: 0.05, ViewType: ParamViewType.SLIDER,
+            OrderPriority: -5, Group: AudioProcGroup, FeatureFlag: "deformer_fx_params", IsAdvanced: true));
 
         #region FX — Demucs
         Overlap = T2IParamTypes.Register<double>(new("Demucs Overlap",

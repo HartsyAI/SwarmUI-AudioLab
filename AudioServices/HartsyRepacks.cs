@@ -342,6 +342,7 @@ public static class HartsyRepacks
     /// its own pronunciation files, so only check those after placement.</summary>
     public static string InstallIssue(string providerId, string modelId) => providerId switch
     {
+        "deformer_fx" => "Local only (CC BY-NC 4.0). Place the original deformer_s.pt or deformer_m.pt under Audio/fx/deformer, then refresh.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
         "kokoro_tts" or "fishspeech_tts" or "breeze_tts" or "auk_tts" or "controlfoley_sfx" or "fishaudio_drama3_tts" => null,
         _ => LocalRequirement(providerId, AudioConfiguration.ModelRoot, modelId),

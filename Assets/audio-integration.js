@@ -19,6 +19,7 @@ let audioLabModelFlags = {
     "yue-2": ["audiolab_audiogen", "yue2_music_params"],
     "yue_music": ["audiolab_audiogen", "yue_music_params"],
     "demucs_fx": ["audiolab_audioproc", "demucs_fx_params"],
+    "deformer_fx": ["audiolab_audioproc", "deformer_fx_params"],
     "resemble_enhance_fx": ["audiolab_audioproc", "resemble_enhance_fx_params"],
     "gptsovits_clone": ["audiolab_clone", "gptsovits_clone_params"],
     "openvoice_clone": ["audiolab_clone"],
@@ -507,6 +508,10 @@ function audioLabBuildEngineCard(engine) {
         const note = document.createElement('span');
         note.style.cssText = 'color:var(--text-soft);font-size:0.8em;margin-right:auto';
         note.innerText = engine.unavailable_note || translate('Not available yet');
+        footer.appendChild(note);
+    } else if (engine.local_only) {
+        const note = document.createElement('span');
+        note.textContent = engine.models?.[0]?.install_issue || translate('Local checkpoints only');
         footer.appendChild(note);
     } else if (engine.installed) {
 
