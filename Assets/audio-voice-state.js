@@ -247,7 +247,7 @@ const AudioVoiceState = (() => {
     // ===== Call settings =====
 
     /** The setup fields a call is started with, and what each defaults to. */
-    const DEFAULT_SETTINGS = { model: '', assistantId: '', voice: 'af_heart', systemPrompt: '', bargeIn: true, silenceMs: 700, sttModel: '', ttsEngine: '', language: '', pushToTalk: false, avatar: false, pttKey: 'KeyH' };
+    const DEFAULT_SETTINGS = { model: '', assistantId: '', voice: 'af_heart', systemPrompt: '', bargeIn: true, askBeforeActions: false, silenceMs: 700, sttModel: '', ttsEngine: '', language: '', pushToTalk: false, avatar: false, pttKey: 'KeyH' };
 
     /** Any value read from storage, made into a complete settings object: wrong types fall back to the defaults. */
     function normalizeSettings(raw) {
@@ -259,6 +259,7 @@ const AudioVoiceState = (() => {
             voice: text(src.voice, DEFAULT_SETTINGS.voice) || DEFAULT_SETTINGS.voice,
             systemPrompt: text(src.systemPrompt, DEFAULT_SETTINGS.systemPrompt),
             silenceMs: Number.isInteger(src.silenceMs) ? src.silenceMs : DEFAULT_SETTINGS.silenceMs,
+            askBeforeActions: src.askBeforeActions === true,
             bargeIn: typeof src.bargeIn === 'boolean' ? src.bargeIn : DEFAULT_SETTINGS.bargeIn,
             sttModel: text(src.sttModel, DEFAULT_SETTINGS.sttModel), // '' = the server's default recognizer
             ttsEngine: text(src.ttsEngine, DEFAULT_SETTINGS.ttsEngine), // '' = the server's default speech engine

@@ -48,15 +48,20 @@ internal sealed class RemoteTextService : ITextService
     /// stop the stream.</summary>
     public event Action<string> Notice;
 
+    private readonly Func<JObject, Task> _forwardApproval;
+
     /// <param name="pageUrl">The server's own base URL (eg <c>SwarmUI.Core.WebServer.PageURL</c>), http(s).</param>
     /// <param name="sessionId">The browser session id to forward, so LLMAssistant answers as that user.</param>
     /// <param name="model">LLMAssistant model id, or null to let it pick its default.</param>
     /// <param name="assistantId">LLMAssistant assistant id, or null for its default.</param>
-    public RemoteTextService(string pageUrl, string sessionId, string model, string assistantId)
+    /// <param name="forwardApproval">An interactive browser channel. Without one, use the existing headless route.</param>
+    public RemoteTextService(string pageUrl, string sessionId, string model, string assistantId, Func<JObject, Task> forwardApproval = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pageUrl);
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        _wsUrl = ToWebSocketUrl(pageUrl.TrimEnd('/')) + "/API/LLMAssistantVoiceTurnWS";
+        _forwardApproval = forwardApproval;
+        string route = forwardApproval is null ? "LLMAssistantVoiceTurnWS" : "LLMAssistantVoiceTurnAskWS";
+        _wsUrl = ToWebSocketUrl(pageUrl.TrimEnd('/')) + "/API/" + route;
         _sessionId = sessionId;
         _model = model;
         _assistantId = assistantId;
@@ -151,6 +156,20 @@ internal sealed class RemoteTextService : ITextService
                 await CloseGracefullyAsync(socket).ConfigureAwait(false);
                 yield return new TextChunk { Kind = TextChunkKind.StopReason, Stop = StopReason.Error, Text = "The assistant closed the connection without finishing the reply." };
                 yield break;
+            }
+            if (frame["tool_approval"] is JObject approval)
+            {
+                // Approval belongs to LLMAssistant. It must never enter the local tool loop or spoken text.
+                if (_forwardApproval is not null)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    await _forwardApproval(new JObject
+                    {
+                        ["tool_approval"] = approval,
+                        ["expiresInMs"] = frame["expiresInMs"],
+                    }).ConfigureAwait(false);
+                }
+                continue;
             }
             if (frame.TryGetValue("chunk", out JToken chunkToken))
             {

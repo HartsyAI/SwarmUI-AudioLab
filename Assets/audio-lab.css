@@ -355,6 +355,11 @@
 /* Notices: chips you can dismiss */
 .voice-agent-notices { display: flex; flex-wrap: wrap; gap: 0.3rem; flex: 0 0 auto; }
 .voice-agent-notices:empty { display: none; }
+.voice-agent-approvals:empty { display: none; }
+.voice-agent-approvals { max-height: 35vh; overflow: auto; flex: 0 1 auto; }
+.voice-agent-approval { padding: 0.7rem; margin: 0.3rem 0; border: 1px solid currentColor; border-radius: 0.5rem; overflow-wrap: anywhere; }
+.voice-agent-approval pre { max-height: 8rem; overflow: auto; white-space: pre-wrap; color: inherit; margin: 0.4rem 0; }
+.voice-agent-approval-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 .voice-agent-notice {
     display: inline-flex;
     align-items: center;

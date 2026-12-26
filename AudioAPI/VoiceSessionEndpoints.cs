@@ -69,6 +69,12 @@ public static class VoiceSessionEndpoints
             await ws.SendJsonNoError(new JObject { ["error"] = parseError }, API.WebsocketTimeout);
             return null;
         }
+        if (start.AskBeforeActions && (!API.APIHandlers.ContainsKey("llmassistantvoiceturnaskws")
+            || !API.APIHandlers.ContainsKey("llmassistantresolvetoolapproval")))
+        {
+            await ws.SendJsonNoError(new JObject { ["error"] = "Update LLMAssistant to use voice tool approvals." }, API.WebsocketTimeout);
+            return null;
+        }
         if (rawInput[AudioLabParams.VoiceSilence.Type.ID] is JToken silence)
         {
             try
@@ -118,7 +124,8 @@ public static class VoiceSessionEndpoints
             }
         }
 
-        RemoteTextService text = new(WebServer.PageURL, session.ID, start.Model, start.AssistantId);
+        RemoteTextService text = new(WebServer.PageURL, session.ID, start.Model, start.AssistantId,
+            start.AskBeforeActions ? SendJsonAsync : null);
         text.Notice += noticeText => _ = SendJsonAsync(new JObject { ["notice"] = noticeText });
 
         // Said before the wait below, so a caller who arrives while an idle release is running sees the tab warming

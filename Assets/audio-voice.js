@@ -142,6 +142,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
             voice: els.voice.value,
             systemPrompt: els.systemPrompt.value,
             bargeIn: els.bargeIn.checked,
+            askBeforeActions: els.askBeforeActions.checked,
             silenceMs: Number(els.silence.value),
             sttModel: els.stt.value,
             ttsEngine: els.engine.value,
@@ -173,6 +174,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
         els.systemPrompt.value = settings.systemPrompt;
         els.promptDetails.open = !!settings.systemPrompt;
         els.bargeIn.checked = settings.bargeIn;
+        els.askBeforeActions.checked = settings.askBeforeActions;
         els.silence.value = settings.silenceMs;
         els.ptt.checked = settings.pushToTalk;
         els.avatar.checked = settings.avatar;
@@ -448,6 +450,15 @@ function bindAudioSwarmPresets(select, keys, apply) {
         bargeWrap.appendChild(createSpan(null, 'voice-agent-field-label', translate('Allow barge-in')));
         setup.appendChild(bargeWrap);
 
+        const ask = document.createElement('label');
+        ask.className = 'voice-agent-field voice-agent-field-inline';
+        els.askBeforeActions = document.createElement('input');
+        Object.assign(els.askBeforeActions, { type: 'checkbox', className: 'voice-agent-checkbox' });
+        els.askBeforeActions.addEventListener('change', onSettingsChanged);
+        ask.append(els.askBeforeActions, document.createTextNode(translate('Ask before tool actions')));
+        ask.title = translate('Read-only tools can run immediately. Other tools need your approval for each call.');
+        setup.appendChild(ask);
+
         // Push-to-talk: the microphone is open only while this key is held. The key button rebinds on the next key press.
         els.ptt = document.createElement('input');
         els.ptt.type = 'checkbox';
@@ -527,6 +538,9 @@ function bindAudioSwarmPresets(select, keys, apply) {
         // --- Notices: chips you can dismiss ---
         els.notices = createDiv(null, 'voice-agent-notices');
         root.appendChild(els.notices);
+        els.approvals = createDiv(null, 'voice-agent-approvals');
+        els.approvals.setAttribute('aria-live', 'polite');
+        root.appendChild(els.approvals);
 
         // --- Transcript ---
         const flowWrap = createDiv(null, 'voice-agent-flow-wrap');
@@ -835,7 +849,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
     function refreshControls() {
         const live = AudioVoiceState.describeState(callState).live;
         const blocked = startBlocker();
-        els.avatar.disabled = els.mode.disabled = els.card.disabled = els.reference.disabled = els.speakFirst.disabled = starting || live;
+        els.askBeforeActions.disabled = els.avatar.disabled = els.mode.disabled = els.card.disabled = els.reference.disabled = els.speakFirst.disabled = starting || live;
         els.startBtn.hidden = live || canReconnect;
         els.startBtn.disabled = starting || !!blocked;
         els.startBtn.title = blocked ? translate(blocked) : '';
@@ -983,6 +997,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
     }
 
     function endCallLocally(dropped) {
+        clearApprovals();
         ws = null;
         teardownAudio();
         flushAllScheduledAudio();
@@ -1071,6 +1086,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
                 voice: settings.voice,
                 systemPrompt: settings.systemPrompt.trim() || undefined,
                 bargeIn: settings.bargeIn,
+                askBeforeActions: settings.askBeforeActions,
                 voicesilencems: settings.silenceMs,
                 sttModel: settings.sttModel || undefined,
                 ttsEngine: settings.ttsEngine || undefined,
@@ -1091,6 +1107,57 @@ function bindAudioSwarmPresets(select, keys, apply) {
                 endCallLocally(true);
             }
         };
+    }
+
+    const pendingApprovals = new Map();
+
+    function clearApprovals(callId) {
+        for (const entry of pendingApprovals.values()) {
+            if (callId === undefined || entry.callId === callId) entry.remove();
+        }
+    }
+
+    /** Only LLMAssistant resolves requests. Keep the arguments out of speech and the transcript. */
+    function showApproval(request, expiresInMs) {
+        const id = request?.approvalId;
+        if (!ws || !els.askBeforeActions.checked || isHaru() || typeof id !== 'string' || !id || pendingApprovals.has(id)) return;
+        const socket = ws;
+        const card = createDiv(null, 'voice-agent-approval');
+        card.setAttribute('role', 'group');
+        card.setAttribute('aria-label', translate('Tool approval'));
+        const title = document.createElement('strong');
+        title.textContent = translate('Allow this action?') + ' ' + request.name;
+        const args = document.createElement('pre');
+        args.textContent = JSON.stringify(request.arguments || {}, null, 2);
+        const actions = createDiv(null, 'voice-agent-approval-actions');
+        card.append(title, args, actions);
+        const entry = {
+            callId: request.id,
+            remove() {
+                clearTimeout(entry.timer);
+                card.remove();
+                if (pendingApprovals.get(id) === entry) pendingApprovals.delete(id);
+            }
+        };
+        function choose(decision) {
+            if (socket !== ws || pendingApprovals.get(id) !== entry || entry.busy) return;
+            entry.busy = true;
+            deny.disabled = allow.disabled = true;
+            genericRequest('LLMAssistantResolveToolApproval', { approvalId: id, decision }, reply => {
+                if (socket !== ws || pendingApprovals.get(id) !== entry) return;
+                entry.remove();
+                if (!reply?.resolved) pushNotice(translate('That request is no longer waiting.'), 'info');
+            }, 0, () => {
+                if (socket !== ws || pendingApprovals.get(id) !== entry) return;
+                entry.busy = deny.disabled = allow.disabled = false;
+                pushNotice(translate('Could not send your decision.'), 'error');
+            });
+        }
+        const deny = btn(actions, translate('Deny'), 'basic-button voice-agent-tool', () => choose('deny'));
+        const allow = btn(actions, translate('Allow once'), 'basic-button', () => choose('allow'));
+        entry.timer = setTimeout(entry.remove, Math.min(90000, Math.max(1, Number(expiresInMs) || 90000)));
+        pendingApprovals.set(id, entry);
+        els.approvals.appendChild(card);
     }
 
     function onSocketMessage(ev) {
@@ -1144,10 +1211,15 @@ function bindAudioSwarmPresets(select, keys, apply) {
             addTranscript(data.transcript.role, data.transcript.text, data.transcript.turnId);
         }
         else if (data.bargein) {
+            clearApprovals();
             flushTurn(data.bargein.turnId);
             pushNotice(translate('Interrupted: the agent stopped speaking.'), 'info');
         }
+        else if (data.tool_approval) {
+            showApproval(data.tool_approval, data.expiresInMs);
+        }
         else if (data.tool_call) {
+            if (data.tool_call.id) clearApprovals(data.tool_call.id);
             addTool({ id: data.tool_call.id, name: data.tool_call.name, args: data.tool_call.arguments || '', turnId: data.tool_call.turnId });
         }
         else if (data.tool_result) {
@@ -1160,6 +1232,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
             addMetrics(data.metrics);
         }
         else if (data.error) {
+            clearApprovals();
             pushNotice(data.error, 'error');
         }
     }

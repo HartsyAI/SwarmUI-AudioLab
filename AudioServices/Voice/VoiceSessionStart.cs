@@ -13,7 +13,7 @@ namespace Hartsy.Extensions.AudioLab.AudioServices.Voice;
 /// <c>Voice</c> is null for the engine's default voice. <c>Language</c> is null for English; when present it is one of
 /// <see cref="VoiceEngineCatalog.Languages"/>, and unless it is English the recognizer is a multilingual one.</para>
 internal sealed record VoiceSessionStartRequest(string Model, string AssistantId, string Voice, string SystemPrompt, bool BargeIn, int InputRate,
-    string SttModel = null, string TtsEngine = null, string Language = null, int? SilenceMs = null);
+    string SttModel = null, string TtsEngine = null, string Language = null, int? SilenceMs = null, bool AskBeforeActions = false);
 
 /// <summary>Parses and validates a <c>start</c> message, independent of any socket -- so the rules (which fields
 /// are required, which rates are usable) are unit-testable without a WebSocket at all.</summary>
@@ -57,6 +57,11 @@ internal static class VoiceSessionStart
                 VoiceInboundResampler.MaxFrameSamples, out _, out string frameError))
         {
             error = frameError;
+            return false;
+        }
+        if (rawInput["askBeforeActions"] is JToken approval && approval.Type != JTokenType.Boolean)
+        {
+            error = "'askBeforeActions' must be a boolean.";
             return false;
         }
         bool bargeIn = true;
@@ -107,7 +112,8 @@ internal static class VoiceSessionStart
             inputRate,
             sttModel,
             ttsEngine,
-            language);
+            language,
+            AskBeforeActions: rawInput.Value<bool>("askBeforeActions"));
         error = null;
         return true;
     }
