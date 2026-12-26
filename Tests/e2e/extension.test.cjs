@@ -214,6 +214,27 @@ test('Voice calls release capture and allow a retry if setup fails before the so
     assert.deepEqual(errors, []);
 });
 
+test('Voice tool results fill the oldest pending row for the same turn and call ID', () => {
+    const source = readFileSync(join(__dirname, '../../Assets/audio-voice-state.js'), 'utf8');
+    const state = require('node:vm').runInNewContext(source + '\nAudioVoiceState');
+    const transcript = state.createTranscript();
+    const add = (turnId, fields, id = 'call_0') => state.addTool(transcript, { turnId, id, name: 'lookup', ...fields });
+    add(1, { args: 'first' });
+    add(2, { args: 'second' });
+    add(2, { result: 'denied' });
+    add(1, { result: 'blue' });
+    add(2, { args: 'third' });
+    add(2, { args: 'fourth' });
+    add(2, { result: 'green' });
+    add(2, { result: 'yellow' });
+    add(3, { args: 'anonymous' }, null);
+    add(3, { result: 'red' }, null);
+    assert.deepEqual(JSON.parse(state.toJson(transcript)).map(e => [e.turnId, e.args, e.result]), [
+        [1, 'first', 'blue'], [2, 'second', 'denied'], [2, 'third', 'green'],
+        [2, 'fourth', 'yellow'], [3, 'anonymous', 'red']
+    ]);
+});
+
 test('Voice approvals require one explicit answer and are cleared on interruption and hangup', async t => {
     const server = createFixture();
     await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
@@ -271,11 +292,27 @@ test('Voice approvals require one explicit answer and are cleared on interruptio
     await page.evaluate(() => {
         offer('interrupted');
         voiceFake.send({ bargein: { turnId: 1 } });
+        offer('interrupted');
+        offer('first');
+        offer('expired');
     });
     assert.equal(await card.count(), 0);
-    await page.evaluate(() => offer('leaving'));
+    await page.evaluate(() => {
+        offer('leaving');
+        voiceFake.send({ bargein: { turnId: 1 } });
+    });
+    assert.equal(await card.count(), 1);
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     assert.equal(await card.count(), 0);
+    await page.evaluate(() => { voiceFake.setup = null; });
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.waitForFunction(() => voiceFake.setup?.askBeforeActions === true);
+    await page.evaluate(() => {
+        voiceFake.state('Listening');
+        offer('first');
+    });
+    assert.equal(await card.count(), 1);
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
     assert.deepEqual(await page.evaluate(() => decisions), [
         { approvalId: 'first', decision: 'allow' }, { approvalId: 'second', decision: 'deny' }
     ]);

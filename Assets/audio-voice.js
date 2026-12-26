@@ -1009,6 +1009,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
 
     function endCallLocally(dropped) {
         clearApprovals();
+        seenApprovalIds.clear();
         ws = null;
         teardownAudio();
         flushAllScheduledAudio();
@@ -1121,6 +1122,8 @@ function bindAudioSwarmPresets(select, keys, apply) {
     }
 
     const pendingApprovals = new Map();
+    // A delayed copy of a dismissed request must not reopen it. Keep only IDs until hangup.
+    const seenApprovalIds = new Set();
 
     function clearApprovals(callId) {
         for (const entry of pendingApprovals.values()) {
@@ -1131,7 +1134,8 @@ function bindAudioSwarmPresets(select, keys, apply) {
     /** Only LLMAssistant resolves requests. Keep the arguments out of speech and the transcript. */
     function showApproval(request, expiresInMs) {
         const id = request?.approvalId;
-        if (!ws || !els.askBeforeActions.checked || isHaru() || typeof id !== 'string' || !id || pendingApprovals.has(id)) return;
+        if (!ws || !els.askBeforeActions.checked || isHaru() || typeof id !== 'string' || !id || seenApprovalIds.has(id)) return;
+        seenApprovalIds.add(id);
         const socket = ws;
         const card = createDiv(null, 'voice-agent-approval');
         card.setAttribute('role', 'group');
@@ -1222,9 +1226,7 @@ function bindAudioSwarmPresets(select, keys, apply) {
             addTranscript(data.transcript.role, data.transcript.text, data.transcript.turnId);
         }
         else if (data.bargein) {
-            clearApprovals();
             flushTurn(data.bargein.turnId);
-            pushNotice(translate('Interrupted: the agent stopped speaking.'), 'info');
         }
         else if (data.tool_approval) {
             showApproval(data.tool_approval, data.expiresInMs);
@@ -1295,6 +1297,8 @@ function bindAudioSwarmPresets(select, keys, apply) {
     function flushTurn(turnId) {
         if (!Number.isInteger(turnId) || turnId <= lastInterruptedTurn) return;
         lastInterruptedTurn = turnId;
+        clearApprovals();
+        pushNotice(translate('Interrupted: the agent stopped speaking.'), 'info');
         mouth.interrupt(turnId);
         els.face.style.setProperty('--mouth', '0');
         for (let i = scheduledSources.length - 1; i >= 0; i--) {

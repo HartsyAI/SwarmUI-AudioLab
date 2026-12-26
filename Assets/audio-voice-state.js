@@ -83,16 +83,18 @@ const AudioVoiceState = (() => {
         return entry.parts.join(' ');
     }
 
-    /** Add a tool call, or fill in the result of the call with the same id. */
+    /** Providers can restart call IDs each turn. Pair results in the same FIFO order as RemoteTextService. */
     function addTool(transcript, { id, name, args, result, turnId }, now = Date.now()) {
-        let entry = id ? transcript.entries.find(e => e.kind === 'tool' && e.id === id) : null;
+        const hasResult = result !== undefined && result !== null;
+        let entry = hasResult ? transcript.entries.find(e => e.kind === 'tool' && e.turnId === (turnId || 0)
+            && e.id === (id || '') && e.result === null) : null;
         if (!entry) {
             entry = { kind: 'tool', turnId: turnId || 0, id: id || '', name: name || '', args: '', result: null, time: now };
             transcript.entries.push(entry);
         }
         if (name) entry.name = name;
         if (args !== undefined && args !== null) entry.args = String(args);
-        if (result !== undefined && result !== null) entry.result = String(result);
+        if (hasResult) entry.result = String(result);
         return entry;
     }
 
