@@ -134,6 +134,7 @@ public static class AudioArtifactIndex
                 continue;
             }
             meta.TryGetValue(ModelKey, out string modelId);
+            bool selected = false;
             foreach ((AudioProviderDefinition provider, AudioModelDefinition row) in ResolveCatalogRows(providers, providerId, modelId))
             {
                 // Core treats .pt as a legacy format and skips sidecar class resolution. Restrict the
@@ -153,11 +154,26 @@ public static class AudioArtifactIndex
                     model.Title = entry.Title;
                     model.Description = entry.Description;
                 }
+                else if (model.ModelClass is null && provider.Id == providerId && provider.FileBacked
+                    && meta.TryGetValue("modelspec.architecture", out string declared)
+                    && !string.IsNullOrWhiteSpace(declared))
+                {
+                    // A cached scan can predate audio class registration. Only recover a class that
+                    // the primary artifact and its own catalog row agree on. Alias rows share this model.
+                    string expected = string.IsNullOrWhiteSpace(row.ModelClassId) ? provider.ModelClassId : row.ModelClassId;
+                    string resolved = T2IModelClassSorter.Remaps.GetValueOrDefault(declared, declared);
+                    if (expected == resolved && T2IModelClassSorter.ModelClasses.TryGetValue(resolved.ToLowerInvariant(), out T2IModelClass registered)
+                        && registered.CompatClass?.IsAudioModel == true)
+                    {
+                        model.ModelClass = registered;
+                    }
+                }
+                selected = true;
                 string displayName = provider.GetFullModelName(row.Id);
                 admitted[displayName] = new AudioArtifact(displayName, provider.Id, row.Id, model.RawFilePath,
                     model.ModelClass?.ID, model);
             }
-            if (model.ModelClass is null)
+            if (selected && model.ModelClass is null)
             {
                 unknownArch++;
             }
@@ -170,8 +186,8 @@ public static class AudioArtifactIndex
                   $"({nonPrimary} component/shard file(s) held back).");
         if (unknownArch > 0)
         {
-            Logs.Warning($"[AudioLab] {unknownArch} admitted artifact(s) carry an architecture no model class is registered for: " +
-                         "audio parameters will not gate correctly for them until a class is registered.");
+            Logs.Warning($"[AudioLab] {unknownArch} admitted artifact(s) have no matching audio model class: " +
+                         "check the artifact architecture and provider registration.");
         }
     }
 
