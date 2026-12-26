@@ -20,6 +20,8 @@ internal sealed class FakeVoiceTurnServer : IAsyncDisposable
 
     public int Port { get; }
 
+    public string RequestPath { get; private set; }
+
     public string BaseUrl => $"http://127.0.0.1:{Port}";
 
     /// <summary>Binds a free loopback port, retrying on collision.</summary>
@@ -50,6 +52,7 @@ internal sealed class FakeVoiceTurnServer : IAsyncDisposable
     public async Task<(JObject Request, WebSocket Socket)> AcceptAsync(CancellationToken cancel)
     {
         HttpListenerContext context = await _listener.GetContextAsync().WaitAsync(cancel).ConfigureAwait(false);
+        RequestPath = context.Request.Url.AbsolutePath;
         HttpListenerWebSocketContext wsContext = await context.AcceptWebSocketAsync(null).ConfigureAwait(false);
         WebSocket socket = wsContext.WebSocket;
         JObject request = await ReceiveJsonAsync(socket, cancel).ConfigureAwait(false)

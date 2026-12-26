@@ -19,6 +19,20 @@ public class VoiceSessionStartTests
     };
 
     [Fact]
+    public void AskingForToolApprovalIsOptInAndNeverFallsBackOnMalformedInput()
+    {
+        JObject input = FullValid();
+        Assert.True(VoiceSessionStart.TryParse(input, out VoiceSessionStartRequest normal, out _));
+        Assert.False(normal.AskBeforeActions);
+        input["askBeforeActions"] = true;
+        Assert.True(VoiceSessionStart.TryParse(input, out VoiceSessionStartRequest interactive, out _));
+        Assert.True(interactive.AskBeforeActions);
+        input["askBeforeActions"] = "maybe";
+        Assert.False(VoiceSessionStart.TryParse(input, out _, out string error));
+        Assert.Contains("askBeforeActions", error);
+    }
+
+    [Fact]
     public void ValidFullMessage_ParsesEveryField()
     {
         Assert.True(VoiceSessionStart.TryParse(FullValid(), out VoiceSessionStartRequest request, out string error), error);
