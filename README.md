@@ -414,6 +414,11 @@ Enable **Show talking avatar** in call settings to put a face on the call indica
 Its mouth follows the volume of replies at playback time. It uses no camera or additional model. The setting stays
 in the browser. With reduced motion enabled the face stays still.
 
+For LLMAssistant calls, enable **Ask before tool actions** before starting the call. Read-only tools can run
+immediately. Other actions show the tool and its arguments with **Allow once** and **Deny**. A request expires
+after 90 seconds. Interrupting the turn or ending the call clears pending prompts. This browser setting defaults
+to off. If the required voice approval route is missing, update LLMAssistant before using it.
+
 ### Live Haru
 
 Install [Haru-4B](https://hartsy.ai/Home?type=models&id=43e17e1b-baa6-45f7-bf16-aef937530e05) from AudioLab's model manager.

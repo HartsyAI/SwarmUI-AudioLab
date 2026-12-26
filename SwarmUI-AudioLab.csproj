@@ -2,6 +2,8 @@
   <PropertyGroup>
     <AssemblyName>SwarmExtensionSwarmUI-AudioLab</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Linked development checkouts contain separate extensions and tests. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);worktrees/**</DefaultItemExcludes>
     <!-- Force the floating HartsyInference reference to resolve to the latest published version. -->
     <RestoreNoHttpCache>true</RestoreNoHttpCache>
     <!-- The engine version floats (see the HartsyInference reference below); a floating version must never resolve to a

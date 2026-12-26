@@ -163,6 +163,74 @@ test('Haru can call without LLMAssistant and keeps its settings separate', async
     assert.deepEqual(errors, []);
 });
 
+test('Voice approvals require one explicit answer and are cleared on interruption and hangup', async t => {
+    const server = createFixture();
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 860, height: 660 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(5000);
+    await page.goto('http://127.0.0.1:' + server.address().port);
+    await page.evaluate(() => {
+        sessionReadyCallbacks.forEach(fn => fn());
+        document.querySelector('#maintab_voiceagent').dispatchEvent(new Event('shown.bs.tab'));
+        voiceFake.install();
+        window.decisions = [];
+        const original = genericRequest;
+        window.genericRequest = (route, args, done, ...rest) => {
+            if (route !== 'LLMAssistantResolveToolApproval') return original(route, args, done, ...rest);
+            decisions.push(args);
+            window.resolveAnswer = done;
+        };
+        window.offer = (approvalId, expiresInMs = 90000) => voiceFake.send({
+            tool_approval: { approvalId, id: 'c1', name: 'save_note', arguments: { title: 'Blue folder', text: '<b>Review</b>' } },
+            expiresInMs
+        });
+    });
+    const ask = page.getByRole('checkbox', { name: 'Ask before tool actions' });
+    assert.equal(await ask.isChecked(), false);
+    await ask.check();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.waitForFunction(() => voiceFake.setup?.askBeforeActions === true);
+    await page.evaluate(() => {
+        voiceFake.state('Listening');
+        offer('first');
+        offer('first');
+    });
+    const card = page.getByRole('group', { name: 'Tool approval' });
+    assert.equal(await card.count(), 1);
+    assert.equal(await card.locator('b').count(), 0);
+    assert.match(await card.innerText(), /<b>Review<\/b>/);
+    assert.doesNotMatch(await page.locator('.voice-agent-transcript').innerText(), /Blue folder/);
+    await card.getByRole('button', { name: 'Allow once' }).click();
+    assert.equal(await card.getByRole('button', { name: 'Deny' }).isDisabled(), true);
+    await page.evaluate(() => {
+        resolveAnswer({ resolved: true });
+        offer('second');
+    });
+    await card.getByRole('button', { name: 'Deny' }).click();
+    await page.evaluate(() => {
+        resolveAnswer({ resolved: true });
+        offer('expired', 5);
+    });
+    await card.waitFor({ state: 'detached' });
+    await page.evaluate(() => {
+        offer('interrupted');
+        voiceFake.send({ bargein: { turnId: 1 } });
+    });
+    assert.equal(await card.count(), 0);
+    await page.evaluate(() => offer('leaving'));
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    assert.equal(await card.count(), 0);
+    assert.deepEqual(await page.evaluate(() => decisions), [
+        { approvalId: 'first', decision: 'allow' }, { approvalId: 'second', decision: 'deny' }
+    ]);
+    assert.deepEqual(errors, []);
+});
+
 test('Generate works independently and a voice call survives tab changes', async t => {
     let server = createFixture();
     await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));

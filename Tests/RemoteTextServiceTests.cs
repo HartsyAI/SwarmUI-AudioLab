@@ -46,6 +46,63 @@ public class RemoteTextServiceTests
         return (serverRequest, chunks, notices);
     }
 
+    [Theory]
+    [InlineData(false, "/API/LLMAssistantVoiceTurnWS")]
+    [InlineData(true, "/API/LLMAssistantVoiceTurnAskWS")]
+    public async Task ApprovalIsOnlyRelayedOnTheInteractiveRoute(bool interactive, string expectedPath)
+    {
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(10));
+        await using FakeVoiceTurnServer server = FakeVoiceTurnServer.Start();
+        List<JObject> frames = [];
+        Task Approval(JObject frame)
+        {
+            frames.Add(frame);
+            return Task.CompletedTask;
+        }
+        RemoteTextService service = new(server.BaseUrl, "sess-test", "qwen3", null, interactive ? Approval : null);
+        Task sender = Task.Run(async () =>
+        {
+            (_, WebSocket socket) = await server.AcceptAsync(limit.Token);
+            using (socket)
+            {
+                await FakeVoiceTurnServer.SendAsync(socket, new JObject
+                {
+                    ["tool_approval"] = new JObject
+                    {
+                        ["approvalId"] = "once",
+                        ["id"] = "c1",
+                        ["name"] = "save_note",
+                        ["arguments"] = new JObject { ["title"] = "Blue folder" },
+                    },
+                    ["expiresInMs"] = 90000,
+                    ["chunk"] = "never spoken",
+                }, limit.Token);
+                await FakeVoiceTurnServer.SendAsync(socket, new JObject { ["done"] = true, ["full_text"] = "Done" }, limit.Token);
+                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, limit.Token);
+            }
+        });
+        List<TextChunk> chunks = [];
+        await foreach (TextChunk chunk in service.StreamAsync(Spec(), SimpleRequest(), limit.Token))
+            chunks.Add(chunk);
+        await sender;
+        Assert.Equal(expectedPath, server.RequestPath);
+        Assert.Collection(chunks,
+            result => Assert.Equal(TextChunkKind.Result, result.Kind),
+            stop => Assert.Equal(TextChunkKind.StopReason, stop.Kind));
+        if (interactive)
+        {
+            JObject frame = Assert.Single(frames);
+            Assert.Equal("once", frame["tool_approval"]["approvalId"].ToString());
+            Assert.Equal("Blue folder", frame["tool_approval"]["arguments"]["title"].ToString());
+            Assert.Equal(90000, frame["expiresInMs"].Value<int>());
+            Assert.Null(frame["chunk"]);
+        }
+        else
+        {
+            Assert.Empty(frames);
+        }
+    }
+
     [Fact]
     public async Task StreamAsync_SendsTheMappedRequestFrame()
     {
