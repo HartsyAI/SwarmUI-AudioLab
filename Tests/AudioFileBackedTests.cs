@@ -362,7 +362,51 @@ public class AudioFileBackedTests
     }
 
     /// <summary>A scanned primary file with its identity sidecar, as an install leaves it.</summary>
-    private static T2IModel ScannedFile(string dir, string name, string providerId, string modelId, string component)
+    [Theory]
+    [InlineData("kokoro_tts", "default")]
+    [InlineData("whisper_stt", "base")]
+    [InlineData("distilwhisper_stt", "large-v3")]
+    public void Admit_RecoverRegisteredAudioClassWhenTheScanHasNoClass(string provider, string modelId)
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            AudioModelFactory.RegisterFileBackedClasses();
+            T2IModel scanned = ScannedFile(dir, "main", provider, modelId, "main", provider);
+            Assert.Null(scanned.ModelClass);
+            AudioArtifactIndex.Admit([scanned]);
+            Assert.Same(T2IModelClassSorter.ModelClasses[provider], scanned.ModelClass);
+            Assert.Contains(AudioArtifactIndex.Admitted.Values, row => row.ProviderId == provider && row.Architecture == provider);
+        }
+        finally
+        {
+            AudioArtifactIndex.Admit([]);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Admit_DoesNotAssignAnUnrelatedClassOrOverwriteAnExistingClass()
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            AudioModelFactory.RegisterFileBackedClasses();
+            T2IModel wrong = ScannedFile(dir, "other", "kokoro_tts", "default", "main", "whisper_stt");
+            T2IModel known = ScannedFile(dir, "known", "kokoro_tts", "default", "main", "kokoro_tts");
+            known.ModelClass = T2IModelClassSorter.ModelClasses["whisper_stt"];
+            AudioArtifactIndex.Admit([wrong, known]);
+            Assert.Null(wrong.ModelClass);
+            Assert.Same(T2IModelClassSorter.ModelClasses["whisper_stt"], known.ModelClass);
+        }
+        finally
+        {
+            AudioArtifactIndex.Admit([]);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static T2IModel ScannedFile(string dir, string name, string providerId, string modelId, string component, string architecture = null)
     {
         string path = Path.Combine(dir, $"{name}.safetensors");
         File.WriteAllBytes(path, []);
@@ -372,6 +416,10 @@ public class AudioFileBackedTests
             ["hartsy.model_id"] = modelId,
             ["hartsy.component"] = component,
         };
+        if (architecture is not null)
+        {
+            identity["modelspec.architecture"] = architecture;
+        }
         File.WriteAllText(Path.ChangeExtension(path, ".swarm.json"), identity.ToString());
         return new T2IModel(null, dir, path, name);
     }
