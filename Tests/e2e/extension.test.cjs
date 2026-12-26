@@ -71,6 +71,26 @@ function createFixture() {
     });
 }
 
+test('Avatar reads the new mouth level exactly on a scheduled boundary', () => {
+    const source = readFileSync(join(__dirname, '../../Assets/audio-voice-state.js'), 'utf8');
+    const state = require('node:vm').runInNewContext(source + '\nAudioVoiceState');
+    for (const rate of [16000, 24000, 44100]) {
+        const mouth = state.createMouthTrack(rate);
+        const stride = rate / 50;
+        const samples = new Float32Array(6 * stride);
+        samples.fill(0.2, 2 * stride, 4 * stride);
+        for (const start of [0.267, 6.4, 603, 3600.137]) {
+            mouth.queue(2, start, samples);
+            const open = start + 2 * stride / rate;
+            const close = start + 4 * stride / rate;
+            assert.equal(mouth.at(open - 1 / rate), 0);
+            assert.equal(mouth.at(open), 1);
+            assert.equal(mouth.at(close - 1 / rate), 1);
+            assert.equal(mouth.at(close), 0);
+        }
+    }
+});
+
 test('Avatar follows the output clock across Haru frames, interruptions and hidden tabs', () => {
     const source = readFileSync(join(__dirname, '../../Assets/audio-voice-state.js'), 'utf8');
     const state = require('node:vm').runInNewContext(source + '\nAudioVoiceState');
