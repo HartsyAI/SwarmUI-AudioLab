@@ -381,7 +381,16 @@ const AudioVoiceState = (() => {
             }
             const frame = frames[0];
             if (!frame || time < frame.start) return 0;
-            return frame.levels[Math.floor((time - frame.start) * sampleRate / stride)] || 0;
+            // Subtracting the start time can round an exact 20 ms boundary back into the previous bin.
+            // Compare in the output clock's coordinates so a sample just before the boundary stays there.
+            let index = Math.floor((time - frame.start) * sampleRate / stride);
+            if (time >= frame.start + (index + 1) * stride / sampleRate) {
+                index++;
+            }
+            else if (time < frame.start + index * stride / sampleRate) {
+                index--;
+            }
+            return frame.levels[index] || 0;
         }
 
         function interrupt(turnId) {
