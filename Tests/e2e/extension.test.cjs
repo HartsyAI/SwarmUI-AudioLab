@@ -163,6 +163,57 @@ test('Haru can call without LLMAssistant and keeps its settings separate', async
     assert.deepEqual(errors, []);
 });
 
+test('Voice calls release capture and allow a retry if setup fails before the socket opens', async t => {
+    const server = createFixture();
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(5000);
+    await page.goto('http://127.0.0.1:' + server.address().port);
+    await page.evaluate(() => {
+        window.installed = true;
+        voiceFake.install();
+        sessionReadyCallbacks.forEach(fn => fn());
+        document.querySelector('#maintab_voiceagent').dispatchEvent(new Event('shown.bs.tab'));
+        const addModule = Worklet.prototype.addModule;
+        Worklet.prototype.addModule = async function (...args) {
+            await addModule.apply(this, args);
+            Worklet.prototype.addModule = addModule;
+            // Lose the device while the call is waiting for its audio graph.
+            voiceFake.track.stop();
+            voiceFake.track.dispatchEvent(new Event('ended'));
+        };
+    });
+    await page.locator('.voice-agent-mode').selectOption('haru');
+    const start = page.locator('.voice-agent-start');
+    await start.click();
+    await page.waitForFunction(() => voiceFake.socket || document.querySelector('.voice-agent-notice-error'));
+    assert.equal(await page.evaluate(() => !!voiceFake.socket), false);
+    await page.getByText('Microphone disconnected.', { exact: false }).first().waitFor();
+    await page.evaluate(() => {
+        const Node = window.AudioWorkletNode;
+        window.AudioWorkletNode = class {
+            constructor() {
+                window.AudioWorkletNode = Node;
+                throw new Error('Capture processor unavailable');
+            }
+        };
+    });
+    await start.click();
+    await page.getByText('Capture processor unavailable', { exact: false }).first().waitFor();
+    assert.deepEqual(await page.evaluate(() => [voiceFake.track.readyState, !!voiceFake.socket]), ['ended', false]);
+    await start.click();
+    await page.waitForFunction(() => voiceFake.setup?.model === 'q8');
+    assert.equal(await page.evaluate(() => voiceFake.track.readyState), 'live');
+    await page.locator('.voice-agent-stop').click();
+    assert.equal(await page.evaluate(() => voiceFake.track.readyState), 'ended');
+    assert.deepEqual(errors, []);
+});
+
 test('Voice approvals require one explicit answer and are cleared on interruption and hangup', async t => {
     const server = createFixture();
     await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));

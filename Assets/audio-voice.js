@@ -917,17 +917,33 @@ function bindAudioSwarmPresets(select, keys, apply) {
                 await audioCtx.resume();
             }
             await audioCtx.audioWorklet.addModule(WORKLET_URL);
+            // The device can disappear while resume() or addModule() is pending.
+            const track = micStream.getAudioTracks()[0];
+            if (track?.readyState !== 'live') {
+                teardownAudio();
+                pushNotice(translate('Microphone disconnected. Check your input device and try again.'), 'error');
+                return false;
+            }
+            connectAudioGraph(haru, track);
         }
         catch (e) {
-            reportError('worklet', e);
             teardownAudio();
+            reportError('worklet', e);
             return false;
         }
+        canReconnect = false;
+        resetCall();
+        connectSocket(Math.round(audioCtx.sampleRate), haru);
+        return true;
+    }
+
+    /** Attach the live track and playback nodes before opening a session on the server. */
+    function connectAudioGraph(haru, track) {
         muted = false; // a new call starts with the microphone open (or held shut by push-to-talk)
         talking = false;
         applyMicGate();
         const stream = micStream;
-        stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+        track.addEventListener('ended', () => {
             if (stream !== micStream) return;
             onStopClick();
             pushNotice(translate('Microphone disconnected. Reconnect with the current input device.'), 'error');
@@ -953,11 +969,6 @@ function bindAudioSwarmPresets(select, keys, apply) {
             }
         };
         micSource.connect(captureNode);
-
-        canReconnect = false;
-        resetCall();
-        connectSocket(Math.round(audioCtx.sampleRate), haru);
-        return true;
     }
 
     function onStopClick() {
