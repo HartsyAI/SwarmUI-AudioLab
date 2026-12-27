@@ -29,6 +29,27 @@ public class HartsyInstallerTests
         Assert.Throws<InvalidDataException>(() => HartsyInstaller.SelectConditioning(Manifest("foley.safetensors", sync), "video", []));
     }
 
+    [Fact]
+    public void WakePackagesRequireEveryVerifiedFileAndSelectTheEngineNames()
+    {
+        CardFile tables = Companion("rnnoise_int8.safetensors", "4e3e5f821799283264c0fa53690d5c5600575695c4d5896ae90874694ee95e13") with { Size = 2876377 };
+        CardManifest rn = Manifest("rnnoise-10ga-12_fp32.safetensors", tables);
+        rn = rn with { Main = rn.Main with { Size = 11541169, Sha256 = "c60674fcf56abb4e0ab82e203c5a95b2e23ce7ea4565b1740096d8c6b277cb37" } };
+        Assert.Equal(["denoise/rnnoise_int8.safetensors", "denoise/rnnoise.safetensors"],
+            HartsyInstaller.WakeFiles("rnnoise", rn).Select(item => item.Local));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.WakeFiles("rnnoise", rn with { Companions = [] }));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.WakeFiles("rnnoise", rn with { Companions = [tables with { Size = 11 }] }));
+
+        CardFile mel = Companion("melspectrogram.safetensors", "a375d13bd23a0ff0075a82307045d88f84de89cdb2dae69f9129287188113d8f") with { Size = 1085872 };
+        CardFile embedding = Companion("embedding_model.safetensors", "ecf8873c2dc102ea464905eba446074a07477468c7291a1d3030634db5904d22") with { Size = 1316592 };
+        CardManifest wake = Manifest("openwakeword-hey-jarvis-v0-1_fp32.safetensors", embedding, mel);
+        wake = wake with { Main = wake.Main with { Size = 856364, Sha256 = "5bf5fd9a5c80a8d315c79fe9961978cb8530a54a7f7764f26070d820dad25f41" } };
+        Assert.Equal(["backbone/melspectrogram.safetensors", "backbone/embedding_model.safetensors", "heads/hey_jarvis.safetensors"],
+            HartsyInstaller.WakeFiles("openwakeword", wake).Select(item => item.Local));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.WakeFiles("openwakeword", wake with { Companions = [mel] }));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.WakeFiles("openwakeword", wake with { Companions = [mel, embedding with { Sha256 = mel.Sha256 }] }));
+    }
+
     [Theory]
     [InlineData("v2_0", "tts/IndexTeam--IndexTTS-2")]
     [InlineData("v2_5", "tts/IndexTeam--IndexTTS-2.5")]

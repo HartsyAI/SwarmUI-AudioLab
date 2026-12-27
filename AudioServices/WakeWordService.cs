@@ -117,6 +117,9 @@ public static class WakeWordService
     public static bool DenoiserAvailable =>
         WakeModelSet.HasDenoiser(ModelRoot(), RnnoisePrecision.Float);
 
+    /// <summary>The full package includes the float weights and the voice front end's INT8 tables.</summary>
+    public static bool RnnoiseInstalled => WakeModelSet.HasDenoiser(ModelRoot(), RnnoisePrecision.Int8);
+
     /// <summary>Per-word settings as the engine has them persisted.</summary>
     public static IReadOnlyDictionary<string, WakeWordConfig> WordSettings =>
         _service?.WordSettings ?? new Dictionary<string, WakeWordConfig>();

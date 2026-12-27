@@ -767,7 +767,7 @@ public static class AudioLabAPI
     {
         try
         {
-            if (provider_id == "wake" && model_id is "silero_vad" or "campplus")
+            if (provider_id == "wake" && model_id is "silero_vad" or "campplus" or "rnnoise" or "openwakeword")
             {
                 if (!session.User.HasPermission(WakeWordPermissions.PermManage))
                 {

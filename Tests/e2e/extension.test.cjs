@@ -24,6 +24,8 @@ function createFixture() {
             function loadUserData(done) { allPresets.push(window.savedAudio); done(); }
             let allPresets = [
                 { title: 'Short pauses', param_map: { wakesilencems: '350', voicesilencems: '850', prompt: 'unrelated' } },
+                { title: 'No suppression', param_map: { wakenoisesuppression: 'false' } },
+                { title: 'Lowest threshold', param_map: { wakethreshold: 0 } },
                 { title: 'Image only', param_map: { steps: '12' } }
             ];
             function getPresetByTitle(name) { return allPresets.find(p => p.title === name); }
@@ -407,6 +409,7 @@ test('Generate works independently and a voice call survives tab changes', async
                 window.savedAudio = args;
                 callback({ success: true });
             }
+            if (name == 'AudioLabWakeListWords') callback({ words: [{ name: 'hey_jarvis', threshold: 0.5 }, { name: 'custom', threshold: 0.6 }] });
             if (name == 'AudioLabWakeGetSettings') callback({ settings: { EndOfSpeechSilenceMs: 600 } });
             if (name == 'AudioLabWakeSaveSettings') window.savedWake = args.settings;
         };
@@ -438,7 +441,45 @@ test('Generate works independently and a voice call survives tab changes', async
     await page.evaluate(() => WakeWordUI.renderModels({ can_install_wake_models: true, vad_installed: true, speaker_installed: true }));
     assert.equal(await page.locator('.audiolab-speaker-action button').count(), 0);
     assert.equal(await action.count(), 0);
+    for (let [selector, id] of [['.audiolab-jarvis-action', 'openwakeword'], ['.audiolab-rnnoise-action', 'rnnoise']]) {
+        await page.locator(selector + ' button').evaluate(button => button.click());
+        assert.deepEqual(await page.evaluate(() => window.vadRequest.args), { provider_id: 'wake', model_id: id });
+    }
+    await page.evaluate(() => {
+        WakeWordUI.renderModels({ can_install_wake_models: true, rnnoise_installed: true, backbone_installed: true, installed_heads: ['hey_jarvis'] });
+        WakeWordUI.refreshWords();
+        document.getElementById('wakeword_setting_denoise').checked = true;
+    });
+    assert.equal(await page.locator('.audiolab-jarvis-action button, .audiolab-rnnoise-action button').count(), 0);
+    await page.locator('#wakeword_preset_hey_jarvis').evaluate(select => {
+        select.value = 'Lowest threshold';
+        select.dispatchEvent(new Event('change'));
+    });
+    assert.equal(await page.locator('#wakeword_thresh_hey_jarvis').inputValue(), '0');
+    assert.equal(await page.locator('#wakeword_thresh_custom').inputValue(), '0.6');
+    let thresholds = await page.evaluate(() => {
+        let requests = [];
+        let original = window.genericRequest;
+        try {
+            window.genericRequest = (route, args) => requests.push([route, args.threshold]);
+            for (let value of ['', '-0.001', '1.001', '0.555']) {
+                document.getElementById('wakeword_thresh_custom').value = value;
+                WakeWordUI.saveWord('custom');
+            }
+        }
+        finally {
+            window.genericRequest = original;
+        }
+        return requests;
+    });
+    assert.deepEqual(thresholds, [['AudioLabWakeConfigureWord', 0.555]]);
     let wake = page.locator('#wakeword_swarm_preset');
+    await wake.evaluate(select => {
+        select.value = 'No suppression';
+        select.dispatchEvent(new Event('change'));
+    });
+    assert.equal(await page.locator('#wakeword_setting_denoise').isChecked(), false);
+    assert.equal(await page.locator('#wakeword_setting_eos_silence').inputValue(), '600');
     await wake.evaluate(select => {
         select.value = 'Short pauses';
         select.dispatchEvent(new Event('change'));

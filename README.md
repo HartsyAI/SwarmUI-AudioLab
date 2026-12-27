@@ -343,10 +343,16 @@ Its UI sits on the backend card, but the listener itself is not a backend and do
 lifecycle: restarting or disabling the Audio Backend leaves the listener running. It holds its own small CPU
 models, so it neither takes the shared generation lock nor competes for VRAM with audio generation.
 
-In **Wake Word**, use **Install from Hartsy** for Silero VAD or the optional CAM++ speaker encoder.
-CAM++ shares one file with IndexTTS. Installing it here downloads only the encoder. You need both
-backend and wake word management permissions. Keep the backbone, trained heads, RNNoise and
-speaker profiles on disk. Training also requires local speech models.
+In **Wake Word**, choose **Install from Hartsy** beside **openWakeWord** for the shared audio
+models and the **Hey Jarvis** detector. Install **Silero VAD** to detect the end of speech.
+Optional **RNNoise** includes the float weights for wake detection and the INT8 tables for voice
+calls. **CAM++** shares one file with IndexTTS. Installing it here downloads only the speaker encoder.
+You need both backend and wake word management permissions. Trained words and speaker profiles stay
+local. Training also requires local speech models.
+
+Start or restart the listener after installation. Use the Swarm preset selector beside a word to
+set its threshold. Use the settings selector for noise suppression and silence duration. Review
+the values and choose **Save**. Applying a preset leaves unrelated settings alone.
 
 ### Satellites
 
