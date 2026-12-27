@@ -775,7 +775,8 @@ public class SatelliteVoiceSessionTests
     [Fact]
     public async Task AHungStatusSend_DoesNotPreventDisposalOrCompletion()
     {
-        var (manager, claims, link, factory) = Build(Opts(drainMs: 100));
+        // Keep the call active until StopAllAsync. An idle timeout removes it from the manager before disposal.
+        var (manager, claims, link, factory) = Build(Opts(drainMs: 100, nowMs: () => 0));
         link.HangStatuses = true;
         manager.TryStart("sat-1");
         await WaitUntilAsync(() => factory.Session.Started, "the session to start");

@@ -149,7 +149,37 @@ public static class HartsyInstaller
         file.RelativePath == "campplus_cn_common.safetensors" && file.Size == 27833049
         && file.Sha256 == SpeakerEncoderHash);
 
-    /// <summary>Fetch just the selected native weight. Both models are public and require no account key.</summary>
+    /// <summary>Check the entire bundle before starting a download. Install shared dependencies before the primary file.</summary>
+    internal static (CardFile File, string Local)[] WakeFiles(string id, CardManifest manifest)
+    {
+        CardFile Require(CardFile file, long size, string sha)
+        {
+            if (file?.Size != size || file.Sha256 != sha)
+            {
+                throw new InvalidDataException($"The verified {id} files are missing from Hartsy.");
+            }
+            return file;
+        }
+        CardFile Companion(string path) => manifest.Companions.SingleOrDefault(f => f.RelativePath == path);
+        return id switch
+        {
+            "rnnoise" when manifest.Companions.Count == 1 =>
+            [
+                (Require(Companion("rnnoise_int8.safetensors"), 2876377, "4e3e5f821799283264c0fa53690d5c5600575695c4d5896ae90874694ee95e13"), "denoise/rnnoise_int8.safetensors"),
+                (Require(manifest.Main, 11541169, "c60674fcf56abb4e0ab82e203c5a95b2e23ce7ea4565b1740096d8c6b277cb37"), "denoise/rnnoise.safetensors")
+            ],
+            "openwakeword" when manifest.Companions.Count == 2 =>
+            [
+                (Require(Companion("melspectrogram.safetensors"), 1085872, "a375d13bd23a0ff0075a82307045d88f84de89cdb2dae69f9129287188113d8f"), "backbone/melspectrogram.safetensors"),
+                (Require(Companion("embedding_model.safetensors"), 1316592, "ecf8873c2dc102ea464905eba446074a07477468c7291a1d3030634db5904d22"), "backbone/embedding_model.safetensors"),
+                (Require(manifest.Main, 856364, "5bf5fd9a5c80a8d315c79fe9961978cb8530a54a7f7764f26070d820dad25f41"), "heads/hey_jarvis.safetensors")
+            ],
+            "silero_vad" when IsSileroVad(manifest) => [(manifest.Main, "vad/silero_vad_16k.safetensors")],
+            _ => throw new InvalidDataException($"Unexpected Hartsy package for {id}.")
+        };
+    }
+
+    /// <summary>Fetch only the selected wake package. Public models require no account key.</summary>
     internal static async Task InstallWakeModelAsync(string id, CancellationToken cancel)
     {
         await _installLock.WaitAsync(cancel).ConfigureAwait(false);
@@ -170,24 +200,17 @@ public static class HartsyInstaller
             {
                 throw new InvalidDataException(error);
             }
-            CardFile file;
-            string path;
             if (id == "campplus")
             {
-                file = SpeakerEncoder(manifest) ?? throw new InvalidDataException("The verified CAM++ encoder is missing from IndexTTS.");
+                CardFile file = SpeakerEncoder(manifest) ?? throw new InvalidDataException("The verified CAM++ encoder is missing from IndexTTS.");
                 string root = Path.GetFullPath(AudioConfiguration.ModelRoot);
-                path = LocalPath(root, SpeakerEncoderPath);
+                await DownloadAsync(_http, file, LocalPath(root, SpeakerEncoderPath), null, false, null, cancel).ConfigureAwait(false);
+                return;
             }
-            else
+            foreach ((CardFile file, string local) in WakeFiles(id, manifest))
             {
-                if (!IsSileroVad(manifest))
-                {
-                    throw new InvalidDataException("Hartsy did not return the verified Silero VAD checkpoint.");
-                }
-                file = manifest.Main;
-                path = LocalPath(WakeWordService.ModelRoot(), "vad/silero_vad_16k.safetensors");
+                await DownloadAsync(_http, file, LocalPath(WakeWordService.ModelRoot(), local), null, false, null, cancel).ConfigureAwait(false);
             }
-            await DownloadAsync(_http, file, path, null, false, null, cancel).ConfigureAwait(false);
         }
         finally
         {

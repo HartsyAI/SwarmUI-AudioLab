@@ -108,6 +108,7 @@ public static class WakeWordEndpoints
             ["words"] = new JArray(WakeWordService.Words.ToArray()),
             ["model_root"] = WakeWordService.ModelRoot(),
             ["noise_suppression"] = WakeWordService.GetSettings().NoiseSuppression,
+            ["rnnoise_installed"] = WakeWordService.RnnoiseInstalled,
             ["denoiser_available"] = WakeWordService.DenoiserAvailable,
             ["vad_installed"] = WakeWordService.VadInstalled,
             ["speaker_installed"] = SpeakerVerifier.IsAvailable,
@@ -310,6 +311,10 @@ public static class WakeWordEndpoints
         if (string.IsNullOrWhiteSpace(word))
         {
             return new JObject { ["success"] = false, ["error"] = "word is required" };
+        }
+        if (!float.IsFinite(threshold) || threshold < 0 || threshold > 1)
+        {
+            return new JObject { ["success"] = false, ["error"] = "Wake threshold must be between 0 and 1." };
         }
         if (!WakeWordService.Running)
         {

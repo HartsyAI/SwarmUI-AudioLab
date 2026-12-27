@@ -13,10 +13,17 @@ public static class AudioLabParams
     /// <summary>Silero endpointing in the Wake Word and Voice Agent tabs.</summary>
     public static T2IRegisteredParam<int> WakeSilence, VoiceSilence;
 
+    /// <summary>Detection sensitivity for the selected word.</summary>
+    public static T2IRegisteredParam<double> WakeThreshold;
+    /// <summary>Run RNNoise before scoring wake words.</summary>
+    public static T2IRegisteredParam<bool> WakeNoiseSuppression;
+
     /// <summary>Swarm owns the preset keys and their validation. The two live tabs supply the controls.</summary>
     private static void RegisterEndpointing()
     {
         T2IParamGroup group = new("Voice Detection", Open: false, Toggles: true);
+        WakeThreshold = T2IParamTypes.Register<double>(new("Wake Threshold", "", "0.5", Min: 0, Max: 1, Step: 0.01, Group: group, VisibleNormally: false));
+        WakeNoiseSuppression = T2IParamTypes.Register<bool>(new("Wake Noise Suppression", "", "false", Group: group, VisibleNormally: false));
         WakeSilence = T2IParamTypes.Register<int>(new("Wake Silence Ms", "", "500", Min: 100, Max: 3000, Step: 1, Group: group, VisibleNormally: false));
         VoiceSilence = T2IParamTypes.Register<int>(new("Voice Silence Ms", "", "700", Min: 100, Max: 10000, Step: 1, Group: group, VisibleNormally: false));
     }

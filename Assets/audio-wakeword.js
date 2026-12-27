@@ -94,17 +94,24 @@ const WakeWordUI = {
         const el = document.getElementById('wakeword_models_body');
         if (!el) { return; }
         const heads = data.installed_heads ?? [];
+        let jarvis = data.backbone_installed && heads.some(name => name.toLowerCase() == 'hey_jarvis');
         const status = available => available ? translate('Installed') : translate('Missing');
         el.innerHTML = `<div>${translate('Wake backbone')} — ${status(data.backbone_installed)}</div>
             <div>${translate('Wake words')} — ${escapeHtml(heads.join(', ') || translate('None'))}</div>
             <div>Silero VAD — ${status(data.vad_installed)} <span class="audiolab-vad-action"></span></div>
             <div>CAM++ — ${status(data.speaker_installed)} <span class="audiolab-speaker-action"></span></div>
-            <div>RNNoise — ${status(data.denoiser_available)}</div>
+            <div>RNNoise — ${status(data.rnnoise_installed)} <span class="audiolab-rnnoise-action"></span></div>
+            <div>openWakeWord (Hey Jarvis) — ${status(jarvis)} <span class="audiolab-jarvis-action"></span></div>
             <div class="audiolab-wake-hint">${translate('Wake model folder')} <code>${escapeHtml(data.model_root || '')}</code></div>`;
         if (!data.can_install_wake_models) {
             return;
         }
-        for (let [id, installed, target] of [['silero_vad', data.vad_installed, '.audiolab-vad-action'], ['campplus', data.speaker_installed, '.audiolab-speaker-action']]) {
+        for (let [id, installed, target] of [
+            ['silero_vad', data.vad_installed, '.audiolab-vad-action'],
+            ['campplus', data.speaker_installed, '.audiolab-speaker-action'],
+            ['rnnoise', data.rnnoise_installed, '.audiolab-rnnoise-action'],
+            ['openwakeword', jarvis, '.audiolab-jarvis-action']
+        ]) {
             if (installed) {
                 continue;
             }
@@ -136,10 +143,7 @@ const WakeWordUI = {
     denoiseStatus(data) {
         if (!data.noise_suppression) { return `<em>${translate('off')}</em>`; }
         if (data.denoiser_available) { return translate('on'); }
-        // The script path and the on-disk location are literals, so they sit outside the translated prose.
-        return `<span class="text-warning">${translate('on, but no denoiser weights found &mdash; running unsuppressed.')}`
-            + ` ${translate('Convert them with')} <code>tools/convert_pth_to_safetensors.py</code> ${translate('and place the result at')}`
-            + ' <code>{models}/audio/wake/denoise/rnnoise.safetensors</code>.</span>';
+        return `<span class="text-warning">${translate('Running without noise suppression. Install RNNoise from Hartsy and restart the listener.')}</span>`;
     },
 
     refreshWords() {
@@ -155,17 +159,26 @@ const WakeWordUI = {
                 const id = escapeHtml(w.name);
                 html += `<tr>
                     <td><code>${id}</code></td>
-                    <td><input type="number" step="0.01" min="0" max="1" class="form-control form-control-sm" id="wakeword_thresh_${id}" value="${w.threshold}"></td>
+                    <td><input type="number" required step="0.01" min="0" max="1" class="form-control form-control-sm" id="wakeword_thresh_${id}" value="${w.threshold}">
+                        <select class="form-select form-select-sm" id="wakeword_preset_${id}"></select></td>
                     <td><input type="text" class="form-control form-control-sm" id="wakeword_route_${id}" value="${escapeHtml(w.route ?? '')}"></td>
                     <td><input type="text" class="form-control form-control-sm" id="wakeword_speaker_${id}" value="${escapeHtml(w.required_speaker ?? '')}"></td>
                     <td><button class="btn btn-sm btn-primary" onclick="WakeWordUI.saveWord('${id}')">${translate('Save')}</button></td>
                 </tr>`;
             }
             getRequiredElementById('wakeword_words').innerHTML = html + '</tbody></table>';
+            for (let word of words) {
+                bindAudioSwarmPresets(getRequiredElementById(`wakeword_preset_${word.name}`), () => ['wakethreshold'], values => {
+                    getRequiredElementById(`wakeword_thresh_${word.name}`).value = values.wakethreshold;
+                });
+            }
         }, 0, e => getRequiredElementById('wakeword_words').innerHTML = `<span class="text-danger">${escapeHtml(e)}</span>`);
     },
 
     saveWord(name) {
+        if (!getRequiredElementById(`wakeword_thresh_${name}`).reportValidity()) {
+            return;
+        }
         genericRequest('AudioLabWakeConfigureWord', {
             word: name,
             threshold: parseFloat(getRequiredElementById(`wakeword_thresh_${name}`).value),
@@ -178,8 +191,13 @@ const WakeWordUI = {
     },
 
     refreshSettings() {
-        bindAudioSwarmPresets(getRequiredElementById('wakeword_swarm_preset'), () => ['wakesilencems'], values => {
-            getRequiredElementById('wakeword_setting_eos_silence').value = values.wakesilencems;
+        bindAudioSwarmPresets(getRequiredElementById('wakeword_swarm_preset'), () => ['wakesilencems', 'wakenoisesuppression'], values => {
+            if (Object.hasOwn(values, 'wakesilencems')) {
+                getRequiredElementById('wakeword_setting_eos_silence').value = values.wakesilencems;
+            }
+            if (Object.hasOwn(values, 'wakenoisesuppression')) {
+                getRequiredElementById('wakeword_setting_denoise').checked = String(values.wakenoisesuppression).toLowerCase() == 'true';
+            }
         });
         genericRequest('AudioLabWakeGetSettings', {}, data => {
             const s = data.settings ?? {};
