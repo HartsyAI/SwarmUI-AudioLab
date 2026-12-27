@@ -1,3 +1,4 @@
+using HartsyInference.Core.Backends;
 using HartsyInference.Core.Configuration;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -221,7 +222,9 @@ public static class AudioEngineBridge
                     AlignModelsRoot();
                     string device = ResolveDeviceLoudly(DeviceSelector());
                     VramPolicy policy = VramPolicySelector();
-                    _engine = new InferenceEngine(device, new EngineOptions { VramPolicy = policy });
+                    PlacementConfig placement = SplitPlacement(device);
+                    string primary = placement?.ShardDevices[0] ?? device;
+                    _engine = new InferenceEngine(primary, new EngineOptions { VramPolicy = policy, Placement = placement });
                     _builtDevice = device;
                     _builtVramMode = _requestedVramMode;
                     Logs.Init($"[AudioLab] HartsyInference engine created for device '{device}' "
@@ -1363,6 +1366,23 @@ public static class AudioEngineBridge
             Logs.Info($"[AudioLab] Device 'auto' resolved to CPU: {BackendFactory.CudaProbeFailureReason ?? "no GPU was usable"}");
         }
         return resolved;
+    }
+
+    /// <summary>Parse an explicit CUDA pair without touching the driver. The engine chooses the layer
+    /// split. Models without sharding support continue to use the first device.</summary>
+    internal static PlacementConfig SplitPlacement(string device)
+    {
+        if (!device.Contains(','))
+        {
+            return null;
+        }
+        string[] pair = device.Split(',', StringSplitOptions.TrimEntries);
+        if (pair.Length != 2 || pair.Any(d => BackendFactory.Kind(d) != "cuda" || !BackendFactory.HasExplicitOrdinal(d))
+            || BackendFactory.ParseOrdinal(pair[0]) == BackendFactory.ParseOrdinal(pair[1]))
+        {
+            throw new ArgumentException("Choose two distinct CUDA devices, for example cuda:0,cuda:1.", nameof(device));
+        }
+        return new PlacementConfig { ShardDevices = pair };
     }
 
     /// <summary>The configured compute device for audio work, or <c>auto</c>. Comes from the audio backend's

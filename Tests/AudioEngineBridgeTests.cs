@@ -14,6 +14,38 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 public class AudioEngineBridgeTests
 {
     [Theory]
+    [InlineData("auto")]
+    [InlineData("cpu")]
+    [InlineData("cuda:0")]
+    [InlineData("vulkan:1")]
+    public void SingleDeviceKeepsDefaultPlacement(string device)
+    {
+        Assert.Null(AudioEngineBridge.SplitPlacement(device));
+    }
+
+    [Fact]
+    public void CudaPairKeepsPrimaryAndUsesEngineLayerSplit()
+    {
+        HartsyInference.Core.Backends.PlacementConfig placement = AudioEngineBridge.SplitPlacement("cuda:2, cuda:0");
+        Assert.Equal(["cuda:2", "cuda:0"], placement.ShardDevices);
+        Assert.False(placement.EnableDitSharding);
+    }
+
+    [Theory]
+    [InlineData("cuda:0,cuda:00")]
+    [InlineData("cuda:1,CUDA:1")]
+    [InlineData("cuda,cuda:1")]
+    [InlineData("cuda:0,auto")]
+    [InlineData("cuda:0,vulkan:1")]
+    [InlineData("cuda:0,cuda:-1")]
+    [InlineData("cuda:0,cuda:1,cuda:2")]
+    [InlineData("cuda:0,")]
+    public void RejectInvalidSplit(string device)
+    {
+        Assert.Throws<ArgumentException>(() => AudioEngineBridge.SplitPlacement(device));
+    }
+
+    [Theory]
     [InlineData(AudioEngineService.Separate, "demucs", Modality.Fx)]
     [InlineData(AudioEngineService.Enhance, "resemble-enhance", Modality.Fx)]
     [InlineData(AudioEngineService.VoiceConversion, "openvoice", Modality.VoiceConvert)]
