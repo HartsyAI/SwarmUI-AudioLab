@@ -581,5 +581,15 @@ test('Install uses the selected Hartsy model and exposes local-only, repair and 
         {route: 'AudioLabInstallEngine', args: { provider_id: 'whisper_stt', model_id: 'tiny' }});
     await modal.getByText('Cancel tiny').click();
     assert.equal(await page.evaluate(() => window.cancelled), 'cancel');
+    await page.evaluate(() => {
+        audioLabShowInstallModal({id: 'controlfoley_sfx', name: 'ControlFoley', available: true, models: [
+            {id: 'large-44k', name: 'ControlFoley', managed: true, installed: true, conditioning: ['video']}
+        ]});
+    });
+    let foley = modal.locator('tr[data-model-id="large-44k"]');
+    assert.equal(await foley.getByText(/Add video/).count(), 0);
+    await foley.getByText(/Add reference audio/).click();
+    assert.deepEqual(await page.evaluate(() => window.install),
+        {route: 'AudioLabInstallEngine', args: { provider_id: 'controlfoley_sfx', model_id: 'large-44k', conditioning: 'reference' }});
     assert.deepEqual(errors, []);
 });

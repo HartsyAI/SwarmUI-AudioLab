@@ -673,6 +673,7 @@ public static class AudioLabAPI
                         ["description"] = modelDef.Description,
                         ["install_issue"] = HartsyRepacks.InstallIssue(provider.Id, modelDef.Id),
                         ["managed"] = HartsyInstaller.HasRecord(provider.Id, modelDef.Id),
+                        ["conditioning"] = provider.Id == "controlfoley_sfx" ? new JArray(HartsyInstaller.FoleyOptions(modelDef.Id)) : null,
                         // The model's Hartsy card, which installs download from; null until one is published.
                         ["hartsy_url"] = HartsyRepacks.PageUrlFor(provider.Id, modelDef.Id),
                         ["license"] = modelDef.License,
@@ -762,7 +763,7 @@ public static class AudioLabAPI
     /// <paramref name="model_id"/> installs one specific model's weights (variants are distinct multi-GB
     /// checkpoints).
     /// Follows the DoModelDownloadWS pattern: WebSocket parameter auto-detected by API framework.</summary>
-    public static async Task<JObject> AudioLabInstallEngine(Session session, WebSocket ws, string provider_id, string model_id = null)
+    public static async Task<JObject> AudioLabInstallEngine(Session session, WebSocket ws, string provider_id, string model_id = null, string conditioning = null)
     {
         try
         {
@@ -818,7 +819,7 @@ public static class AudioLabAPI
             {
                 lastMessage = msg;
                 await ws.SendJson(new JObject { ["info"] = msg }, API.WebsocketTimeout);
-            }, stop.Token, model_id, HartsyApiKey(session));
+            }, stop.Token, model_id, HartsyApiKey(session), conditioning);
 
             if (success)
             {

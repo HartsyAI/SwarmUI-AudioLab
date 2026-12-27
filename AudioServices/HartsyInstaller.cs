@@ -195,9 +195,65 @@ public static class HartsyInstaller
         }
     }
 
+    private static readonly Dictionary<string, string[]> FoleyEncoders = new(StringComparer.Ordinal)
+    {
+        ["video"] = ["sync-visual.safetensors", "cavmae-visual.safetensors"],
+        ["reference"] = ["clap-audio.safetensors", "musicgen-style-encoder.safetensors", "mert-95m.safetensors"]
+    };
+
+    /// <summary>List previously selected groups so the manager only offers new downloads. Repair restores missing files.</summary>
+    internal static string[] FoleyOptions(string modelId)
+    {
+        string path = RecordPath(Path.GetFullPath(AudioConfiguration.ModelRoot), "controlfoley_sfx", modelId);
+        if (!File.Exists(path))
+        {
+            return [];
+        }
+        try
+        {
+            if (JObject.Parse(File.ReadAllText(path))["files"] is not JArray files)
+            {
+                return [];
+            }
+            HashSet<string> previous = new(files.Values<string>().Select(Path.GetFileName), StringComparer.Ordinal);
+            return [.. FoleyEncoders.Where(group => previous.Overlaps(group.Value)).Select(group => group.Key)];
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Keep optional encoders off text-only installs. Repairs preserve previously selected groups.</summary>
+    internal static CardManifest SelectConditioning(CardManifest manifest, string option, IEnumerable<string> installed)
+    {
+        HashSet<string> groups = new(installed, StringComparer.Ordinal);
+        if (!string.IsNullOrEmpty(option))
+        {
+            if (!FoleyEncoders.ContainsKey(option))
+            {
+                throw new InvalidDataException("Unknown ControlFoley conditioning option.");
+            }
+            groups.Add(option);
+        }
+        HashSet<string> excluded = new(StringComparer.Ordinal);
+        foreach ((string key, string[] files) in FoleyEncoders)
+        {
+            if (!groups.Contains(key))
+            {
+                excluded.UnionWith(files);
+            }
+            else if (files.Except(manifest.Companions.Select(file => file.RelativePath)).Any())
+            {
+                throw new InvalidDataException("The selected ControlFoley encoders are missing from the Hartsy package.");
+            }
+        }
+        return manifest with { Companions = [.. manifest.Companions.Where(file => !excluded.Contains(file.RelativePath))] };
+    }
+
     /// <summary>Install or repair exactly one explicitly selected model.</summary>
     public static async Task<HartsyInstallResult> InstallAsync(AudioProviderDefinition provider, string modelId, string apiKey,
-        Func<string, Task> onProgress, CancellationToken cancel)
+        Func<string, Task> onProgress, CancellationToken cancel, string conditioning = null)
     {
         string card = HartsyRepacks.CardFor(provider.Id, modelId);
         if (HartsyRepacks.InstallIssue(provider.Id, modelId) is string issue)
@@ -223,6 +279,14 @@ public static class HartsyInstaller
             string folder = Path.Combine(AudioWeights.WeightsDirectory(AudioProviderRegistry.GetById(HartsyRepacks.FolderOwner(provider.Id)) ?? provider), HartsyFolder);
             folder = LocalPath(root, Path.GetRelativePath(root, folder));
             string receipt = RecordPath(root, provider.Id, modelId);
+            if (provider.Id == "controlfoley_sfx")
+            {
+                manifest = SelectConditioning(manifest, conditioning, FoleyOptions(modelId));
+            }
+            else if (!string.IsNullOrEmpty(conditioning))
+            {
+                throw new InvalidDataException("Conditioning downloads are only available for ControlFoley.");
+            }
             Ownership ownership = ReadOwnership(root, receipt);
             InstallRun run = new(folder, headers, onProgress, cancel, ownership, new(PathComparer), [], created);
             long bytes = manifest.Companions.Append(manifest.Main).GroupBy(f => f.Sha256).Sum(g => g.First().Size.Value);

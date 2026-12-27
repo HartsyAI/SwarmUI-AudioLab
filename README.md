@@ -162,6 +162,10 @@ Choose **Install** for one model or **Download All** for all available packages 
 AudioLab requests weights only from [Hartsy.ai](https://hartsy.ai). A signed download may continue on
 Hartsy storage. Generation and voice calls read local files. They never trigger an install.
 
+ControlFoley starts with text input. After installing it, choose **Add video encoders** for video
+timing or **Add reference audio encoders** to follow an audio clip. You can install either group
+or both. **Repair** restores the groups you chose. A new **Download All** skips these optional files.
+
 **Repair** verifies files against the current manifest and replaces missing or corrupt managed files.
 You can cancel a transfer and retry it. **Remove** keeps manually supplied files and files still used by another installation.
 A model marked local only needs files already on disk. The manager explains why each unavailable package is withheld.

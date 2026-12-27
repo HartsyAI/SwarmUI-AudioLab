@@ -11,6 +11,24 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 /// installed, and deciding where each file goes. Manifests are shaped like the live ones Hartsy serves.</summary>
 public class HartsyInstallerTests
 {
+    [Fact]
+    public void FoleyOnlyAddsRequestedGroupsAndPreservesThemOnRepair()
+    {
+        CardFile baseFile = Companion("bigvgan_generator.safetensors");
+        CardFile sync = Companion("sync-visual.safetensors");
+        CardFile cav = Companion("cavmae-visual.safetensors");
+        CardFile clap = Companion("clap-audio.safetensors");
+        CardFile style = Companion("musicgen-style-encoder.safetensors");
+        CardFile mert = Companion("mert-95m.safetensors");
+        CardManifest card = Manifest("foley.safetensors", baseFile, sync, cav, clap, style, mert);
+        Assert.Equal([baseFile], HartsyInstaller.SelectConditioning(card, null, []).Companions);
+        Assert.Equal([baseFile, sync, cav], HartsyInstaller.SelectConditioning(card, "video", []).Companions);
+        Assert.Equal([baseFile, clap, style, mert], HartsyInstaller.SelectConditioning(card, "", ["reference"]).Companions);
+        Assert.Equal(card.Companions, HartsyInstaller.SelectConditioning(card, "reference", ["video"]).Companions);
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.SelectConditioning(card, "both", []));
+        Assert.Throws<InvalidDataException>(() => HartsyInstaller.SelectConditioning(Manifest("foley.safetensors", sync), "video", []));
+    }
+
     [Theory]
     [InlineData("v2_0", "tts/IndexTeam--IndexTTS-2")]
     [InlineData("v2_5", "tts/IndexTeam--IndexTTS-2.5")]
