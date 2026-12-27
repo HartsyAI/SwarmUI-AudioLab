@@ -457,6 +457,22 @@ test('Generate works independently and a voice call survives tab changes', async
     });
     assert.equal(await page.locator('#wakeword_thresh_hey_jarvis').inputValue(), '0');
     assert.equal(await page.locator('#wakeword_thresh_custom').inputValue(), '0.6');
+    let thresholds = await page.evaluate(() => {
+        let requests = [];
+        let original = window.genericRequest;
+        try {
+            window.genericRequest = (route, args) => requests.push([route, args.threshold]);
+            for (let value of ['', '-0.001', '1.001', '0.555']) {
+                document.getElementById('wakeword_thresh_custom').value = value;
+                WakeWordUI.saveWord('custom');
+            }
+        }
+        finally {
+            window.genericRequest = original;
+        }
+        return requests;
+    });
+    assert.deepEqual(thresholds, [['AudioLabWakeConfigureWord', 0.555]]);
     let wake = page.locator('#wakeword_swarm_preset');
     await wake.evaluate(select => {
         select.value = 'No suppression';

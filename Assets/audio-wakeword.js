@@ -159,7 +159,7 @@ const WakeWordUI = {
                 const id = escapeHtml(w.name);
                 html += `<tr>
                     <td><code>${id}</code></td>
-                    <td><input type="number" required step="0.01" min="0" max="1" class="form-control form-control-sm" id="wakeword_thresh_${id}" value="${w.threshold}">
+                    <td><input type="number" required step="any" min="0" max="1" class="form-control form-control-sm" id="wakeword_thresh_${id}" value="${w.threshold}">
                         <select class="form-select form-select-sm" id="wakeword_preset_${id}"></select></td>
                     <td><input type="text" class="form-control form-control-sm" id="wakeword_route_${id}" value="${escapeHtml(w.route ?? '')}"></td>
                     <td><input type="text" class="form-control form-control-sm" id="wakeword_speaker_${id}" value="${escapeHtml(w.required_speaker ?? '')}"></td>
