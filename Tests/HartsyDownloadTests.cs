@@ -95,6 +95,27 @@ public sealed class HartsyDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task LargeCacheHitsVerifyTheLastPartialBlockAndRespectCancellation()
+    {
+        byte[] data = new byte[1024 * 1024 + 17];
+        data[^1] = 42;
+        CardFile file = FileSpec with { Size = data.Length, Sha256 = Convert.ToHexString(SHA256.HashData(data)) };
+        File.WriteAllBytes(Target, data);
+        using HttpClient client = new(new Handler(_ => throw new InvalidOperationException("Unexpected download.")));
+        Assert.False(await Download(client, file));
+        using CancellationTokenSource cancel = new();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Download(client, file, progress: _ =>
+        {
+            cancel.Cancel();
+            return Task.CompletedTask;
+        }, cancel: cancel.Token));
+        data[^1] = 43;
+        File.WriteAllBytes(Target, data);
+        await Assert.ThrowsAsync<IOException>(() => Download(client, file));
+        Assert.Equal(data, File.ReadAllBytes(Target));
+    }
+
+    [Fact]
     public async Task DeniedOrRepeatedRedirectNeverInstalls()
     {
         foreach (HttpStatusCode code in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.Redirect })

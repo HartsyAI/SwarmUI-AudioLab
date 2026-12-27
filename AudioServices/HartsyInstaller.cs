@@ -934,7 +934,13 @@ public static class HartsyInstaller
         string url = AbsoluteUrl(file.DownloadUrl) ?? throw new InvalidDataException("Invalid Hartsy route.");
         if (File.Exists(path))
         {
-            await using FileStream existing = File.OpenRead(path);
+            // HashDataAsync requests small blocks. Buffer the sequential scan of multi-gigabyte checkpoints.
+            await using FileStream existing = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (existing.Length == file.Size && existing.Length >= 1024 * 1024)
+            {
+                await AudioWeights.Report(progress, $"Verifying {file.Name} ({existing.Length / 1048576d:N1} MiB)...");
+            }
             if (existing.Length == file.Size && Convert.ToHexString(await SHA256.HashDataAsync(existing, cancel).ConfigureAwait(false))
                 .Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
             {
