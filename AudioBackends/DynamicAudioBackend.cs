@@ -79,7 +79,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// <summary>Settings for the dynamic audio backend.</summary>
     public class DynamicAudioSettings : AutoConfiguration
     {
-        [ConfigComment("Which compute device audio models run on.\nThe list comes from the engine itself, so every compute backend it supports (CPU, CUDA, Vulkan, and whatever it gains later) shows up here, with one entry per GPU where the devices can be enumerated.\n'Auto' picks the best available, and is the right answer unless you are deliberately steering audio off a card another backend is using.\nGPU numbering is the engine's own enumeration (CUDA is fastest-first), which need not match nvidia-smi's order.\nCUDA entries only appear when a driver is present; Vulkan cannot be probed ahead of time, so a missing Vulkan driver only shows up when this backend starts.\nAudio shares one engine instance process-wide, so this is not really a per-backend choice: whichever audio backend initializes last before the first audio generation picks the device. Once audio has run, changing this needs a SwarmUI restart.\nRun one audio backend unless you know why you want two.")]
+        [ConfigComment("Which compute device audio models run on.\nThe list comes from the engine itself, so every compute backend it supports (CPU, CUDA, Vulkan, and whatever it gains later) shows up here, with one entry per GPU where the devices can be enumerated.\n'Auto' picks the best available, and is the right answer unless you are deliberately steering audio off a card another backend is using.\nA CUDA pair splits supported models across two GPUs. Other models run on the first GPU.\nGPU numbering is the engine's own enumeration (CUDA is fastest-first), which need not match nvidia-smi's order.\nCUDA entries only appear when a driver is present; Vulkan cannot be probed ahead of time, so a missing Vulkan driver only shows up when this backend starts.\nAudio shares one engine instance process-wide, so this is not really a per-backend choice: whichever audio backend initializes last before the first audio generation picks the device. Once audio has run, changing this needs a SwarmUI restart.\nRun one audio backend unless you know why you want two.")]
         [SettingsOptions(Impl = typeof(AudioDeviceOptions))]
         public string Device = "auto";
 
@@ -137,6 +137,19 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 foreach ((int ordinal, string deviceLabel) in devices)
                 {
                     AddIfUsable(vals, names, $"{kind}:{ordinal}", deviceLabel);
+                }
+            }
+            // Only pair individually validated GPUs. Order matters for stages that run on the primary.
+            string[] cuda = [.. vals.Where(d => d.StartsWith("cuda:", StringComparison.OrdinalIgnoreCase))];
+            foreach (string primary in cuda)
+            {
+                foreach (string secondary in cuda)
+                {
+                    if (primary != secondary)
+                    {
+                        vals.Add($"{primary},{secondary}");
+                        names.Add($"Split CUDA: GPU {BackendFactory.ParseOrdinal(primary)} (primary) + GPU {BackendFactory.ParseOrdinal(secondary)}");
+                    }
                 }
             }
             if (vals.Count == 0)
@@ -340,7 +353,10 @@ public class DynamicAudioBackend : AbstractT2IBackend
         string device = string.IsNullOrWhiteSpace(Settings?.Device) ? "auto" : Settings.Device.Trim();
         try
         {
-            BackendFactory.Validate(device);
+            foreach (string selector in AudioEngineBridge.SplitPlacement(device)?.ShardDevices ?? [device])
+            {
+                BackendFactory.Validate(selector);
+            }
         }
         catch (Exception ex)
         {

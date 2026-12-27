@@ -98,6 +98,11 @@ AudioLab adds one backend type, **Audio Backend**. Add a single instance; it rou
 
 ![The Audio Backend card](Assets/readme/backend-card.png)
 
+To run a large model such as MiniMax Music 3 across two NVIDIA cards, choose **Split CUDA** in **Device**.
+Pick the larger GPU as primary. The engine decides how many layers to place on each GPU. Stages that
+use one GPU run on the primary. Auto keeps its single-device behavior. For headless runs, set
+`AUDIOLAB_DEVICE=cuda:0,cuda:1` with the primary first. Restart SwarmUI after changing the device.
+
 The card's main setting is **Device**, listing every compute backend the engine supports on your machine with one
 entry per GPU. The list is built from the engine itself, so a backend it gains later appears here automatically:
 
