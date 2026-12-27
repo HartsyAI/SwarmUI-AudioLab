@@ -679,6 +679,21 @@ function audioLabRenderModelRow(engine, model, row) {
         // Refresh the footer after a single install so it flips to Remove All once the last model lands.
         installBtn.addEventListener('click', async () => { await audioLabInstallModel(engine, model, row); audioLabUpdateManageFooter(engine); });
         actionCell.appendChild(installBtn);
+        if (engine.id == 'controlfoley_sfx' && model.installed && model.managed) {
+            for (let [option, label] of [['video', 'Add video encoders (795 MiB)'], ['reference', 'Add reference audio encoders (698 MiB)']]) {
+                if (model.conditioning?.includes(option)) {
+                    continue;
+                }
+                let button = document.createElement('button');
+                button.className = 'basic-button audiolab-model-btn';
+                button.innerText = translate(label);
+                button.addEventListener('click', async () => {
+                    await audioLabInstallModel(engine, model, row, option);
+                    audioLabUpdateManageFooter(engine);
+                });
+                actionCell.appendChild(button);
+            }
+        }
     }
 }
 
@@ -713,7 +728,7 @@ function audioLabInstallSocket(route, args, callback, depth, failure, controls =
     });
 }
 
-function audioLabInstallModel(engine, model, row) {
+function audioLabInstallModel(engine, model, row, conditioning = '') {
     const actionCell = row.querySelector('[data-model-action]');
     const statusCell = row.querySelector('[data-model-status]');
     if (actionCell) actionCell.innerHTML = '';
@@ -721,7 +736,11 @@ function audioLabInstallModel(engine, model, row) {
     const progressText = audioLabShowProgress(`${translate('Installing')} ${model.name}…`);
 
     return new Promise(resolve => {
-        audioLabInstallSocket('AudioLabInstallEngine', { provider_id: engine.id, model_id: model.id }, data => {
+        let request = { provider_id: engine.id, model_id: model.id };
+        if (conditioning) {
+            request.conditioning = conditioning;
+        }
+        audioLabInstallSocket('AudioLabInstallEngine', request, data => {
             if (data.info) {
                 if (progressText) { progressText.innerText += data.info + '\n'; progressText.scrollTop = progressText.scrollHeight; }
             }
@@ -729,6 +748,9 @@ function audioLabInstallModel(engine, model, row) {
                 if (progressText) { progressText.innerText += `${model.name}: ${translate('installed.')}\n`; progressText.scrollTop = progressText.scrollHeight; }
                 model.installed = true;
                 model.managed = true;
+                if (conditioning) {
+                    model.conditioning = [...(model.conditioning || []), conditioning];
+                }
                 audioLabRenderModelRow(engine, model, row);
                 audioLabRefreshEngineManager();
                 resolve(true);
@@ -756,6 +778,7 @@ function audioLabDoRemoveModel(engine, model, row) {
         genericRequest('AudioLabUninstallEngine', { provider_id: engine.id, model_id: model.id, delete_weights: true }, data => {
             if (data.success) {
                 model.installed = model.managed = false;
+                model.conditioning = [];
                 if (row) audioLabRenderModelRow(engine, model, row);
                 resolve(true);
             } else {

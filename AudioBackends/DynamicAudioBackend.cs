@@ -1158,7 +1158,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
 
     #region Engine Installation and Management
 
-    public async Task<bool> InstallAndRegisterEngine(string providerId, Func<string, Task> onProgress = null, CancellationToken cancel = default, string modelId = null, string hartsyApiKey = null)
+    public async Task<bool> InstallAndRegisterEngine(string providerId, Func<string, Task> onProgress = null, CancellationToken cancel = default, string modelId = null, string hartsyApiKey = null, string conditioning = null)
     {
         AudioProviderDefinition definition = AudioProviderRegistry.GetById(providerId);
         if (definition == null)
@@ -1177,7 +1177,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 await AudioWeights.Report(onProgress, "Select a supported audio model.");
                 return false;
             }
-            HartsyInstallResult result = await HartsyInstaller.InstallAsync(definition, selected.Id, hartsyApiKey, onProgress, cancel);
+            HartsyInstallResult result = await HartsyInstaller.InstallAsync(definition, selected.Id, hartsyApiKey, onProgress, cancel, conditioning);
             if (result.Status != HartsyInstallStatus.Installed)
             {
                 await AudioWeights.Report(onProgress, result.Message);
