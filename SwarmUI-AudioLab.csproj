@@ -14,7 +14,6 @@
          sibling checkout below doesn't exist for end users, so this MUST default false or every
          install without a local engine checkout fails with "no reference to HartsyInference"). -->
     <UseLocalHartsy Condition="'$(UseLocalHartsy)' == ''">false</UseLocalHartsy>
-    <HartsyRepo Condition="'$(HartsyRepo)' == ''">$(MSBuildThisFileDirectory)../../../../HartsyInference</HartsyRepo>
   </PropertyGroup>
   <Import Project="../../SwarmUI.extension.props" />
 
@@ -52,37 +51,8 @@
     <PackageReference Include="HartsyInference.Voice" Version="*-*" />
   </ItemGroup>
 
-  <!-- LOCAL ENGINE DEBUGGING: prebuilt engine DLLs, not ProjectReferences (a ProjectReference would leak
-       SwarmUI's global obj/output MSBuild properties into the engine projects and break their build).
-       The Cli bin is the full engine closure (every HartsyInference.* assembly + private deps in one folder) —
-       the Engine assembly is not emitted to its own project bin, and Engine transitively needs every modality
-       assembly at runtime, so the closure is the only complete source. Same pattern SwarmUI-LLMAssistant uses.
-       Build it first:
-       dotnet build src/HartsyInference.Cli/HartsyInference.Cli.csproj -c Release -f net8.0 -->
-  <PropertyGroup Condition="'$(UseLocalHartsy)' == 'true'">
-    <HartsyCfg Condition="'$(HartsyCfg)' == '' and Exists('$(HartsyRepo)/src/HartsyInference.Cli/bin/Release/net8.0/HartsyInference.Engine.dll')">Release</HartsyCfg>
-    <HartsyCfg Condition="'$(HartsyCfg)' == ''">Debug</HartsyCfg>
-    <HartsyLocalBin>$(HartsyRepo)/src/HartsyInference.Cli/bin/$(HartsyCfg)/net8.0</HartsyLocalBin>
-  </PropertyGroup>
+  <Import Project="LocalHartsy.props" Condition="'$(UseLocalHartsy)' == 'true'" />
   <ItemGroup Condition="'$(UseLocalHartsy)' == 'true'">
-    <!-- The Engine is the single source of truth for load+generate; AudioLab talks only to its audio services.
-         The rest are the Engine's runtime closure (it references every modality package), copied so Swarm's
-         per-extension AssemblyLoadContext can resolve them. -->
-    <Reference Include="HartsyInference.Engine"><HintPath>$(HartsyLocalBin)/HartsyInference.Engine.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.Core"><HintPath>$(HartsyLocalBin)/HartsyInference.Core.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.ModelAssets"><HintPath>$(HartsyLocalBin)/HartsyInference.ModelAssets.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.LLM"><HintPath>$(HartsyLocalBin)/HartsyInference.LLM.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.Diffusion"><HintPath>$(HartsyLocalBin)/HartsyInference.Diffusion.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.Audio"><HintPath>$(HartsyLocalBin)/HartsyInference.Audio.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.Video"><HintPath>$(HartsyLocalBin)/HartsyInference.Video.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.Vision"><HintPath>$(HartsyLocalBin)/HartsyInference.Vision.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.World"><HintPath>$(HartsyLocalBin)/HartsyInference.World.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.ThreeD"><HintPath>$(HartsyLocalBin)/HartsyInference.ThreeD.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.Cpu"><HintPath>$(HartsyLocalBin)/HartsyInference.Cpu.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.Cuda"><HintPath>$(HartsyLocalBin)/HartsyInference.Cuda.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="HartsyInference.Vulkan"><HintPath>$(HartsyLocalBin)/HartsyInference.Vulkan.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="Google.Protobuf"><HintPath>$(HartsyLocalBin)/Google.Protobuf.dll</HintPath><Private>true</Private></Reference>
-    <Reference Include="Microsoft.ML.Tokenizers"><HintPath>$(HartsyLocalBin)/Microsoft.ML.Tokenizers.dll</HintPath><Private>true</Private></Reference>
     <!-- CUDA PTX kernels + Vulkan SPIR-V from engine source (the NuGet copies these via its targets). -->
     <Content Include="$(HartsyRepo)/src/HartsyInference.Cuda/Ptx/*.ptx" Link="Ptx/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(HartsyRepo)/src/HartsyInference.Vulkan/Spv/*.spv" Link="Spv/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(HartsyRepo)/src/HartsyInference.Vulkan/Spv')" />

@@ -1,0 +1,33 @@
+<Project>
+  <!-- Direct assembly references do not propagate to the test project. Use one set for both
+       projects so local checks exercise exactly the same engine and voice build.
+       Build these in the engine checkout first (or use Debug for both).
+       dotnet build src/HartsyInference.Cli/HartsyInference.Cli.csproj -c Release -f net8.0
+       dotnet build src/HartsyInference.Voice/HartsyInference.Voice.csproj -c Release -f net8.0 -->
+  <PropertyGroup>
+    <HartsyRepo Condition="'$(HartsyRepo)' == ''">$(MSBuildThisFileDirectory)../../../../HartsyInference</HartsyRepo>
+    <HartsyCfg Condition="'$(HartsyCfg)' == '' and Exists('$(HartsyRepo)/src/HartsyInference.Cli/bin/Release/net8.0/HartsyInference.Engine.dll')">Release</HartsyCfg>
+    <HartsyCfg Condition="'$(HartsyCfg)' == ''">Debug</HartsyCfg>
+    <HartsyLocalBin>$(HartsyRepo)/src/HartsyInference.Cli/bin/$(HartsyCfg)/net8.0</HartsyLocalBin>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The Engine is the single source of truth for load+generate; AudioLab talks only to its audio services.
+         The rest are the Engine's runtime closure (it references every modality package), copied so Swarm's
+         per-extension AssemblyLoadContext can resolve them. -->
+    <Reference Include="HartsyInference.Engine"><HintPath>$(HartsyLocalBin)/HartsyInference.Engine.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.Core"><HintPath>$(HartsyLocalBin)/HartsyInference.Core.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.ModelAssets"><HintPath>$(HartsyLocalBin)/HartsyInference.ModelAssets.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.LLM"><HintPath>$(HartsyLocalBin)/HartsyInference.LLM.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.Diffusion"><HintPath>$(HartsyLocalBin)/HartsyInference.Diffusion.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.Audio"><HintPath>$(HartsyLocalBin)/HartsyInference.Audio.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.Video"><HintPath>$(HartsyLocalBin)/HartsyInference.Video.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.Vision"><HintPath>$(HartsyLocalBin)/HartsyInference.Vision.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.World"><HintPath>$(HartsyLocalBin)/HartsyInference.World.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.ThreeD"><HintPath>$(HartsyLocalBin)/HartsyInference.ThreeD.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.Voice"><HintPath>$(HartsyRepo)/src/HartsyInference.Voice/bin/$(HartsyCfg)/net8.0/HartsyInference.Voice.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.Cuda"><HintPath>$(HartsyLocalBin)/HartsyInference.Cuda.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="HartsyInference.Vulkan"><HintPath>$(HartsyLocalBin)/HartsyInference.Vulkan.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="Google.Protobuf"><HintPath>$(HartsyLocalBin)/Google.Protobuf.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="Microsoft.ML.Tokenizers"><HintPath>$(HartsyLocalBin)/Microsoft.ML.Tokenizers.dll</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+</Project>
