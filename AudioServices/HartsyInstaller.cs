@@ -192,6 +192,8 @@ public static class HartsyInstaller
             string card = id switch
             {
                 "silero_vad" => "243c21bc-fbe9-4e26-9145-68062311efad",
+                "rnnoise" => "2e2df59a-bdd6-489c-8308-31297e9508d0",
+                "openwakeword" => "f8ac9ffe-2c75-44d3-9279-af1e4a671a28",
                 "campplus" => HartsyRepacks.CardFor("indextts2_tts", "v2_5"),
                 _ => throw new InvalidDataException("Unknown wake model.")
             };
