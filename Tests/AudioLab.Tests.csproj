@@ -24,6 +24,7 @@
     </PackageReference>
   </ItemGroup>
 
+  <Import Project="../LocalHartsy.props" Condition="'$(UseLocalHartsy)' == 'true'" />
   <!-- A transitive floating version can select an older cached engine than the extension under test. -->
   <ItemGroup Condition="'$(UseLocalHartsy)' != 'true'">
     <PackageReference Include="HartsyInference" Version="*-*" />
