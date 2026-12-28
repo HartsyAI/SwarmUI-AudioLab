@@ -211,10 +211,10 @@ registerMediaButton('Send to AudioLab', src => AudioLabSend.send(src), 'Import t
 
 /** The DAW publishes its own installers. Swarm only offers a download to the person using the browser. */
 class AudioLabInstaller {
-    static revision = '894a3c628b0203bba9ad74b9ca4519462d54a664';
+    static revision = '05c5c02dc914bf2c1faa12c18db67fcf6d324337';
     static scripts = [
-        ['Windows', 'Install-AudioLab.ps1', 'sha256-KcxMrF/YeC6djFsI0r1iSRZH0fkfcMGPRJ6IHMkRS40='],
-        ['macOS or Linux', 'install-audiolab.sh', 'sha256-FH/5FCI+xLs4YinQOK6K+wtvhW8ivZjOQ8/MtCG9404=']
+        ['Windows', 'Install-AudioLab.ps1', 'sha256-b3fkjVP2Oi1OAAKzGmWjmUxVZoP8/BhnvBSt225i5lU='],
+        ['macOS or Linux', 'install-audiolab.sh', 'sha256-YlS8eaIBaM4jTXJAQDHscUasDqjDqm7oSlNRiHz1x08=']
     ];
 
     /** Create a translated SwarmUI action. */
