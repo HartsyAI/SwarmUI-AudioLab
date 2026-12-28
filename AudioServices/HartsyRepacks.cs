@@ -1,4 +1,5 @@
 using System.IO;
+using Hartsy.Extensions.AudioLab.AudioProviders;
 
 namespace Hartsy.Extensions.AudioLab.AudioServices;
 
@@ -249,11 +250,6 @@ public static class HartsyRepacks
             ["tiny.en"] = "3a8c23da-4b7c-46f4-90b0-a42ac6b90907", // Whisper Tiny.en
             ["turbo"] = "40cc4db8-2cc0-4e47-a162-8388e51ac554", // Whisper Turbo
         },
-        ["whisperstreaming_stt"] = new(StringComparer.OrdinalIgnoreCase)
-        {
-            // Streams the Whisper base checkpoint.
-            ["base"] = "c9618d12-d411-4fb0-acce-9d475b02a8e3", // Whisper Base
-        },
         ["yue2_music"] = new(StringComparer.OrdinalIgnoreCase)
         {
             ["bf16"] = "e3ccd2ac-577e-4693-acd2-11ef4ead4ce9", // YuE2
@@ -283,6 +279,12 @@ public static class HartsyRepacks
     internal static readonly HashSet<string> PendingUpload = new(StringComparer.OrdinalIgnoreCase)
     {
     };
+
+    static HartsyRepacks()
+    {
+        _cards["whisperstreaming_stt"] = WhisperStreamingProvider.Checkpoints
+            .ToDictionary(id => id, id => _cards["whisper_stt"][id], StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>Providers whose rows ride on another family's card, mapped to that family, so the card's files are
     /// stored once in its folder.</summary>

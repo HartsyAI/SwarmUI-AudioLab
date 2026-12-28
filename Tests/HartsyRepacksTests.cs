@@ -66,12 +66,17 @@ public class HartsyRepacksTests
         Assert.Equal(HartsyRepacks.CardFor(providerId, baseModel), HartsyRepacks.CardFor(providerId, sharingModel));
     }
 
-    [Fact]
-    public void WhisperStreaming_InstallsTheWhisperBaseCard_IntoWhispersFolder()
+    [Theory]
+    [InlineData("base")]
+    [InlineData("tiny")]
+    [InlineData("small.en")]
+    public void WhisperStreaming_SharesTheMatchingWhisperPackage(string id)
     {
-        Assert.Equal(HartsyRepacks.CardFor("whisper_stt", "base"), HartsyRepacks.CardFor("whisperstreaming_stt", "base"));
-        AudioModelDefinition original = AudioProviderRegistry.GetById("whisper_stt").Models.Single(m => m.Id == "base");
-        AudioModelDefinition streaming = Assert.Single(AudioProviderRegistry.GetById("whisperstreaming_stt").Models);
+        Assert.Equal(HartsyRepacks.CardFor("whisper_stt", id), HartsyRepacks.CardFor("whisperstreaming_stt", id));
+        AudioModelDefinition original = AudioProviderRegistry.GetById("whisper_stt").Models.Single(m => m.Id == id);
+        AudioModelDefinition streaming = AudioProviderRegistry.GetById("whisperstreaming_stt").Models.Single(m => m.Id == id);
+        Assert.Equal(original.CacheRepo, streaming.CacheRepo);
+        Assert.Equal($"whisper_stt/{id}", streaming.BackedByArtifact);
         Assert.Equal(original.License, streaming.License);
         Assert.Equal(original.EstimatedSize, streaming.EstimatedSize);
         Assert.Equal("whisper_stt", HartsyRepacks.FolderOwner("whisperstreaming_stt"));

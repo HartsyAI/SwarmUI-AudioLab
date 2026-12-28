@@ -448,8 +448,11 @@ public class HartsyInstallerTests
         }
     }
 
-    [Fact]
-    public void SharedCard_RemovingOneConsumer_KeepsTheFilesForTheOther()
+    [Theory]
+    [InlineData("base")]
+    [InlineData("tiny")]
+    [InlineData("small.en")]
+    public void SharedCard_RemovingOneConsumer_KeepsTheFilesForTheOther(string id)
     {
         string root = Path.Combine(Path.GetTempPath(), "audiolab-shared-" + Guid.NewGuid().ToString("N"));
         string previous = AudioConfiguration.ModelRoot;
@@ -457,15 +460,15 @@ public class HartsyInstallerTests
         {
             AudioConfiguration.ModelRoot = root;
             const string card = "5e0a1c2d-0000-4000-8000-000000000001";
-            string file = Path.Combine(root, "stt", "Whisper", "hartsy", "whisper-base_fp32.safetensors");
+            string file = Path.Combine(root, "stt", "Whisper", "hartsy", $"whisper-{id}_fp32.safetensors");
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             File.WriteAllText(file, "weights");
-            HartsyInstaller.WriteRecord(root, "whisper_stt", "base", card, [file]);
-            HartsyInstaller.WriteRecord(root, "whisperstreaming_stt", "base", card, [file]);
+            HartsyInstaller.WriteRecord(root, "whisper_stt", id, card, [file]);
+            HartsyInstaller.WriteRecord(root, "whisperstreaming_stt", id, card, [file]);
 
-            Assert.True(HartsyInstaller.RemoveInstall("whisper_stt", "base"));
+            Assert.True(HartsyInstaller.RemoveInstall("whisper_stt", id));
             Assert.True(File.Exists(file));
-            Assert.True(HartsyInstaller.RemoveInstall("whisperstreaming_stt", "base"));
+            Assert.True(HartsyInstaller.RemoveInstall("whisperstreaming_stt", id));
             Assert.False(File.Exists(file));
         }
         finally

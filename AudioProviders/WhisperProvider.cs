@@ -25,7 +25,7 @@ public sealed class WhisperProvider : IAudioProviderSource
 
     #region Models
 
-    private static AudioModelDefinition[] Models =>
+    internal static AudioModelDefinition[] Models =>
     [
         Checkpoint("tiny", "Tiny", "Compact multilingual transcription (39M parameters)", "~153MB", "~1GB"),
         Checkpoint("base", "Base", "Multilingual transcription (74M parameters). Shared with Whisper Streaming.", "~292MB", "~1GB"),
