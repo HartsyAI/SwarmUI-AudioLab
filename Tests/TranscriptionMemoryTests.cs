@@ -1,3 +1,4 @@
+using Hartsy.Extensions.AudioLab.AudioAPI;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using HartsyInference.Core.Exceptions;
 using HartsyInference.Engine;
@@ -23,6 +24,36 @@ public sealed class TranscriptionMemoryTests : IDisposable
     private static AudioRequest Request() => AudioEngineBridge.TranscriptionRequest(Arguments());
 
     public void Dispose() => AudioEngineBridge.ConfigureResidency(false, 0, 0);
+
+    [Fact]
+    public void RejectedOrCancelledScoreDoesNotReleaseUnrelatedModels()
+    {
+        int releases = 0;
+        IdleModelReleaser idle = new(() => null, () => ++releases > 0);
+        JObject input = new() { ["unload_after"] = true };
+        AudioLabAPI.ReleaseAfterScore(input, AudioIo.Error("Cannot verify the requested VRAM limit."), idle);
+        AudioLabAPI.ReleaseAfterScore(input, AudioIo.Cancelled(), idle);
+        Assert.Equal(0, releases);
+    }
+
+    [Fact]
+    public async Task ScoreReleaseRequiresExplicitOptInAndIdleModels()
+    {
+        int releases = 0;
+        IdleModelReleaser idle = new(() => null, () => ++releases > 0);
+        JObject input = new(), result = new() { ["success"] = true };
+        AudioLabAPI.ReleaseAfterScore(input, result, idle);
+        input["unload_after"] = false;
+        AudioLabAPI.ReleaseAfterScore(input, result, idle);
+        input["unload_after"] = true;
+        using (await idle.BeginAsync(default))
+        {
+            AudioLabAPI.ReleaseAfterScore(input, result, idle);
+        }
+        Assert.Equal(0, releases);
+        AudioLabAPI.ReleaseAfterScore(input, result, idle);
+        Assert.Equal(1, releases);
+    }
 
     private sealed class Lease : ITranscriberLease
     {
@@ -249,12 +280,76 @@ public sealed class TranscriptionMemoryTests : IDisposable
     }
 
     [Fact]
+    public void BackendValidationUsesOnlyTheEffectiveDeviceIncludingHeadlessCpu()
+    {
+        AudioEngineBridge.ResidencySettings settings = new();
+        List<string> probes = [];
+        string device = AudioEngineBridge.ValidateDevice("cuda:2,cuda:3", " cpu ", probes.Add, true, false, false, settings);
+        Assert.Equal("cpu", device);
+        Assert.Equal(["cpu"], probes);
+        probes.Clear();
+        AudioEngineBridge.ValidateDevice("cpu", "cuda:1,cuda:0", probes.Add, false, false, false, settings);
+        Assert.Equal(["cuda:1", "cuda:0"], probes);
+    }
+
+    [Fact]
+    public void RejectedDeviceCannotBypassDirectBudgetsOrReplaceAValidConfiguration()
+    {
+        AudioEngineBridge.ResidencySettings settings = new();
+        void RejectSecondary() => AudioEngineBridge.ValidateDevice("cpu", "cuda:0,cuda:1", selector =>
+        {
+            if (selector == "cuda:1") throw new ArgumentException("missing secondary");
+        }, true, true, true, settings);
+        Assert.Equal("missing secondary", Assert.Throws<ArgumentException>(RejectSecondary).Message);
+        Assert.Throws<InvalidOperationException>(() => settings.TranscriptionRequest(Arguments()));
+        Assert.Throws<InvalidOperationException>(() => settings.Music);
+        Assert.Throws<InvalidOperationException>(() => settings.Speech(SpeechArguments(), out _));
+
+        settings.Configure(false, 0, 512, unloadMusicAfterRun: true);
+        Assert.Throws<ArgumentException>(RejectSecondary);
+        Assert.Equal("512MiB", settings.TranscriptionRequest(Arguments()).Memory.VramReserve);
+        Assert.Equal("unload", settings.Music.Retention);
+        Assert.Null(settings.Speech(SpeechArguments(), out _).Memory);
+    }
+
+    [Fact]
+    public void MalformedFirstSplitProtectsOnlyTheRequestedControls()
+    {
+        AudioEngineBridge.ResidencySettings settings = new();
+        Assert.Throws<ArgumentException>(() => AudioEngineBridge.ValidateDevice("cuda:0,cuda:0", null,
+            _ => throw new InvalidOperationException("Malformed split reached device probe."), true, false, false, settings));
+        Assert.Throws<InvalidOperationException>(() => settings.TranscriptionRequest(Arguments()));
+        Assert.Null(settings.Music);
+        Assert.Null(settings.Speech(SpeechArguments(), out _).Memory);
+    }
+
+    [Fact]
+    public void DirectMusicCannotLoseUnloadOnARejectedFirstConfiguration()
+    {
+        AudioEngineBridge.ResidencySettings settings = new();
+        Assert.Null(settings.Music);
+        ArgumentException conflict = Assert.Throws<ArgumentException>(() =>
+            settings.Configure(true, 4096, 0, unloadMusicAfterRun: true));
+        settings.RequestKeepResident(false);
+        InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => settings.Music);
+        Assert.Contains(conflict.Message, refusal.Message);
+        Assert.Null(settings.Speech(SpeechArguments(), out _).Memory);
+
+        settings.Configure(false, 4096, 0, unloadMusicAfterRun: true);
+        Assert.Equal("unload", settings.Music.Retention);
+        settings.Configure(false, 0, 0);
+        Assert.Throws<ArgumentException>(() => settings.Configure(true, 4096, 0, unloadMusicAfterRun: true));
+        Assert.Null(settings.Music);
+    }
+
+    [Fact]
     public void DirectSpeechRejectsAConflictingFirstConfigurationUntilRecovery()
     {
         AudioEngineBridge.ResidencySettings settings = new();
         Assert.Null(settings.Speech(SpeechArguments(), out _).Memory);
         ArgumentException conflict = Assert.Throws<ArgumentException>(() => settings.Configure(true, 0, 0, unloadTtsAfterRun: true));
         Assert.Contains("Unload Tts After Run", conflict.Message);
+        Assert.Null(settings.Music);
         settings.RequestKeepResident(false);
         InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(() => settings.Speech(SpeechArguments(), out _));
         Assert.Contains(conflict.Message, refusal.Message);

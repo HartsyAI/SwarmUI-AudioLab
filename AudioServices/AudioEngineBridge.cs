@@ -842,14 +842,25 @@ public static class AudioEngineBridge
     internal sealed class ResidencySettings
     {
         private sealed record Snapshot(bool KeepResident, MemoryPolicy Transcription, MemoryPolicy Music, MemoryPolicy Speech,
-            bool Configured, string TranscriptionError, string SpeechError);
+            bool Configured, string TranscriptionError, string SpeechError, string MusicError = null);
         private volatile Snapshot _active = new(false, null, null, null, false, null, null);
         private readonly object _gate = new();
         private const string PinConflict = "Turn off Keep Tts Stt Resident or set both transcription VRAM settings to 0. A transcriber lease cannot enforce a per-request budget.";
         private const string SpeechPinConflict = "Turn off Keep Tts Stt Resident or Unload Tts After Run. A pinned speech model cannot be unloaded after synthesis.";
 
         internal bool KeepResident => _active.KeepResident;
-        internal MemoryPolicy Music => _active.Music;
+        internal MemoryPolicy Music
+        {
+            get
+            {
+                Snapshot active = _active;
+                if (active.MusicError is not null)
+                {
+                    throw new InvalidOperationException($"Cannot apply Unload Music After Run with invalid AudioLab settings. {active.MusicError}");
+                }
+                return active.Music;
+            }
+        }
 
         // The residency semaphore protects the pin fields, but lease disposal must happen after
         // releasing it. Track the whole operation so unload also waits for a discarded in-flight pin.
@@ -926,6 +937,22 @@ public static class AudioEngineBridge
             return (request, pin);
         }
 
+        // A device rejected before the first successful configuration must not let direct calls
+        // silently omit the backend's requested budget or release policy.
+        internal void RejectInitialSettings(string transcriptionError, string speechError, string musicError)
+        {
+            lock (_gate)
+            {
+                if (_active.Configured) return;
+                _active = _active with
+                {
+                    TranscriptionError = transcriptionError ?? _active.TranscriptionError,
+                    SpeechError = speechError ?? _active.SpeechError,
+                    MusicError = musicError ?? _active.MusicError,
+                };
+            }
+        }
+
         internal void Configure(bool keepResident, int limitMiB, int reserveMiB, bool unloadMusicAfterRun = false,
             bool unloadTtsAfterRun = false)
         {
@@ -938,16 +965,7 @@ public static class AudioEngineBridge
                 string error = transcriptionError ?? (keepResident && unloadTtsAfterRun ? SpeechPinConflict : null);
                 if (error is not null)
                 {
-                    // Direct API calls can precede backend startup or bypass a failed backend. Preserve
-                    // headless Auto until a configuration is attempted, and any valid backend thereafter.
-                    if (!_active.Configured)
-                    {
-                        _active = _active with
-                        {
-                            TranscriptionError = transcriptionError ?? _active.TranscriptionError,
-                            SpeechError = unloadTtsAfterRun ? error : _active.SpeechError,
-                        };
-                    }
+                    RejectInitialSettings(transcriptionError, unloadTtsAfterRun ? error : null, unloadMusicAfterRun ? error : null);
                     throw new ArgumentException(error);
                 }
                 MemoryPolicy memory = automatic ? null : new MemoryPolicy
@@ -1057,6 +1075,29 @@ public static class AudioEngineBridge
             return null;
         }
         return spec with { Requested = $"piper:{voice}", Variant = voice };
+    }
+
+    /// <summary>Validate only the device the engine will actually use. An explicit CUDA probe can
+    /// provision native dependencies even when the saved card was overridden with CPU.</summary>
+    internal static string ValidateDevice(string requested, string environment, Action<string> validate,
+        bool budgetTranscription, bool unloadMusic, bool unloadSpeech, ResidencySettings residency = null)
+    {
+        string device = EffectiveSetting(requested, environment);
+        try
+        {
+            foreach (string selector in SplitPlacement(device)?.ShardDevices ?? [device])
+            {
+                validate(selector);
+            }
+            return device;
+        }
+        catch
+        {
+            const string error = "The audio backend device failed validation. Apply a valid device and memory configuration.";
+            (residency ?? _residency).RejectInitialSettings(budgetTranscription ? error : null,
+                unloadSpeech ? error : null, unloadMusic ? error : null);
+            throw;
+        }
     }
 
     internal static void ConfigureResidency(bool keepResident, int limitMiB, int reserveMiB, bool unloadMusicAfterRun = false,

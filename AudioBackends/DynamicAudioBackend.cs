@@ -362,16 +362,19 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// selector instead of letting it die mid-generation. Returns false when the backend was set to ERRORED.</summary>
     private bool ApplyDeviceSetting()
     {
-        string device = string.IsNullOrWhiteSpace(Settings?.Device) ? "auto" : Settings.Device.Trim();
+        string requested = Settings?.Device;
+        string environment = Environment.GetEnvironmentVariable("AUDIOLAB_DEVICE");
+        int limit = Settings?.TranscriptionVramLimitMiB ?? 0, reserve = Settings?.TranscriptionVramReserveMiB ?? 0;
+        bool unloadMusic = Settings?.UnloadMusicAfterRun ?? false, unloadSpeech = Settings?.UnloadTtsAfterRun ?? false;
+        string device;
         try
         {
-            foreach (string selector in AudioEngineBridge.SplitPlacement(device)?.ShardDevices ?? [device])
-            {
-                BackendFactory.Validate(selector);
-            }
+            device = AudioEngineBridge.ValidateDevice(requested, environment, BackendFactory.Validate,
+                limit != 0 || reserve != 0, unloadMusic, unloadSpeech);
         }
         catch (Exception ex)
         {
+            device = AudioEngineBridge.EffectiveSetting(requested, environment);
             Status = BackendStatus.ERRORED;
             AddLoadStatus($"Device '{device}' cannot be used: {ex.Message}");
             Logs.Error($"[AudioLab] Audio backend device '{device}' is unusable: {ex.Message}");
@@ -379,9 +382,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
         }
         try
         {
-            AudioEngineBridge.ConfigureResidency(Settings?.KeepTtsSttResident ?? false,
-                Settings?.TranscriptionVramLimitMiB ?? 0, Settings?.TranscriptionVramReserveMiB ?? 0,
-                Settings?.UnloadMusicAfterRun ?? false, Settings?.UnloadTtsAfterRun ?? false);
+            AudioEngineBridge.ConfigureResidency(Settings?.KeepTtsSttResident ?? false, limit, reserve, unloadMusic, unloadSpeech);
         }
         catch (ArgumentException ex)
         {
@@ -390,7 +391,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
             Logs.Error($"[AudioLab] Invalid audio memory settings. {ex.Message}");
             return false;
         }
-        string inUse = AudioEngineBridge.RequestDevice(device);
+        string inUse = AudioEngineBridge.RequestDevice(requested);
         if (inUse is not null)
         {
             // The engine is a process-wide singleton, already built by an earlier generation, so it cannot be
@@ -398,8 +399,8 @@ public class DynamicAudioBackend : AbstractT2IBackend
             AddLoadStatus($"Audio is already running on '{inUse}', so '{device}' will not take effect until SwarmUI restarts.");
             Logs.Warning($"[AudioLab] Audio engine already built for '{inUse}', ignoring requested device '{device}'. Restart SwarmUI to change it.");
         }
-        string vramMode = Settings?.VramMode;
-        string vramInUse = AudioEngineBridge.RequestVramMode(vramMode);
+        string vramMode = AudioEngineBridge.EffectiveSetting(Settings?.VramMode, Environment.GetEnvironmentVariable("AUDIOLAB_VRAM_MODE"));
+        string vramInUse = AudioEngineBridge.RequestVramMode(Settings?.VramMode);
         if (vramInUse is not null)
         {
             AddLoadStatus($"Audio is already running in VRAM mode '{vramInUse}', so '{vramMode}' will not take effect until SwarmUI restarts.");
@@ -431,11 +432,11 @@ public class DynamicAudioBackend : AbstractT2IBackend
         // Re-read on every init so restarting this backend picks up a changed server ModelRoot.
         AudioConfiguration.SyncModelRootFromServer();
 
-        ApplyEvictionFloor();
         if (!ApplyDeviceSetting())
         {
             return;
         }
+        ApplyEvictionFloor();
 
         LoadInstalledEnginesConfig();
 
