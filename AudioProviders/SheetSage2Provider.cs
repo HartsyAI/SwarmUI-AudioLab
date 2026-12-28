@@ -37,8 +37,8 @@ public sealed class SheetSage2Provider : IAudioProviderSource
             Id = "bf16",
             Name = "SheetSage2 (BF16)",
             Description = "Transcribes music into an ABC lead sheet: melody, chord symbols, key, meter and tempo. "
-                + "A MERT2 conformer encoder over 24 kHz audio feeding a score decoder, read in sliding 300-second "
-                + "windows. Ships inside the YuE2 repo, so the two share one download directory.",
+                + "Uses sliding 300-second windows. Check the octave of low melodies against the recording. "
+                + "Shares a download directory with YuE2.",
             CacheRepo = "Comfy-Org/YuE2",
             License = "CC-BY-NC-4.0",
             EstimatedSize = "~1.4GB",

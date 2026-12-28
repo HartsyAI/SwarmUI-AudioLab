@@ -404,6 +404,75 @@ public class AudioFileBackedTests
         }
     }
 
+    [Fact]
+    public void AllAvailableModelsHaveAudioDetailsAndLocalArtInTheBrowser()
+    {
+        AudioLab extension = new() { ExtensionName = "LocalAudio" };
+        extension.RegisterWebAssets();
+        foreach (AudioProviderDefinition provider in AudioProviderRegistry.All.Where(p => !p.NotImplemented))
+        {
+            foreach (AudioModelDefinition row in provider.Models)
+            {
+                AudioCard card = AudioCard.For(provider.Id, row.Id);
+                Assert.True(card is not null, $"{provider.Id}/{row.Id}");
+                Assert.Contains(card.Asset, extension.OtherAssets);
+                JObject data = AudioModelFactory.Create(row, provider).ToNetObject(dataImgs: false);
+                Assert.Equal(row.Name, (string)data["title"]);
+                Assert.Equal(card.Author, (string)data["author"]);
+                Assert.StartsWith("ExtensionFile/LocalAudio/", (string)data["preview_image"]);
+                Assert.Contains(card.Asset, (string)data["preview_image"]);
+                foreach (string field in new[] { "author", "description", "license", "class", "usage_hint" })
+                {
+                    Assert.False(string.IsNullOrWhiteSpace((string)data[field]), $"{row.Name}: {field}");
+                }
+                foreach (string detail in new[] { "kHz", card.Precision, row.EstimatedSize, row.EstimatedVram })
+                {
+                    Assert.False(string.IsNullOrWhiteSpace(detail), row.Name);
+                    Assert.Contains(detail, (string)data["usage_hint"]);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void MiniMaxAliasesHaveIndependentTitlesAndPrecisionButKeepFileIdentityAndCustomArt()
+    {
+        new AudioLab().RegisterWebAssets();
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            AudioProviderDefinition provider = AudioProviderRegistry.GetById("minimax_music3");
+            T2IModel scanned = ScannedFile(dir, "shared", provider.Id, "base", "main");
+            scanned.Metadata = new() { Title = "Old base title", Hash = "same-file", TimeCreated = 1234 };
+            scanned.PreviewImage = "imgs/model_placeholder.jpg";
+            AudioArtifactIndex.Admit([scanned]);
+            Dictionary<string, T2IModel> models = AudioModelFactory.ProjectScannedModels(provider);
+            Assert.Equal(3, models.Count);
+            Assert.Equal(3, models.Values.Select(m => m.Metadata.Title).Distinct().Count());
+            foreach ((string variant, string precision) in new[] { ("base", "FP32"), ("q4", "Q4_K"), ("q8", "Q8_0") })
+            {
+                T2IModel model = models[provider.GetFullModelName(variant)];
+                JObject data = model.ToNetObject();
+                Assert.Equal(model.Title, (string)data["title"]);
+                Assert.Contains(precision, (string)data["usage_hint"]);
+                Assert.Contains("44.1 kHz stereo", (string)data["usage_hint"]);
+                Assert.Contains("minimax_music3.webp", (string)data["preview_image"]);
+                Assert.Equal("same-file", (string)data["hash"]);
+                Assert.Equal(1234, model.Metadata.TimeCreated);
+                Assert.Equal(scanned.RawFilePath, model.RawFilePath);
+            }
+            Assert.Equal("Old base title", scanned.Metadata.Title);
+            scanned.PreviewImage = "data:image/png;base64,AA==";
+            Assert.All(AudioModelFactory.ProjectScannedModels(provider).Values,
+                model => Assert.Equal(scanned.PreviewImage, model.PreviewImage));
+        }
+        finally
+        {
+            AudioArtifactIndex.Admit([]);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private static T2IModel ScannedFile(string dir, string name, string providerId, string modelId, string component, string architecture = null)
     {
         string path = Path.Combine(dir, $"{name}.safetensors");

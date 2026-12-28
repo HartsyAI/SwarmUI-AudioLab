@@ -45,6 +45,7 @@ public static class AudioArtifactIdentity
         }
         // Per-variant class overrides are the whole reason this reads the row rather than the provider: the
         // JS parameter-gating map is keyed on class id, and several families override it per variant.
+        AudioCard card = row is null ? null : AudioCard.For(providerId, modelId);
         string classId = row?.ModelClassId ?? provider.ModelClassId;
         JObject identity = new()
         {
@@ -52,10 +53,10 @@ public static class AudioArtifactIdentity
             ["modelspec.architecture"] = classId,
             ["modelspec.implementation"] = "https://github.com/HartsyAI/HartsyInference",
             ["modelspec.title"] = row?.Name ?? $"{provider.Name} {modelId}",
-            ["modelspec.author"] = ResolveAuthor(row, provider),
+            ["modelspec.author"] = card?.Author ?? ResolveAuthor(row, provider),
             ["modelspec.description"] = row?.Description ?? "",
             ["modelspec.license"] = string.IsNullOrEmpty(row?.License) ? "Open Source" : row.License,
-            ["modelspec.usage_hint"] = $"Audio processing via {provider.Name}",
+            ["modelspec.usage_hint"] = card?.Details(row) ?? $"Audio processing via {provider.Name}",
             ["modelspec.tags"] = $"audiolab,{provider.Category.ToString().ToLowerInvariant()},{provider.EngineGroup}",
             [AudioArtifactIndex.ArtifactSchemaKey] = "1",
             [AudioArtifactIndex.ProviderKey] = providerId,

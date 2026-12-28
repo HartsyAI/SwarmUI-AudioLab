@@ -1,4 +1,3 @@
-using System.IO;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using SwarmUI.Text2Image;
@@ -14,12 +13,24 @@ public static class AudioModelFactory
 
     /// <summary>Creates a T2IModel from an AudioModelDefinition and AudioProviderDefinition.</summary>
     public static T2IModel Create(AudioModelDefinition model, AudioProviderDefinition provider)
+        => Create(model, provider, null);
+
+    // Aliases share the scanned file, never its mutable display metadata. Core serializes
+    // Metadata.Title and Description from different objects. Populate both from the same row.
+    private static T2IModel Create(AudioModelDefinition model, AudioProviderDefinition provider, T2IModel scanned)
     {
+        AudioCard card = AudioCard.For(provider.Id, model.Id);
+        T2IModelHandler.ModelMetadataStore source = scanned?.Metadata;
+        string previewImage = scanned?.PreviewImage;
+        if (string.IsNullOrWhiteSpace(previewImage) || previewImage == "imgs/model_placeholder.jpg")
+        {
+            previewImage = card?.Preview ?? "imgs/model_placeholder.jpg";
+        }
         string fullName = provider.GetFullModelName(model.Id);
-        string previewImage = LoadPreviewImage(provider.Id);
-        T2IModelClass modelClass = ResolveModelClass(model?.ModelClassId, model?.ModelClassName, provider);
-        List<string> allTags = ["audiolab", provider.Category.ToString().ToLowerInvariant(), provider.EngineGroup];
-        return new T2IModel(null, null, null, fullName)
+        T2IModelClass modelClass = ResolveModelClass(model.ModelClassId, model.ModelClassName, provider);
+        HashSet<string> allTags = ["audiolab", provider.Category.ToString().ToLowerInvariant(), provider.EngineGroup];
+        allTags.UnionWith(source?.Tags ?? []);
+        return new T2IModel(scanned?.Handler, scanned?.OriginatingFolderPath, scanned?.RawFilePath, fullName)
         {
             Title = model.Name,
             Description = model.Description,
@@ -32,17 +43,25 @@ public static class AudioModelFactory
             {
                 ModelName = fullName,
                 Title = model.Name,
-                Author = provider.Name,
+                Author = card?.Author ?? source?.Author ?? provider.Name,
                 Description = model.Description,
                 PreviewImage = previewImage,
                 StandardWidth = 0,
                 StandardHeight = 0,
                 License = string.IsNullOrEmpty(model.License) ? "Open Source" : model.License,
-                UsageHint = $"Audio processing via {provider.Name}",
+                UsageHint = card?.Details(model) ?? $"Audio processing via {provider.Name}",
                 ModelClassType = modelClass.ID,
                 Tags = [.. allTags],
-                TimeCreated = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                TimeModified = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                Hash = source?.Hash,
+                SpecialFormat = source?.SpecialFormat,
+                Date = source?.Date,
+                MergedFrom = source?.MergedFrom,
+                TriggerPhrase = source?.TriggerPhrase,
+                PredictionType = source?.PredictionType,
+                TextEncoders = source?.TextEncoders,
+                Preprocessor = source?.Preprocessor,
+                TimeCreated = source?.TimeCreated ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                TimeModified = source?.TimeModified ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             }
         };
     }
@@ -51,8 +70,7 @@ public static class AudioModelFactory
     ///
     /// <para>Unlike <see cref="CreateAllModels"/> these are not invented: a catalog row appears only when
     /// <see cref="AudioArtifactIndex"/> admitted a validated artifact for it, so an uninstalled or
-    /// half-downloaded model has no entry at all. Displayed metadata comes from the scanned file, which is
-    /// what makes title/author/license/hash reflect the artifact rather than a hand-written table.</para></summary>
+    /// half-downloaded model has no entry at all.</para></summary>
     public static Dictionary<string, T2IModel> ProjectScannedModels(AudioProviderDefinition provider)
     {
         Dictionary<string, T2IModel> models = [];
@@ -62,36 +80,11 @@ public static class AudioModelFactory
             {
                 continue;
             }
-            T2IModel scanned = artifact.ScannedModel;
-            AudioModelDefinition row = null;
-            foreach (AudioModelDefinition candidate in provider.Models)
+            AudioModelDefinition row = provider.Models.FirstOrDefault(candidate => candidate.Id == artifact.ModelId);
+            if (row is not null)
             {
-                if (candidate.Id == artifact.ModelId)
-                {
-                    row = candidate;
-                    break;
-                }
+                models[artifact.DisplayName] = Create(row, provider, artifact.ScannedModel);
             }
-            // Keep the scanned object's identity (path, metadata, hash) and only rename it into the
-            // "Audio Models/..." namespace the selector and every saved workflow already use.
-            // A scanned model with no metadata gets its filename as a title, which is not a name worth showing —
-            // fall back to the catalog's until the artifact carries a real one.
-            string scannedStem = Path.GetFileNameWithoutExtension(scanned.RawFilePath ?? "");
-            bool titleIsFilename = string.IsNullOrEmpty(scanned.Title) || scanned.Title == scannedStem;
-            T2IModel projected = new(scanned.Handler, scanned.OriginatingFolderPath, scanned.RawFilePath, artifact.DisplayName)
-            {
-                Title = titleIsFilename ? row?.Name ?? artifact.ModelId : scanned.Title,
-                Description = string.IsNullOrEmpty(scanned.Description) ? row?.Description ?? "" : scanned.Description,
-                ModelClass = scanned.ModelClass ?? ResolveModelClass(row?.ModelClassId, row?.ModelClassName, provider),
-                StandardWidth = 0,
-                StandardHeight = 0,
-                IsSupportedModelType = true,
-                PreviewImage = string.IsNullOrEmpty(scanned.PreviewImage) || scanned.PreviewImage == PlaceholderImage
-                    ? LoadPreviewImage(provider.Id) : scanned.PreviewImage,
-                Metadata = scanned.Metadata,
-            };
-            models[artifact.DisplayName] = projected;
-            Logs.Debug($"[AudioModelFactory] Projected file-backed model: {artifact.DisplayName} <- {artifact.ArtifactPath}");
         }
         return models;
     }
@@ -230,29 +223,4 @@ public static class AudioModelFactory
         AudioCategory.SpeechToSpeech => "S2S",
         _ => "Audio"
     };
-
-    /// <summary>SwarmUI's standard placeholder image path.</summary>
-    private const string PlaceholderImage = "imgs/model_placeholder.jpg";
-
-    /// <summary>Loads a preview image from Assets/previews/{providerId}.png or falls back to placeholder.</summary>
-    private static string LoadPreviewImage(string providerId)
-    {
-        // AudioConfiguration.ExtensionDirectory is absolute (resolved in OnPreInit); the old relative
-        // "src/Extensions/SwarmUI-AudioLab" only resolved when the process CWD happened to be the Swarm root.
-        string fullPath = Path.Combine(AudioConfiguration.ExtensionDirectory, "Assets", "previews", $"{providerId}.png");
-        if (!File.Exists(fullPath))
-        {
-            return PlaceholderImage;
-        }
-        try
-        {
-            byte[] imageBytes = File.ReadAllBytes(fullPath);
-            return $"data:image/png;base64,{Convert.ToBase64String(imageBytes)}";
-        }
-        catch (Exception ex)
-        {
-            Logs.Warning($"[AudioModelFactory] Failed to load preview image {fullPath}: {ex.Message}");
-            return PlaceholderImage;
-        }
-    }
 }

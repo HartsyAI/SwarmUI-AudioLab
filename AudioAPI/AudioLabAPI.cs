@@ -677,6 +677,7 @@ public static class AudioLabAPI
                         // The model's Hartsy card, which installs download from; null until one is published.
                         ["hartsy_url"] = HartsyRepacks.PageUrlFor(provider.Id, modelDef.Id),
                         ["license"] = modelDef.License,
+                        ["audio_details"] = AudioCard.For(provider.Id, modelDef.Id)?.Details(modelDef),
                         ["estimated_size"] = modelDef.EstimatedSize,
                         ["estimated_vram"] = modelDef.EstimatedVram,
                         // Name in Swarm's model registry, for generating via the core T2I pipeline.

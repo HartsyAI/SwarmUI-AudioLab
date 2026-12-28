@@ -965,9 +965,9 @@ public static class AudioLabParams
 
         #region TTS — Piper
         PiperVoice = T2IParamTypes.Register<string>(new("Piper Voice",
-            "The Piper package includes Joe (US English, medium). Other voices require matching local weights and configuration.",
-            AudioConfiguration.DefaultPiperVoice,
-            GetValues: _ => [.. PiperVoices.Select(v => $"{v.Id}///{v.Label}")],
+            "Use the selected Piper model or override it with an installed voice. Joe and LJ Speech Medium are available in Audio Backend.",
+            AudioConfiguration.DefaultVoice,
+            GetValues: _ => ["default///Selected model", .. PiperVoices.Select(v => $"{v.Id}///{v.Label}")],
             OrderPriority: -5, Group: TTSGroup, FeatureFlag: "piper_tts_params"));
 
         PiperSpeed = T2IParamTypes.Register<double>(new("Piper Speed",

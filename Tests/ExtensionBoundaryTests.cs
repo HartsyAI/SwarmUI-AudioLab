@@ -15,7 +15,7 @@ public sealed class ExtensionBoundaryTests
         string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
         string[] assets = extension.ScriptFiles.Concat(extension.StyleSheetFiles).Concat(extension.OtherAssets).ToArray();
         string[] files = Directory.EnumerateFiles(Path.Combine(root, "Assets"), "*", SearchOption.AllDirectories)
-            .Where(path => Path.GetExtension(path) is ".js" or ".css")
+            .Where(path => Path.GetExtension(path) is ".js" or ".css" or ".webp")
             .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/')).ToArray();
         Assert.Equal(files.Order(), assets.Order());
         Assert.Contains("Assets/audio-integration.js", extension.ScriptFiles);
