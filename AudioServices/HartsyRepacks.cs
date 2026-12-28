@@ -87,6 +87,7 @@ public static class HartsyRepacks
         {
             ["large-v3"] = "ab0eced5-4105-462e-b290-72856deae9df", // Distil-Whisper Large v3
             ["large-v3.5"] = "12de1d30-d060-4711-838e-1bba2bcf39b1", // Distil-Whisper Large v3.5
+            ["small.en"] = "bdf3745a-0acc-4571-93c5-283cc1a5d661", // Distil-Whisper Small.en
         },
         ["f5_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {

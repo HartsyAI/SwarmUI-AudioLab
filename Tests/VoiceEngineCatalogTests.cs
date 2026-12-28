@@ -25,6 +25,7 @@ public class VoiceEngineCatalogTests
     [Theory]
     [InlineData("whisper:openai/whisper-small.en", true)]
     [InlineData("moonshine:tiny", true)]
+    [InlineData("distilwhisper:small.en", true)]
     [InlineData("whisper:openai/whisper-large-v3", false)]
     [InlineData("C:/Windows/System32", false)]
     [InlineData("../../model", false)]

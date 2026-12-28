@@ -44,18 +44,19 @@ internal static class VoiceEngineCatalog
     /// <summary>The language a call listens in when the setup frame names none, and the only one an English-only recognizer hears.</summary>
     public const string DefaultLanguage = "en";
 
-    /// <summary>The recognizers, smallest first. The <c>.en</c> checkpoints, Distil-Whisper and Moonshine hear English only;
+    /// <summary>The recognizers for live calls. The <c>.en</c> checkpoints, Distil-Whisper and Moonshine hear English only;
     /// the multilingual Whisper sizes hear the language the call names (a multilingual checkpoint with no language loops, so
     /// the call always names one).</summary>
     public static IReadOnlyList<SttChoice> Stt { get; } =
     [
         new("whisper:openai/whisper-tiny.en", "Whisper tiny.en", "Fastest Whisper, least accurate. About 152 MB."),
         new("whisper:openai/whisper-base.en", "Whisper base.en", "Fast and light. About 292 MB."),
+        new("distilwhisper:small.en", "Distil-Whisper small.en", "Compact English transcription. About 334 MB."),
         new(DefaultStt, "Whisper small.en", "The default: a good balance. About 968 MB."),
         new("whisper:openai/whisper-medium.en", "Whisper medium.en", "More accurate, slower to hear you. About 3.1 GB."),
-        new("distilwhisper:large-v3.5", "Distil-Whisper large v3.5", "Near large-model accuracy at a fraction of the time. About 1.5 GB."),
-        new("moonshine:tiny", "Moonshine tiny", "Built for short live utterances, very fast. About 200 MB."),
-        new("moonshine:base", "Moonshine base", "Moonshine with better accuracy. About 400 MB."),
+        new("distilwhisper:large-v3.5", "Distil-Whisper large v3.5", "Distilled large model for English. About 3 GB."),
+        new("moonshine:tiny", "Moonshine tiny", "Short English utterances on CPU. About 110 MB."),
+        new("moonshine:base", "Moonshine base", "English transcription on CPU or GPU. About 248 MB."),
         new("whisper:openai/whisper-tiny", "Whisper tiny (multilingual)", "Fastest, least accurate; hears the chosen language. About 153 MB.", Multilingual: true),
         new("whisper:openai/whisper-base", "Whisper base (multilingual)", "Fast and light; hears the chosen language. About 292 MB.", Multilingual: true),
         new("whisper:openai/whisper-small", "Whisper small (multilingual)", "A good balance in another language. About 969 MB.", Multilingual: true),

@@ -364,6 +364,7 @@ public class AudioFileBackedTests
     [InlineData("kokoro_tts", "default")]
     [InlineData("whisper_stt", "base")]
     [InlineData("distilwhisper_stt", "large-v3")]
+    [InlineData("distilwhisper_stt", "small.en")]
     public void Admit_RecoverRegisteredAudioClassWhenTheScanHasNoClass(string provider, string modelId)
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
