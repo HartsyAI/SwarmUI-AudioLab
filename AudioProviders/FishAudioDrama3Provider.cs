@@ -31,17 +31,30 @@ public sealed class FishAudioDrama3Provider : IAudioProviderSource
 
     #region Models
 
+    private const string ModelLicense = "Fish Audio Community License v1.0 (limited commercial use below USD 500k annual revenue, hosted services require separate permission)";
+
     private static AudioModelDefinition[] Models =>
     [
         new()
         {
             Id = "native",
-            Name = "Fish Audio Drama 3",
+            Name = "Fish Audio Drama 3 (Native)",
             Description = "FP8 experts loaded as Q8_0, with CPU offload on smaller GPUs. Use bracket cues for delivery. Include an exact transcript for each voice reference.",
             CacheRepo = "fishaudio/drama-3",
-            License = "Fish Audio Community License v1.0 (limited commercial use below USD 500k annual revenue, hosted services require separate permission)",
-            EstimatedSize = "~41.5GB",
-            EstimatedVram = "~40GB (experts offload on smaller GPUs)",
+            License = ModelLicense,
+            EstimatedSize = "~41.5GB download / ~34.2GB cache",
+            EstimatedVram = "~43.3 GiB full model, supports offload",
+        },
+        new()
+        {
+            Id = "q6",
+            Name = "Fish Audio Drama 3 (Q6)",
+            Description = "Shares the native FP8 download. Builds a Q6_K cache on first use so more experts fit on the GPU. Include an exact transcript for each voice reference.",
+            CacheRepo = "fishaudio/drama-3",
+            BackedByArtifact = "fishaudio_drama3_tts/native",
+            License = ModelLicense,
+            EstimatedSize = "~41.5GB download / ~27.6GB cache",
+            EstimatedVram = "~34.5 GiB full model, supports offload",
         },
         new()
         {
@@ -49,9 +62,9 @@ public sealed class FishAudioDrama3Provider : IAudioProviderSource
             Name = "Fish Audio Drama 3 (int4)",
             Description = "INT4 experts loaded as Q4_0, with CPU offload on smaller GPUs. Use bracket cues for delivery. Include an exact transcript for each voice reference.",
             CacheRepo = "fishaudio/drama-3-int4",
-            License = "Fish Audio Community License v1.0 (limited commercial use below USD 500k annual revenue, hosted services require separate permission)",
-            EstimatedSize = "~24GB",
-            EstimatedVram = "~22GB (experts offload on smaller GPUs)",
+            License = ModelLicense,
+            EstimatedSize = "~24GB download / ~18.8GB cache",
+            EstimatedVram = "~26.6 GiB full model, supports offload",
         },
     ];
 

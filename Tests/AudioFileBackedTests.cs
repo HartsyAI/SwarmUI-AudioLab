@@ -134,6 +134,7 @@ public class AudioFileBackedTests
             AudioProviderDefinition whisper = AudioProviderRegistry.GetById("whisper_stt");
             AudioArtifactIndex.Admit([
                 ScannedFile(dir, "heartmula", "heartlib_music", "3b-base", "main"),
+                ScannedFile(dir, "drama", "fishaudio_drama3_tts", "native", "main"),
                 ScannedFile(dir, "whisper", "whisper_stt", "base", "main"),
             ]);
             HashSet<string> admitted = [.. AudioArtifactIndex.Admitted.Keys];
@@ -142,6 +143,9 @@ public class AudioFileBackedTests
             Assert.All(heartRows, name => Assert.Contains(name, admitted));
             Assert.Contains(whisper.GetFullModelName("base"), admitted);
             Assert.Contains(whisperStreaming.GetFullModelName("base"), admitted);
+            AudioProviderDefinition drama = AudioProviderRegistry.GetById("fishaudio_drama3_tts");
+            Assert.Contains(drama.GetFullModelName("q6"), admitted);
+            Assert.DoesNotContain(drama.GetFullModelName("int4"), admitted);
         }
         finally
         {
@@ -364,6 +368,7 @@ public class AudioFileBackedTests
     [InlineData("kokoro_tts", "default")]
     [InlineData("whisper_stt", "base")]
     [InlineData("distilwhisper_stt", "large-v3")]
+    [InlineData("distilwhisper_stt", "small.en")]
     public void Admit_RecoverRegisteredAudioClassWhenTheScanHasNoClass(string provider, string modelId)
     {
         string dir = Directory.CreateTempSubdirectory().FullName;

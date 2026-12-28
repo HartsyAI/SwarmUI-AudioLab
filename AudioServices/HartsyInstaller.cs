@@ -406,28 +406,38 @@ public static class HartsyInstaller
 
     /// <summary>Only claim conversions this installation created, including deferred first-use conversion.
     /// The cache is optional and must never be treated as an input required for repair.</summary>
-    internal static async Task<T> TrackConversionAsync<T>(string providerId, string modelId, Func<Task<T>> convert)
+    internal static IAsyncDisposable TrackConversion(string providerId, string modelId)
     {
+        if (providerId is not ("haru_s2s" or "fishaudio_drama3_tts") || string.IsNullOrEmpty(modelId))
+        {
+            return null;
+        }
         string root = Path.GetFullPath(AudioConfiguration.ModelRoot);
-        string receipt = RecordPath(root, providerId, modelId);
-        if (!File.Exists(receipt))
+        string owner = modelId;
+        // Either selector may have installed the shared FP8 file. Attach deferred caches to
+        // an actual installation, never to an unowned, manually placed checkpoint.
+        if (providerId == "fishaudio_drama3_tts" && modelId is "native" or "q6"
+            && !File.Exists(RecordPath(root, providerId, modelId)))
         {
-            return await convert().ConfigureAwait(false);
+            owner = modelId == "q6" ? "native" : "q6";
         }
-        HashSet<string> before = new(AudioEngineBridge.GetConvertedWeightFiles(providerId, modelId), PathComparer);
-        try
+        return File.Exists(RecordPath(root, providerId, owner))
+            ? new ConversionScope(root, providerId, modelId, owner) : null;
+    }
+
+    private sealed class ConversionScope(string root, string providerId, string modelId, string owner) : IAsyncDisposable
+    {
+        private readonly HashSet<string> _before = new(AudioEngineBridge.GetConvertedWeightFiles(providerId, modelId, root), PathComparer);
+
+        public async ValueTask DisposeAsync()
         {
-            return await convert().ConfigureAwait(false);
-        }
-        finally
-        {
-            string[] created = [.. AudioEngineBridge.GetConvertedWeightFiles(providerId, modelId).Where(f => !before.Contains(f))];
+            string[] created = [.. AudioEngineBridge.GetConvertedWeightFiles(providerId, modelId, root).Where(f => !_before.Contains(f))];
             if (created.Length > 0)
             {
                 await _installLock.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    RecordConversions(root, providerId, modelId, created);
+                    RecordConversions(root, providerId, owner, created);
                 }
                 finally
                 {

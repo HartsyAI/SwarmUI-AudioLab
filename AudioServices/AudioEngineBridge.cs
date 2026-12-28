@@ -348,8 +348,11 @@ public static class AudioEngineBridge
         switch (binding.Service)
         {
             case AudioEngineService.Speech:
+            {
+                await using IAsyncDisposable conversion = HartsyInstaller.TrackConversion(providerId, AudioIo.Str(args, "__model_id"));
                 await MaybeKeepResidentAsync(AudioEngineService.Speech, spec, cancel).ConfigureAwait(false);
                 return Audio(await Engine.Speech.SynthesizeAsync(spec, AudioEngineRequests.Speech(args), cancel).ConfigureAwait(false));
+            }
             case AudioEngineService.Transcribe:
             {
                 await MaybeKeepResidentAsync(AudioEngineService.Transcribe, spec, cancel).ConfigureAwait(false);
@@ -383,9 +386,11 @@ public static class AudioEngineBridge
             {
                 DuplexRespondArgs respond = AudioEngineRequests.DuplexRespond(args);
                 // One conversation per loaded model: a second request waits for the first instead of being refused.
-                DuplexResult result = await DuplexRunGate.RunAsync(() =>
-                    HartsyInstaller.TrackConversionAsync(providerId, AudioIo.Str(args, "__model_id"), () => Engine.Speech
-                        .RespondAsync(spec, respond.Request, respond.User, respond.TailSeconds, cancel)), cancel).ConfigureAwait(false);
+                DuplexResult result = await DuplexRunGate.RunAsync(async () =>
+                {
+                    await using IAsyncDisposable conversion = HartsyInstaller.TrackConversion(providerId, AudioIo.Str(args, "__model_id"));
+                    return await Engine.Speech.RespondAsync(spec, respond.Request, respond.User, respond.TailSeconds, cancel).ConfigureAwait(false);
+                }, cancel).ConfigureAwait(false);
                 return DuplexAudio(result, respond.Stereo);
             }
             default:
@@ -540,6 +545,7 @@ public static class AudioEngineBridge
         using IDisposable localOnly = DownloadPermission.LocalOnly();
         // Held until the caller stops enumerating, so a stream that is still speaking counts as in use.
         using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
+        await using IAsyncDisposable conversion = HartsyInstaller.TrackConversion(providerId, AudioIo.Str(args, "__model_id"));
         ModelSpec spec = BuildSpec(providerId, binding, args);
         await MaybeKeepResidentAsync(AudioEngineService.Speech, spec, cancel).ConfigureAwait(false);
         await foreach (AudioChunk chunk in Engine.Speech.SynthesizeStreamAsync(spec, AudioEngineRequests.Speech(args), onTurns, cancel).ConfigureAwait(false))
@@ -1124,11 +1130,15 @@ public static class AudioEngineBridge
     /// <summary>The converted-weights files the engine built from a model's download, which sit outside its repo directory (Haru: the Q8 file in the
     /// engine's <c>_gguf-cache</c>, about 5 GB). Every cache version of the model's variant is returned, so a stale one goes with it. Empty for a provider that
     /// converts nothing, and for a model not yet converted.</summary>
-    public static IReadOnlyList<string> GetConvertedWeightFiles(string providerId, string modelId)
-        => !string.IsNullOrEmpty(modelId) && _bindings.TryGetValue(providerId ?? "", out AudioEngineBinding binding) && binding.Service == AudioEngineService.Duplex
-            && _engineWeightRepos.TryGetValue(providerId, out string repo)
-            ? ConvertedWeightFiles(AudioModelCache.CacheRoot, repo, modelId)
-            : [];
+    public static IReadOnlyList<string> GetConvertedWeightFiles(string providerId, string modelId, string cacheRoot = null)
+        => (providerId, modelId) switch
+        {
+            ("haru_s2s", "q8") => ConvertedWeightFiles(cacheRoot ?? AudioModelCache.CacheRoot, _engineWeightRepos[providerId], "q8"),
+            ("fishaudio_drama3_tts", "native") => ConvertedWeightFiles(cacheRoot ?? AudioModelCache.CacheRoot, "fishaudio/drama-3", "native"),
+            ("fishaudio_drama3_tts", "q6") => ConvertedWeightFiles(cacheRoot ?? AudioModelCache.CacheRoot, "fishaudio/drama-3", "q6_k"),
+            ("fishaudio_drama3_tts", "int4") => ConvertedWeightFiles(cacheRoot ?? AudioModelCache.CacheRoot, "fishaudio/drama-3-int4", "native"),
+            _ => []
+        };
 
     /// <summary>The engine names a converted file <c>{repo with / as _}-{precision}-v{version}.gguf</c> under <c>{cache}/tts/_gguf-cache</c>, where the precision is
     /// the variant's full name (<c>q8</c> is written <c>q8_0</c>), so the variant is matched as a prefix of it.</summary>
@@ -1141,7 +1151,15 @@ public static class AudioEngineBridge
         }
         try
         {
-            return [.. Directory.EnumerateFiles(directory, $"{repo.Replace('/', '_')}-{modelId.ToLowerInvariant()}*-v*.gguf")];
+            string prefix = $"{repo.Replace('/', '_')}-{modelId.ToLowerInvariant()}";
+            // Haru has shipped both q8 and q8_0. Never claim other precisions or user-named exports.
+            return [.. Directory.EnumerateFiles(directory, $"{prefix}*-v*.gguf").Where(file =>
+            {
+                string stem = Path.GetFileNameWithoutExtension(file);
+                int split = stem.LastIndexOf("-v", StringComparison.Ordinal);
+                return split > 0 && int.TryParse(stem[(split + 2)..], out int version) && version > 0
+                    && (stem[..split] == prefix || (modelId == "q8" && stem[..split] == prefix + "_0"));
+            })];
         }
         catch (Exception ex)
         {

@@ -1188,8 +1188,8 @@ public class DynamicAudioBackend : AbstractT2IBackend
             }
             if (AudioEngineBridge.NeedsPrepare(providerId))
             {
-                await HartsyInstaller.TrackConversionAsync(providerId, modelId,
-                    () => AudioEngineBridge.PrepareAsync(providerId, modelId, onProgress, cancel));
+                await using IAsyncDisposable conversion = HartsyInstaller.TrackConversion(providerId, selected.Id);
+                await AudioEngineBridge.PrepareAsync(providerId, selected.Id, onProgress, cancel).ConfigureAwait(false);
             }
             await AudioWeights.Report(onProgress, $"Registering models for {definition.Name}...");
             AudioProviderMetadata meta = new()
