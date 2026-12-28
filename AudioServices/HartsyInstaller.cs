@@ -619,6 +619,16 @@ public static class HartsyInstaller
     /// instead of requiring a second copy stamped with stand-in metadata.</summary>
     internal static string NativeCheckpoint(string root, string providerId, string modelId, CardManifest manifest)
     {
+        if (providerId == "deformer_fx")
+        {
+            AudioWeightsRegistry.DownloadSpec[] specs = AudioWeightsRegistry.SpecsFor(providerId, modelId);
+            if (specs.Length != 1 || manifest.Companions.Count != 0 || manifest.Main.Sha256 != specs[0].Sha256
+                || manifest.Main.Size != specs[0].Bytes)
+            {
+                throw new InvalidDataException("Unexpected DeFormer checkpoint.");
+            }
+            return LocalPath(root, "fx/deformer/" + specs[0].FileName);
+        }
         if (providerId == "fishaudio_drama3_tts" && modelId == "int4")
         {
             if (manifest.Main.Sha256 != "f047330618b875ca80cfccee73f4d98bec4c2945145a2039f813c20f776cbba4")

@@ -26,12 +26,11 @@ public class HartsyRepacksTests
             string key = $"{provider.Id}/{model.Id}";
             bool hasCard = HartsyRepacks.CardFor(provider.Id, model.Id) is not null;
             bool pending = HartsyRepacks.PendingUpload.Contains(key);
-            bool localOnly = key is "deformer_fx/deformer_s" or "deformer_fx/deformer_m";
-            if (!hasCard && !pending && !localOnly)
+            if (!hasCard && !pending)
             {
                 uncovered.Add(key);
             }
-            if ((hasCard && pending) || (localOnly && (hasCard || pending)))
+            if (hasCard && pending)
             {
                 both.Add(key);
             }
