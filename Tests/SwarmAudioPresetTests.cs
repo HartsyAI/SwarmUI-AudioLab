@@ -54,6 +54,33 @@ public class SwarmAudioPresetTests
         }
     }
 
+    [Fact]
+    public void SharedWhisperArtifactsKeepTheirStreamingSelectorAndTranscriptionBudget()
+    {
+        AudioProviderDefinition provider = WhisperStreamingProvider.Instance.GetProvider();
+        AudioEngineBinding binding = new(AudioEngineBridge.EngineIdFor(provider.Id), AudioEngineService.Transcribe, true);
+        AudioEngineBridge.ConfigureResidency(false, 2048, 256);
+        try
+        {
+            Assert.NotEmpty(provider.Models);
+            foreach (AudioModelDefinition model in provider.Models)
+            {
+                Dictionary<string, object> args = DynamicAudioBackend.BuildEngineArgs(new T2IParamInput(null), provider, model);
+                args["audio_data"] = "AQ==";
+                AudioEngineBridge.PreparedTranscription prepared = AudioEngineBridge.PrepareTranscription(
+                    AudioEngineBridge.BuildSpec(provider.Id, binding, args), args);
+                Assert.Equal($"whisperstreaming:{model.Id}", prepared.Spec.Requested);
+                Assert.Equal("2048MiB", prepared.Request.Memory.VramLimit);
+                Assert.Equal("256MiB", prepared.Request.Memory.VramReserve);
+                Assert.False(prepared.Pin);
+            }
+        }
+        finally
+        {
+            AudioEngineBridge.ConfigureResidency(false, 0, 0);
+        }
+    }
+
     [Theory]
     [InlineData("en_US-joe-medium", null, "en_US-joe-medium")]
     [InlineData("en_US-ljspeech-medium", null, "en_US-ljspeech-medium")]
@@ -75,6 +102,9 @@ public class SwarmAudioPresetTests
         Assert.Equal(expected, request.Voice);
         Assert.Equal(1.5, request.Speed);
         Assert.Equal(selected, args["__model_id"]);
+        AudioEngineBinding binding = new(AudioEngineBridge.EngineIdFor(provider.Id), AudioEngineService.Speech, true);
+        Assert.Equal(expected, AudioEngineBridge.SpeechPinSpec(
+            AudioEngineBridge.BuildSpec(provider.Id, binding, args), request.Voice).Variant);
     }
 
     [Fact]
