@@ -208,9 +208,11 @@ public sealed class HartsyDownloadTests : IDisposable
         foreach (string file in new[] { "config.json", "tokenizer.json", "codec.pth" })
         {
             Assert.Contains(file, HartsyRepacks.LocalRequirement("fishaudio_drama3_tts", _root, "native"));
+            Assert.Contains(file, HartsyRepacks.LocalRequirement("fishaudio_drama3_tts", _root, "q6"));
             File.WriteAllText(Path.Combine(folder, file), "fixture");
         }
         Assert.Null(HartsyRepacks.LocalRequirement("fishaudio_drama3_tts", _root, "native"));
+        Assert.Null(HartsyRepacks.LocalRequirement("fishaudio_drama3_tts", _root, "q6"));
     }
 
     [Fact]

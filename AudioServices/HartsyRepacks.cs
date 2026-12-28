@@ -14,6 +14,8 @@ namespace Hartsy.Extensions.AudioLab.AudioServices;
 /// riding on another family's checkpoint) name the card of the weights they load.</para></summary>
 public static class HartsyRepacks
 {
+    private const string DramaNativeCard = "3cb2d926-716e-4823-baa8-750dd50487da";
+
     /// <summary>Hartsy's site root.</summary>
     public const string SiteUrl = "https://hartsy.ai";
 
@@ -95,7 +97,8 @@ public static class HartsyRepacks
         },
         ["fishaudio_drama3_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["native"] = "3cb2d926-716e-4823-baa8-750dd50487da", // Fish Audio Drama 3 FP8
+            ["native"] = DramaNativeCard,
+            ["q6"] = DramaNativeCard, // Fish Audio Drama 3 FP8
             ["int4"] = "43119344-16ba-47cb-99e1-140e2f3bfafb", // Fish Audio Drama 3 INT4
         },
         ["fishaudio_tts"] = new(StringComparer.OrdinalIgnoreCase)
@@ -324,7 +327,7 @@ public static class HartsyRepacks
         {
             ("kokoro_tts", _) => ["misaki_us_gold.json", "misaki_us_silver.json", "cmudict.dict"],
             ("fishspeech_tts", "fish-speech-1.4") => ["tts/fishaudio--fish-speech-1.4/tokenizer.json"],
-            ("fishaudio_drama3_tts", "native") => ["tts/fishaudio--drama-3/config.json",
+            ("fishaudio_drama3_tts", "native" or "q6") => ["tts/fishaudio--drama-3/config.json",
                 "tts/fishaudio--drama-3/tokenizer.json", "tts/fishaudio--drama-3/codec.pth"],
             ("fishaudio_drama3_tts", "int4") => ["tts/fishaudio--drama-3-int4/config.json",
                 "tts/fishaudio--drama-3-int4/tokenizer.json", "tts/fishaudio--s2-pro/codec.pth"],

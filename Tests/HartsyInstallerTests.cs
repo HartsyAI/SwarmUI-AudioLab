@@ -414,6 +414,44 @@ public class HartsyInstallerTests
         Assert.Null(HartsyInstaller.TranslateShardIndex(JObject.Parse("{}"), names));
     }
 
+    [Theory]
+    [InlineData("native", "q6", "fishaudio_drama-3-q6_k")]
+    [InlineData("q6", "native", "fishaudio_drama-3-native")]
+    [InlineData("int4", "int4", "fishaudio_drama-3-int4-native")]
+    public async Task DramaCache_OnlyReclaimsNewConversionsForTheInstalledCheckpoint(string installed, string selected, string cacheName)
+    {
+        const string provider = "fishaudio_drama3_tts";
+        string root = Directory.CreateTempSubdirectory("audiolab-drama-").FullName;
+        string previous = AudioConfiguration.ModelRoot;
+        try
+        {
+            AudioConfiguration.ModelRoot = root;
+            Assert.Null(HartsyInstaller.TrackConversion(provider, selected));
+            string cache = Directory.CreateDirectory(Path.Combine(root, "tts", "_gguf-cache")).FullName;
+            string generated = Path.Combine(cache, $"{cacheName}-v2.gguf");
+            string existing = Path.Combine(cache, $"{cacheName}-v1.gguf");
+            string unrelated = Path.Combine(cache, $"{cacheName}-export-v2.gguf");
+            string checkpoint = Path.Combine(root, "input.safetensors");
+            File.WriteAllText(existing, "existing");
+            File.WriteAllText(checkpoint, "fixture");
+            HartsyInstaller.WriteRecord(root, provider, installed, "card", [checkpoint]);
+            await using (HartsyInstaller.TrackConversion(provider, selected))
+            {
+                File.WriteAllText(generated, "new");
+                File.WriteAllText(unrelated, "other");
+            }
+            Assert.True(HartsyInstaller.RemoveInstall(provider, installed));
+            Assert.False(File.Exists(generated));
+            Assert.True(File.Exists(existing));
+            Assert.True(File.Exists(unrelated));
+        }
+        finally
+        {
+            AudioConfiguration.ModelRoot = previous;
+            Directory.Delete(root, true);
+        }
+    }
+
     [Fact]
     public void HaruRemoval_ReclaimsGeneratedWeightsAfterRepairAndKeepsOtherFiles()
     {

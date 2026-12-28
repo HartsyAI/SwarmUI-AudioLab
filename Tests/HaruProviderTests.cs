@@ -205,7 +205,7 @@ public class HaruProviderTests
             // The engine writes the precision's full name (q8 is q8_0); a live Swarm run found the file named that way.
             Assert.Equal(["higurashi-ai_Haru-4B-q8-v3.gguf", "higurashi-ai_Haru-4B-q8_0-v1.gguf", "higurashi-ai_Haru-4B-q8_0-v2.gguf"], found);
             Assert.Empty(AudioEngineBridge.ConvertedWeightFiles(Path.Combine(root, "missing"), "higurashi-ai/Haru-4B", "q8"));
-            // Only a duplex provider that converts its weights has any; nothing else's files are ever named.
+            // Providers without a known conversion have no cache entries.
             Assert.Empty(AudioEngineBridge.GetConvertedWeightFiles("kokoro_tts", "default"));
             Assert.Empty(AudioEngineBridge.GetConvertedWeightFiles("haru_s2s", ""));
         }

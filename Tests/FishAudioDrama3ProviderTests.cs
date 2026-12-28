@@ -24,7 +24,14 @@ public class FishAudioDrama3ProviderTests
         // The shared sampling params would replace the model's own defaults on every take.
         Assert.DoesNotContain("tts_sampling", def.FeatureFlags, StringComparer.OrdinalIgnoreCase);
         // Each id reaches the engine as fishaudio-drama3:{id}, which accepts only build and precision tokens.
-        Assert.Equal(new[] { "native", "int4" }, def.Models.Select(m => m.Id).ToArray());
+        Assert.Equal(new[] { "native", "q6", "int4" }, def.Models.Select(m => m.Id).ToArray());
+        AudioModelDefinition q6 = def.Models.Single(m => m.Id == "q6");
+        AudioEngineBinding binding = new(AudioEngineBridge.EngineIdFor(def.Id), AudioEngineService.Speech, true);
+        Assert.Equal("fishaudio-drama3:q6", AudioEngineBridge.BuildSpec(def.Id, binding,
+            new Dictionary<string, object> { ["__model_id"] = q6.Id }).Requested);
+        Assert.Equal("fishaudio_drama3_tts/native", q6.BackedByArtifact);
+        Assert.Equal(def.Models.Single(m => m.Id == "native").CacheRepo, q6.CacheRepo);
+        Assert.Equal(HartsyRepacks.CardFor(def.Id, "native"), HartsyRepacks.CardFor(def.Id, "q6"));
         Assert.Equal("fishaudio/drama-3-int4", def.Models.Single(m => m.Id == "int4").CacheRepo);
     }
 
