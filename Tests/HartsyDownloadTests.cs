@@ -237,6 +237,8 @@ public sealed class HartsyDownloadTests : IDisposable
         Assert.Null(HartsyRepacks.InstallIssue("auk_tts", "base"));
         Assert.Null(HartsyRepacks.InstallIssue("auk_tts", "flash"));
         Assert.Null(HartsyRepacks.InstallIssue("controlfoley_sfx", "large-44k"));
+        Assert.Null(HartsyRepacks.InstallIssue("deformer_fx", "deformer_s"));
+        Assert.Null(HartsyRepacks.InstallIssue("deformer_fx", "deformer_m"));
         Assert.Null(HartsyRepacks.InstallIssue("fishaudio_drama3_tts", "native"));
         Assert.Null(HartsyRepacks.InstallIssue("fishaudio_drama3_tts", "int4"));
         Assert.Null(HartsyRepacks.InstallIssue("fishaudio_tts", "s2-pro"));

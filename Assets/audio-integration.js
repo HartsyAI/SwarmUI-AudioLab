@@ -509,10 +509,6 @@ function audioLabBuildEngineCard(engine) {
         note.style.cssText = 'color:var(--text-soft);font-size:0.8em;margin-right:auto';
         note.innerText = engine.unavailable_note || translate('Not available yet');
         footer.appendChild(note);
-    } else if (engine.local_only) {
-        const note = document.createElement('span');
-        note.textContent = engine.models?.[0]?.install_issue || translate('Local checkpoints only');
-        footer.appendChild(note);
     } else if (engine.installed) {
 
         // Checkpoint engines can hold several variants, so let the user add or remove individual models.

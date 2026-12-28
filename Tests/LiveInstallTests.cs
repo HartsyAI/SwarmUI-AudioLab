@@ -57,6 +57,38 @@ public class LiveInstallTests
         Assert.True(errors.IsEmpty,string.Join("\n",errors));
     }
 
+    /// <summary>Install both siblings from scratch, open the downloaded files, then remove them independently.</summary>
+    [LiveFact]
+    public async Task LiveInstallDeFormer()
+    {
+        using Network network = new();
+        string parent = Directory.CreateTempSubdirectory("audiolab-deformer-").FullName;
+        string root = Path.Combine(parent, "audio");
+        AudioConfiguration.ModelRoot = root;
+        KnobStore.Set(EngineKnobs.ModelsRoot, parent);
+        AudioEngineBridge.RequestDevice("cpu");
+        AudioProviderDefinition provider = AudioProviderRegistry.GetById("deformer_fx");
+        foreach (AudioModelDefinition model in provider.Models)
+        {
+            HartsyInstallResult result = await HartsyInstaller.InstallAsync(provider, model.Id, null, null, CancellationToken.None);
+            Assert.True(result.Status == HartsyInstallStatus.Installed, result.Message);
+            Assert.True(HartsyInstaller.Complete(root, provider.Id, model.Id));
+            AudioWeightsRegistry.DownloadSpec spec = Assert.Single(AudioWeightsRegistry.SpecsFor(provider.Id, model.Id));
+            string path = AudioWeights.FindPlacedFile(provider, spec);
+            Assert.NotNull(path);
+            using HartsyInference.Audio.Pipelines.DeFormerPipeline pipeline = new(path, model.Id);
+        }
+        Assert.Contains("hartsy.ai", network.Hosts);
+        Assert.All(network.Hosts, host => Assert.True(host is "hartsy.ai" or "storage.hartsy.ai", host));
+        Assert.Equal(2, Directory.EnumerateFiles(root, "*.safetensors", SearchOption.AllDirectories).Count());
+        Assert.True(HartsyInstaller.RemoveInstall(provider.Id, "deformer_s"));
+        Assert.False(AudioEngineBridge.WeightsPresent(provider.Id, "deformer_s"));
+        Assert.True(HartsyInstaller.Complete(root, provider.Id, "deformer_m"));
+        Assert.True(HartsyInstaller.RemoveInstall(provider.Id, "deformer_m"));
+        Assert.Empty(Directory.EnumerateFiles(root, "*.safetensors", SearchOption.AllDirectories));
+        Directory.Delete(parent, recursive: true);
+    }
+
     [LiveFact]
     public async Task LiveInstall()
     {

@@ -137,24 +137,7 @@ public static class AudioArtifactIndex
             bool selected = false;
             foreach ((AudioProviderDefinition provider, AudioModelDefinition row) in ResolveCatalogRows(providers, providerId, modelId))
             {
-                // Core treats .pt as a legacy format and skips sidecar class resolution. Restrict the
-                // fallback to the audio catalog without enabling .pt as a native format process-wide.
-                if (provider.Id == "deformer_fx")
-                {
-                    string file = AudioEngineBridge.FindEnginePrimaryFile(provider.Id, row.Id);
-                    StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-                    if (file is null || !Path.GetFullPath(file).Equals(Path.GetFullPath(model.RawFilePath), comparison)
-                        || !meta.TryGetValue("modelspec.architecture", out string architecture) || architecture != provider.ModelClassId)
-                    {
-                        continue;
-                    }
-                    T2IModel entry = AudioModelFactory.Create(row, provider);
-                    model.ModelClass = entry.ModelClass;
-                    model.Metadata ??= entry.Metadata;
-                    model.Title = entry.Title;
-                    model.Description = entry.Description;
-                }
-                else if (model.ModelClass is null && provider.Id == providerId && provider.FileBacked
+                if (model.ModelClass is null && provider.Id == providerId && provider.FileBacked
                     && meta.TryGetValue("modelspec.architecture", out string declared)
                     && !string.IsNullOrWhiteSpace(declared))
                 {

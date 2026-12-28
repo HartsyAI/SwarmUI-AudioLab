@@ -56,8 +56,9 @@ public static class AudioWeights
 
     public static string FindPlacedFile(AudioProviderDefinition provider, AudioWeightsRegistry.DownloadSpec spec)
     {
-        return FindPlacedFile(provider, spec.FileName)
+        string file = FindPlacedFile(provider, spec.FileName)
             ?? spec.AlsoSatisfiedBy.Select(name => FindPlacedFile(provider, name)).FirstOrDefault(path => path is not null);
+        return file is not null && spec.Bytes is long expected && WeightFileSize(file) != expected ? null : file;
     }
 
     /// <summary>A file under the provider's weights folder in any spelling of the folder's name. The engine places

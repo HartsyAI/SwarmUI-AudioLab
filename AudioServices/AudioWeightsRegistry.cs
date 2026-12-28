@@ -9,6 +9,9 @@ public static class AudioWeightsRegistry
 {
     public sealed record DownloadSpec(string FileName, string Sha256)
     {
+        /// <summary>Exact byte count for fixed exports, when known.</summary>
+        public long? Bytes { get; init; }
+
         public IReadOnlyList<string> AlsoSatisfiedBy { get; init; } = [];
     }
 
@@ -48,9 +51,19 @@ public static class AudioWeightsRegistry
     /// <summary>The primary checkpoint is first in each file set.</summary>
     private static readonly Dictionary<string, Dictionary<string, DownloadSpec[]>> _registry = new()
     {
+        ["deformer_fx"] = new()
+        {
+            ["deformer_s"] = [new("deformer_s.safetensors",
+                "5f714a325c6203063590fa7da1ca8a4fbf872c2c594c7abdf2fd4d68d9068855") { Bytes = 184081160 }],
+            ["deformer_m"] = [new("deformer_m.safetensors",
+                "90bcc58bb99b35badee981a64f4ead06ebdcf261f164adbf1733e3557a777be3") { Bytes = 609997256 }],
+        },
         ["yue_music"] = Music(AudioProviderRegistry.GetById("yue_music")),
         ["acestep_music"] = Music(AudioProviderRegistry.GetById("acestep_music")),
     };
+
+    /// <summary>Whether the provider takes its checkpoint names from this registry.</summary>
+    public static bool HasProvider(string providerId) => providerId is not null && _registry.ContainsKey(providerId);
 
     /// <summary>Every file needed to run a specific model (weights, sidecars). Empty when unregistered.</summary>
     public static DownloadSpec[] SpecsFor(string providerId, string modelId)
