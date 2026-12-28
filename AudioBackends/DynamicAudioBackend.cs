@@ -89,6 +89,18 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 "Aggressive (smaller chunks, half-precision caches)", "Maximum (every lever, changes output)"])]
         public string VramMode = "Auto";
 
+        [ConfigComment("GPU memory limit in MiB for the engine's batch transcription forecast. 0 keeps Auto.\nApplies to standalone speech and score transcription. A GPU runner without a verified forecast refuses the request. Does not limit CPU memory, live Voice sessions, speech generation or music requests, including covers. Turn off Keep Tts Stt Resident when setting a budget.")]
+        public int TranscriptionVramLimitMiB = 0;
+
+        [ConfigComment("Free GPU memory in MiB to leave at batch transcription admission for other jobs, such as image generation. 0 keeps Auto.\nApplies with or without a transcription limit. Turn off Keep Tts Stt Resident when setting a budget. The last audio backend started sets both values for the process.")]
+        public int TranscriptionVramReserveMiB = 0;
+
+        [ConfigComment("Unload the music model after each generation, score plan or score budget request. Off by default so the next request can reuse the model.\nTurn this on to leave more memory available between requests. The next use reloads the model. This applies across AudioLab and leaves live sessions and pinned speech models alone.")]
+        public bool UnloadMusicAfterRun = false;
+
+        [ConfigComment("Ask the engine to release the speech model after a TTS request or stream. Off by default for faster repeat requests.\nThis applies across AudioLab. Turn off Keep Tts Stt Resident before enabling it. It does not apply to duplex conversations or live Voice Agent sessions.")]
+        public bool UnloadTtsAfterRun = false;
+
         [ConfigComment("Free host RAM, in GB, below which loading a new audio model first unloads every other one.\n\nAudio runners accumulate: each holds its own multi-GB copy of its weights, and nothing evicts them until this floor is crossed. Left too low, a box that switches between speech, transcription and music gets OOM-killed by the kernel rather than slowed; observed at 21.8 GB resident on a 32 GB machine, and again at 11.5 GB with a desktop session sharing it.\n\n0 leaves the engine's own value: vram.audioEvictBelowGb from its settings file (~/.config/hartsyinference/settings.json), else 14 GB. A value here overrides that file. Raise it on a machine doing anything else; lower it only if you know the working set fits.\n\nThe floor is process-wide: with several audio backends, the last one to start sets it.")]
         public int EvictBelowGb = 0;
 
@@ -365,6 +377,19 @@ public class DynamicAudioBackend : AbstractT2IBackend
             Logs.Error($"[AudioLab] Audio backend device '{device}' is unusable: {ex.Message}");
             return false;
         }
+        try
+        {
+            AudioEngineBridge.ConfigureResidency(Settings?.KeepTtsSttResident ?? false,
+                Settings?.TranscriptionVramLimitMiB ?? 0, Settings?.TranscriptionVramReserveMiB ?? 0,
+                Settings?.UnloadMusicAfterRun ?? false, Settings?.UnloadTtsAfterRun ?? false);
+        }
+        catch (ArgumentException ex)
+        {
+            Status = BackendStatus.ERRORED;
+            AddLoadStatus(ex.Message);
+            Logs.Error($"[AudioLab] Invalid audio memory settings. {ex.Message}");
+            return false;
+        }
         string inUse = AudioEngineBridge.RequestDevice(device);
         if (inUse is not null)
         {
@@ -380,11 +405,6 @@ public class DynamicAudioBackend : AbstractT2IBackend
             AddLoadStatus($"Audio is already running in VRAM mode '{vramInUse}', so '{vramMode}' will not take effect until SwarmUI restarts.");
             Logs.Warning($"[AudioLab] Audio engine already built with VRAM mode '{vramInUse}', ignoring '{vramMode}'. Restart SwarmUI to change it.");
         }
-        // Unlike Device/VramMode above this isn't an engine-build-time choice — it only decides whether later
-        // TTS/STT calls open a residency pin — so it always takes effect, but it's still only read here (at
-        // backend Init, same restart-to-apply convention as every setting in this method) rather than watched
-        // for live changes.
-        AudioEngineBridge.RequestKeepResident(Settings?.KeepTtsSttResident ?? false);
         // The idle release policy applies to AudioLab's own engine.
         AudioEngineBridge.RequestIdleUnload(Settings?.UnloadIdleModelsAfterMinutes ?? AudioEngineBridge.DefaultIdleUnloadMinutes);
         return true;

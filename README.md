@@ -102,6 +102,8 @@ To run a large model such as MiniMax Music 3 across two NVIDIA cards, choose **S
 Pick the larger GPU as primary. The engine decides how many layers to place on each GPU. Stages that
 use one GPU run on the primary. Auto keeps its single-device behavior. For headless runs, set
 `AUDIOLAB_DEVICE=cuda:0,cuda:1` with the primary first. Restart SwarmUI after changing the device.
+Restarting an audio card with the same Auto setting reuses the device it selected on first use.
+Headless settings `AUDIOLAB_DEVICE` and `AUDIOLAB_VRAM_MODE` take precedence over card settings.
 
 The card's main setting is **Device**, listing every compute backend the engine supports on your machine with one
 entry per GPU. The list is built from the engine itself, so a backend it gains later appears here automatically:
@@ -129,11 +131,34 @@ effect):
 - **Evict Below Gb**: free host RAM, in GB, below which loading a new audio model unloads every other one. `0`
   leaves the engine's own value (`vram.audioEvictBelowGb` in `~/.config/hartsyinference/settings.json`, else
   14 GB); any other value overrides that file.
+- **Transcription VRAM limit and reserve** apply to standalone batch transcription, including direct API calls,
+  alignment and score transcription. Both default to `0` (Auto). For example, a reserve of `2048` MiB asks the engine
+  to leave 2 GiB free at admission for other jobs. A limit of `4096` MiB caps the engine's model forecast at
+  4 GiB. This checks known allocations at admission. Runtime peaks can still exceed the forecast.
+  The last valid audio backend configuration sets these values for the process. If the first configuration
+  fails validation, direct transcription requests also fail until you apply valid settings. Later invalid
+  changes leave the previous settings in effect. Disable **Keep Tts Stt Resident** before setting a budget,
+  because a transcriber lease cannot enforce a per-request budget. GPU runners without the required forecast
+  or telemetry refuse the budgeted request, including SheetSage2 score transcription. CPU execution, live Voice
+  sessions, speech synthesis and music requests (including covers) have no new limits.
+- **Unload Music After Run** asks the engine to release the music model after generation, score planning
+  or a score budget check. Leave it off for faster repeat requests. Turn it on to free memory between
+  requests when sharing a GPU with image generation. This setting applies across AudioLab and leaves
+  pinned speech models and live sessions alone.
+- **Unload Tts After Run** asks the engine to release the speech model when a buffered TTS request
+  or a speech stream ends. Leave it off for faster repeat requests. Turn it on to make more memory
+  available between requests. The next use may reload the model. Turn off **Keep Tts Stt Resident**
+  first. A conflict on the first configuration blocks direct TTS requests until you apply valid settings.
+  The last valid backend configuration applies across AudioLab. Duplex conversations and live Voice
+  Agent sessions have separate lifetimes.
 - **Keep Tts Stt Resident**: keep the last-used TTS model and the last-used STT model resident instead of
   letting the Evict Below Gb sweep unload whichever one isn't about to run. Off by default: without it, switching
   back and forth between a TTS and an STT model under low free RAM reloads one of them from disk on every switch,
   since the sweep still evicts the idle one even while protecting the one about to run. On, both stay warm as
-  long as the box has room for both. This trades some RAM/VRAM headroom for that warm-switch latency, and uses
+  long as the box has room for both. AudioLab replaces the corresponding pin after successful batch
+  transcription, buffered synthesis or a completed speech stream. A refused or interrupted request
+  leaves the previous pin in place.
+  This trades some RAM/VRAM headroom for that warm-switch latency, and uses
   the engine's `OpenSynthesizerAsync`/`OpenTranscriberAsync` leases rather than a coarser unload-everything step.
 - **Unload Idle Models After Minutes**: `3` by default; `0` (or any negative value) turns it off, and the most it
   takes is `43200` (30 days). After this many minutes with no audio request, AudioLab releases its resident models
