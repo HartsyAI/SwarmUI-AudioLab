@@ -544,11 +544,7 @@ function audioLabBuildEngineCard(engine) {
 
 /** Describe the file and runtime separately. A CPU-only entry has no VRAM estimate. */
 function audioLabModelDetails(model) {
-    let memory = model.estimated_vram;
-    if (memory && !memory.startsWith('CPU')) {
-        memory = 'VRAM ' + memory;
-    }
-    return [model.estimated_size, memory, model.license].filter(Boolean).join(' | ');
+    return [model.audio_details, model.license].filter(Boolean).join(' | ');
 }
 
 function audioLabShowInstallModal(engine) {
@@ -998,3 +994,28 @@ backendsRevisedCallbacks.push(() => {
         }
     }
 });
+
+/** Use Swarm's already escaped usage line for audio metadata, including on hosts that show image dimensions. */
+function audioLabDescribeModel(result, model) {
+    let data = model.data;
+    if (!data?.name?.startsWith('Audio Models/') || !data.tags?.includes('audiolab') || !data.usage_hint) {
+        return;
+    }
+    let emptySize = safeHtmlOnly('0x0');
+    result.className = (result.className || '') + ' audiolab-model-card';
+    result.description = result.description.replace('<b>Resolution:</b> <span>' + emptySize + '</span><br>', '')
+        .replace('<b>Usage Hint:</b>', '<b>Audio:</b>');
+    if (data.license) {
+        result.description = result.description.trimEnd().replace(/(<br>)+$/, '') + '<br><b>License:</b> ' + escapeHtml(data.license);
+    }
+    result.searchable = result.searchable.replace('Resolution: 0x0, ', '');
+}
+
+if (typeof sessionReadyCallbacks != 'undefined') {
+    sessionReadyCallbacks.push(() => {
+        let callbacks = typeof sdModelBrowser == 'undefined' ? null : sdModelBrowser?.modelDescribeCallbacks;
+        if (callbacks && !callbacks.includes(audioLabDescribeModel)) {
+            callbacks.push(audioLabDescribeModel);
+        }
+    });
+}

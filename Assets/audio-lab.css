@@ -458,3 +458,22 @@
 .audiolab-install a {
     margin-right: 1rem;
 }
+
+/* Core clips card text until focused. Make long descriptions and license terms reachable on touch too. */
+.audiolab-model-card.model-block {
+    height: 14rem;
+}
+.audiolab-model-card.model-block-small {
+    height: 12rem;
+}
+.audiolab-model-card.model-block-big {
+    height: 16rem;
+}
+.audiolab-model-card .model-descblock {
+    box-sizing: border-box;
+    height: 100%;
+    padding-block: 0.4rem;
+    line-height: 1.35;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}

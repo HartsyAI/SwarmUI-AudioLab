@@ -35,16 +35,14 @@ public sealed class MiniMaxMusic3Provider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        Make("base", "MiniMax-Music3", null,
-            "8B autoregressive + 2.4B flow-matching, 44.1 kHz stereo, songs to six minutes. Full checkpoint "
-            + "precision. This is the parity baseline and wants a 24GB card.", "~28.5GB", "~22GB"),
-        Make("q8", "MiniMax-Music3 Q8 (recommended)", "q8_0",
-            "8B autoregressive + 2.4B flow-matching, 44.1 kHz stereo. Q8 language model, BF16 transformer, F16 KV "
-            + "cache. Converted once to a local cache on first use.",
+        Make("base", "MiniMax Music 3 (Base)", null,
+            "Songs up to six minutes. The BF16 language model and FP32 transformer together exceed 24 GB. "
+            + "Tested across two GPUs.", "~28.5GB", "24 + 12 GB tested"),
+        Make("q8", "MiniMax Music 3 Q8 (recommended)", "q8_0",
+            "Shares the base download. Builds a Q8 language model cache on first use and runs the transformer in BF16.",
             "~28.5GB download / ~8GB cache", "~12GB", "minimax_music3/base"),
-        Make("q4", "MiniMax-Music3 Q4 (smallest)", "q4_k",
-            "8B autoregressive + 2.4B flow-matching, 44.1 kHz stereo. Q4 language model, smallest cache with "
-            + "some quality loss. Converted once to a local cache on first use.",
+        Make("q4", "MiniMax Music 3 Q4 (smallest)", "q4_k",
+            "Shares the base download. Builds the smallest local cache on first use. Q4 can reduce quality.",
             "~28.5GB download / ~5GB cache", "~10GB", "minimax_music3/base"),
     ];
 

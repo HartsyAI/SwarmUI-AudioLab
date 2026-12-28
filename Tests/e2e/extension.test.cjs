@@ -606,8 +606,8 @@ test('Install uses the selected Hartsy model and exposes local-only, repair and 
             opened({readyState: 1, addEventListener() {}, send: msg => { window.cancelled = msg; }});
         };
         audioLabShowInstallModal({id: 'whisper_stt', name: 'Whisper', available: true, models: [
-            {id: 'tiny', name: 'Tiny', description: 'Compact model', estimated_vram: 'CPU only', hartsy_url: 'https://hartsy.ai/card', source_url: 'https://other.invalid'},
-            {id: 'base', name: 'Base', managed: true, description: 'Shared with streaming', license: 'Apache 2.0', estimated_size: '~292MB', estimated_vram: '~1GB'},
+            {id: 'tiny', name: 'Tiny', description: 'Compact model', audio_details: '16 kHz mono to text | FP32 | CPU only', hartsy_url: 'https://hartsy.ai/card', source_url: 'https://other.invalid'},
+            {id: 'base', name: 'Base', managed: true, description: 'Shared with streaming', license: 'Apache 2.0', audio_details: '16 kHz mono to text | FP32 | ~292MB download | VRAM ~1GB'},
             {id: 'large', name: 'Large', install_issue: 'Local only', source_url: 'https://other.invalid'},
             {id: 'local', name: 'Manual', installed: true}
         ]});
@@ -617,7 +617,7 @@ test('Install uses the selected Hartsy model and exposes local-only, repair and 
     assert.equal(await modal.locator('tr[data-model-id="large"] button').count(), 0);
     assert.equal(await modal.locator('tr[data-model-id="local"] button').count(), 0);
     let incomplete = modal.locator('tr[data-model-id="base"]');
-    assert.match(await incomplete.innerText(), /~292MB \| VRAM ~1GB \| Apache 2\.0/);
+    assert.match(await incomplete.innerText(), /16 kHz mono to text \| FP32 \| ~292MB download \| VRAM ~1GB \| Apache 2\.0/);
     assert.match(await incomplete.innerText(), /Shared with streaming/);
     assert.doesNotMatch(await incomplete.innerText(), /Compact model/);
     let tiny = modal.locator('tr[data-model-id="tiny"]');
@@ -641,4 +641,32 @@ test('Install uses the selected Hartsy model and exposes local-only, repair and 
     assert.deepEqual(await page.evaluate(() => window.install),
         {route: 'AudioLabInstallEngine', args: { provider_id: 'controlfoley_sfx', model_id: 'large-44k', conditioning: 'reference' }});
     assert.deepEqual(errors, []);
+});
+
+test('Swarm card callback replaces empty image dimensions only for AudioLab', async t => {
+    let server = createFixture();
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    let browser = await chromium.launch();
+    t.after(() => browser.close());
+    let page = await browser.newPage();
+    await page.goto('http://127.0.0.1:' + server.address().port);
+    let result = await page.evaluate(() => {
+        window.sdModelBrowser = { modelDescribeCallbacks: [] };
+        window.safeHtmlOnly = value => '<div class="safe-html-only">' + value + '</div>';
+        window.escapeHtml = value => value.replaceAll('<', '&lt;');
+        sessionReadyCallbacks.forEach(fn => fn());
+        let original = { description: '<b>Resolution:</b> <span><div class="safe-html-only">0x0</div></span><br><b>Usage Hint:</b> <span>44.1 kHz stereo &amp; Q8</span><br>',
+            searchable: 'Resolution: 0x0, Author: MiniMax' };
+        let audio = { ...original }, other = { ...original };
+        let data = { name: 'Audio Models/MiniMaxMusic3/q8', tags: ['audiolab'], license: 'MIT <test>', usage_hint: '44.1 kHz stereo & Q8' };
+        for (let fn of sdModelBrowser.modelDescribeCallbacks) {
+            fn(audio, { data });
+            fn(other, { data: { ...data, name: 'Other/model' } });
+        }
+        return { audio, other, original };
+    });
+    assert.deepEqual(result.original, result.other);
+    assert.equal(result.audio.searchable, 'Author: MiniMax');
+    assert.equal(result.audio.description, '<b>Audio:</b> <span>44.1 kHz stereo &amp; Q8</span><br><b>License:</b> MIT &lt;test>');
 });

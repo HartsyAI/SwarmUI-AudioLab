@@ -71,6 +71,7 @@ public class AudioLab : Extension
         StyleSheetFiles.Add("Assets/audio-lab.css");
         // AudioWorklet loads this module on demand.
         OtherAssets.Add("Assets/audio-voice-worklet.js");
+        AudioCard.Register(this);
     }
 
     /// <summary>Main initialization — registers backend, T2I params, feature flags, and API endpoints.</summary>
