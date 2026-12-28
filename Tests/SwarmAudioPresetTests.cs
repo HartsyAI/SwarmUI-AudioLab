@@ -55,9 +55,12 @@ public class SwarmAudioPresetTests
     }
 
     [Theory]
-    [InlineData(null, "en_US-joe-medium")]
-    [InlineData("en_US-amy-medium", "en_US-amy-medium")]
-    public void PiperPresetUsesThePackagedVoiceUnlessOverridden(string voice, string expected)
+    [InlineData("en_US-joe-medium", null, "en_US-joe-medium")]
+    [InlineData("en_US-ljspeech-medium", null, "en_US-ljspeech-medium")]
+    [InlineData("en_US-ljspeech-medium", "default", "en_US-ljspeech-medium")]
+    [InlineData("en_US-joe-medium", "en_US-ljspeech-medium", "en_US-ljspeech-medium")]
+    [InlineData("en_US-joe-medium", "en_US-amy-medium", "en_US-amy-medium")]
+    public void PiperPresetUsesThePackagedVoiceUnlessOverridden(string selected, string voice, string expected)
     {
         AudioProviderDefinition provider = PiperProvider.Instance.GetProvider();
         T2IParamInput input = new(null);
@@ -67,11 +70,11 @@ public class SwarmAudioPresetTests
             preset.ParamMap["pipervoice"] = voice;
         }
         preset.ApplyTo(input);
-        Dictionary<string, object> args = DynamicAudioBackend.BuildEngineArgs(input, provider, provider.Models.Single());
+        Dictionary<string, object> args = DynamicAudioBackend.BuildEngineArgs(input, provider, provider.Models.Single(m => m.Id == selected));
         SpeechRequest request = AudioEngineRequests.Speech(args);
         Assert.Equal(expected, request.Voice);
         Assert.Equal(1.5, request.Speed);
-        Assert.Equal("en_US-joe-medium", args["__model_id"]);
+        Assert.Equal(selected, args["__model_id"]);
     }
 
     [Fact]

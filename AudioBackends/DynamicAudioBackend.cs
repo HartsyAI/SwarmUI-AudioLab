@@ -1844,7 +1844,9 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 break;
 
             case "piper_tts":
-                args["voice"] = input.Get(AudioLabParams.PiperVoice, AudioConfiguration.DefaultPiperVoice);
+                string piperVoice = input.Get(AudioLabParams.PiperVoice, AudioConfiguration.DefaultVoice);
+                args["voice"] = piperVoice == AudioConfiguration.DefaultVoice
+                    ? modelDef?.Id ?? AudioConfiguration.DefaultPiperVoice : piperVoice;
                 args["speed"] = input.Get(AudioLabParams.PiperSpeed, 1.0);
                 break;
 

@@ -197,6 +197,7 @@ public static class HartsyRepacks
         ["piper_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {
             [AudioConfiguration.DefaultPiperVoice] = "48a4296b-bb30-4a69-ac23-4321af001460", // Joe medium
+            ["en_US-ljspeech-medium"] = "78491c04-542b-408f-bdb0-05cef8987c12", // LJ Speech medium
         },
         ["pockettts_tts"] = new(StringComparer.OrdinalIgnoreCase)
         {

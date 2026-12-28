@@ -30,17 +30,20 @@ public sealed class PiperProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new()
-        {
-            Id = AudioConfiguration.DefaultPiperVoice,
-            Name = "Piper Joe Medium",
-            Description = "US English narration on CPU at 22.05 kHz.",
-            CacheRepo = "rhasspy/piper-voices",
-            License = "MIT",
-            EstimatedSize = "~60 MB",
-            EstimatedVram = "CPU only"
-        }
+        Voice(AudioConfiguration.DefaultPiperVoice, "Joe"),
+        Voice("en_US-ljspeech-medium", "LJ Speech")
     ];
+
+    private static AudioModelDefinition Voice(string id, string speaker) => new()
+    {
+        Id = id,
+        Name = $"Piper {speaker} Medium",
+        Description = $"US English narration with the {speaker} voice on CPU at 22.05 kHz.",
+        CacheRepo = "rhasspy/piper-voices",
+        License = "MIT",
+        EstimatedSize = "~63 MB",
+        EstimatedVram = "CPU only"
+    };
 
     #endregion
 }
