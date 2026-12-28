@@ -43,12 +43,12 @@ public sealed class AceStepProvider : IAudioProviderSource
             ModelClassId = "acestep_music_turbo", ModelClassName = "ACE-Step Music Turbo" },
         new() { Id = "turbo-continuous", Name = "ACE-Step 1.5 Turbo Continuous", Description = "Turbo trained on the continuous noise schedule, 8 steps.", License = "MIT", EstimatedSize = "~6.3GB", EstimatedVram = "~6GB",
             ModelClassId = "acestep_music_turbo", ModelClassName = "ACE-Step Music Turbo" },
-        new() { Id = "sft", Name = "ACE-Step 1.5 SFT", Description = "SFT model with CFG (guidance ~7, 50 steps). Highest 2B quality; slower.", License = "MIT", EstimatedSize = "~6.3GB", EstimatedVram = "~6GB" },
-        new() { Id = "base", Name = "ACE-Step 1.5 Base", Description = "Pre-train base model with CFG (guidance ~7, 32 steps). Highest diversity.", License = "MIT", EstimatedSize = "~6.3GB", EstimatedVram = "~6GB" },
-        new() { Id = "xl-turbo", Name = "ACE-Step 1.5 XL Turbo", Description = "4B XL turbo (8 steps, no CFG). Highest turbo quality; ~10GB download, streams on <12GB VRAM (slower).", License = "MIT", EstimatedSize = "~11.5GB", EstimatedVram = "~12GB",
+        new() { Id = "sft", Name = "ACE-Step 1.5 SFT", Description = "SFT model with CFG (guidance ~7, 50 steps). Slower than Turbo.", License = "MIT", EstimatedSize = "~6.3GB", EstimatedVram = "~6GB" },
+        new() { Id = "base", Name = "ACE-Step 1.5 Base", Description = "Pre-train base model with CFG (guidance ~7, 32 steps). Use for style exploration or fine-tuning.", License = "MIT", EstimatedSize = "~6.3GB", EstimatedVram = "~6GB" },
+        new() { Id = "xl-turbo", Name = "ACE-Step 1.5 XL Turbo", Description = "4B XL turbo (8 steps, no CFG). Streaming on smaller GPUs can be slower.", License = "MIT", EstimatedSize = "~11.5GB", EstimatedVram = "~12GB",
             ModelClassId = "acestep_music_turbo", ModelClassName = "ACE-Step Music Turbo" },
-        new() { Id = "xl-sft", Name = "ACE-Step 1.5 XL SFT", Description = "4B XL SFT with CFG (guidance ~7, 50 steps). Best quality overall; very slow on <16GB VRAM.", License = "MIT", EstimatedSize = "~11.5GB", EstimatedVram = "~12GB" },
-        new() { Id = "xl-base", Name = "ACE-Step 1.5 XL Base", Description = "4B XL pre-train base with CFG (guidance ~7, 32 steps). Highest diversity; very slow on <16GB VRAM.", License = "MIT", EstimatedSize = "~11.5GB", EstimatedVram = "~12GB" },
+        new() { Id = "xl-sft", Name = "ACE-Step 1.5 XL SFT", Description = "4B XL SFT with CFG (guidance ~7, 50 steps). May run slowly below 16GB VRAM.", License = "MIT", EstimatedSize = "~11.5GB", EstimatedVram = "~12GB" },
+        new() { Id = "xl-base", Name = "ACE-Step 1.5 XL Base", Description = "4B XL pre-train base with CFG (guidance ~7, 32 steps). May run slowly below 16GB VRAM.", License = "MIT", EstimatedSize = "~11.5GB", EstimatedVram = "~12GB" },
     ];
 
     #endregion

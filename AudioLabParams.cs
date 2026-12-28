@@ -1213,7 +1213,7 @@ public static class AudioLabParams
 
         #region TTS — Qwen3-TTS
         Qwen3Language = T2IParamTypes.Register<string>(new("Qwen3 Language",
-            "Language for Qwen3-TTS synthesis.\n'Auto' lets the model detect automatically.",
+            "The current engine uses English conditioning for Base and ignores this selector for all modes.",
             "Auto",
             GetValues: _ => [
                 "Auto///Auto-detect",
@@ -1242,12 +1242,12 @@ public static class AudioLabParams
             OrderPriority: -4, Group: TTSGroup, FeatureFlag: "qwen3tts_speaker_params"));
 
         Qwen3Instruct = T2IParamTypes.Register<string>(new("Qwen3 Instruct",
-            "Natural language instruction for voice control.\nCustomVoice: describe emotion/style (e.g. 'Speak with excitement').\nVoiceDesign: describe the voice (e.g. 'A deep male voice with a British accent').\nIgnored for Base models.",
+            "Separate voice instructions are currently ignored by the AudioLab engine.",
             "",
             OrderPriority: -3, Group: TTSGroup, FeatureFlag: "qwen3tts_instruct_params"));
 
         Qwen3XVectorOnly = T2IParamTypes.Register<string>(new("Qwen3 X-Vector Only",
-            "Condition on the speaker vector alone instead of the full reference encoding.\nFaster, with less prosody transfer. Clone (Base) models only.",
+            "Base models always use the speaker embedding from the reference clip. This setting has no effect in the current engine.",
             "false",
             GetValues: _ => ["false///No", "true///Yes"],
             OrderPriority: -2, Group: TTSGroup, FeatureFlag: "qwen3tts_tts_params", IsAdvanced: true));
@@ -1299,7 +1299,7 @@ public static class AudioLabParams
 
         #region TTS — Spark-TTS
         SparkGender = T2IParamTypes.Register<string>(new("Spark Voice Gender",
-            "Voice gender for Spark-TTS voice CREATION.\nIgnored when a reference clip is supplied (that switches it to cloning).",
+            "Voice creation mode only. Spark does not support reference cloning in AudioLab.",
             "female",
             GetValues: _ => ["female///Female", "male///Male"],
             OrderPriority: -10, Group: TTSGroup, FeatureFlag: "sparktts_create_params"));
@@ -2015,7 +2015,7 @@ public static class AudioLabParams
 
         #region Clone — GPT-SoVITS
         ClonePromptText = T2IParamTypes.Register<string>(new("Clone Prompt Text",
-            "Transcript of the reference audio for GPT-SoVITS.\nImproves cloning accuracy when provided.",
+            "Transcript of the reference audio for GPT-SoVITS.\nRequired. Enter the exact words in the reference clip.",
             "",
             OrderPriority: -5, Group: CloneGroup, FeatureFlag: "gptsovits_clone_params"));
 

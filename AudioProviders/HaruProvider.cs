@@ -36,10 +36,10 @@ public sealed class HaruProvider : IAudioProviderSource
         {
             Id = "q8",
             Name = "Haru-4B (Q8)",
-            Description = "Listens and answers at once, one 133 ms frame at a time. A base model: no instructions or tools. Use headphones live.",
+            Description = "Full-duplex conversation from a recording or live microphone. The BF16 download converts to Q8 locally. Use headphones for live calls. No tools or instruction following.",
             CacheRepo = "higurashi-ai/Haru-4B",
             License = "Apache 2.0 (codec MIT: no voice impersonation)",
-            EstimatedSize = "~10.5GB",
+            EstimatedSize = "~10.6GB",
             EstimatedVram = "~8GB",
         },
     ];

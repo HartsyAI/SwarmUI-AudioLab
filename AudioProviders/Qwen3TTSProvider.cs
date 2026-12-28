@@ -34,7 +34,7 @@ public sealed class Qwen3TTSProvider : IAudioProviderSource
         {
             Id = "1.7B-Base",
             Name = "Qwen3-TTS 1.7B Base",
-            Description = "1.7B voice cloning model. Provide reference audio + transcript to clone any voice. 10 languages. Requires ~8GB VRAM.",
+            Description = "Clone a voice from at least three seconds of clean reference audio. AudioLab uses the speaker embedding with English conditioning. A transcript is unnecessary.",
             CacheRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
             License = "Apache 2.0",
             EstimatedSize = "~4.5GB",
@@ -47,7 +47,7 @@ public sealed class Qwen3TTSProvider : IAudioProviderSource
         {
             Id = "0.6B-Base",
             Name = "Qwen3-TTS 0.6B Base",
-            Description = "Lightweight 0.6B voice cloning model. Provide reference audio + transcript. 10 languages. Requires ~4GB VRAM.",
+            Description = "Clone a voice from at least three seconds of clean reference audio. AudioLab uses the speaker embedding with English conditioning. A transcript is unnecessary.",
             CacheRepo = "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
             License = "Apache 2.0",
             EstimatedSize = "~2.5GB",
@@ -60,7 +60,7 @@ public sealed class Qwen3TTSProvider : IAudioProviderSource
         {
             Id = "1.7B-CustomVoice",
             Name = "Qwen3-TTS 1.7B CustomVoice",
-            Description = "1.7B model with 9 premium speakers and natural language instruction control for emotion/style. 10 languages. Requires ~8GB VRAM.",
+            Description = "Preset speech. Verified speakers are Ryan, Serena, Ono_Anna and Sohee. Other selections fall back to the default speaker.",
             CacheRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
             License = "Apache 2.0",
             EstimatedSize = "~4.5GB",
@@ -73,7 +73,7 @@ public sealed class Qwen3TTSProvider : IAudioProviderSource
         {
             Id = "0.6B-CustomVoice",
             Name = "Qwen3-TTS 0.6B CustomVoice",
-            Description = "Lightweight 0.6B custom voice model with 9 premium speakers. 10 languages. Requires ~4GB VRAM.",
+            Description = "Preset speech. Verified speakers are Ryan, Serena, Ono_Anna and Sohee. Other selections fall back to the default speaker.",
             CacheRepo = "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
             License = "Apache 2.0",
             EstimatedSize = "~2.5GB",
@@ -86,7 +86,7 @@ public sealed class Qwen3TTSProvider : IAudioProviderSource
         {
             Id = "1.7B-VoiceDesign",
             Name = "Qwen3-TTS 1.7B VoiceDesign",
-            Description = "1.7B model that generates voices from natural language descriptions (e.g. 'A warm deep male voice with a British accent'). 10 languages. Requires ~8GB VRAM.",
+            Description = "Generate speech without a reference clip or preset speaker. AudioLab currently sends only the text to speak to this model. Separate style instructions have no effect.",
             CacheRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
             License = "Apache 2.0",
             EstimatedSize = "~4.5GB",

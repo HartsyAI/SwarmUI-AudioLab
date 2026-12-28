@@ -53,12 +53,12 @@ let audioLabModelFlags = {
     "neutts_tts": ["audiolab_tts", "tts_voice_ref"],
     "orpheus_tts": ["audiolab_tts", "orpheus_tts_params", "tts_sampling", "tts_streaming"],
     "piper_tts": ["audiolab_tts", "piper_tts_params", "tts_streaming"],
-    "pockettts_tts": ["audiolab_tts", "pockettts_tts_params", "tts_voice_ref"],
+    "pockettts_tts": ["audiolab_tts", "pockettts_tts_params"],
     "qwen3_tts": ["audiolab_tts", "qwen3tts_tts_params"],
     "qwen3_tts_clone": ["audiolab_tts", "qwen3tts_tts_params", "tts_voice_ref"],
     "qwen3_tts_custom": ["audiolab_tts", "qwen3tts_tts_params", "qwen3tts_speaker_params", "qwen3tts_instruct_params"],
     "qwen3_tts_design": ["audiolab_tts", "qwen3tts_tts_params", "qwen3tts_instruct_params"],
-    "sparktts_tts": ["audiolab_tts", "sparktts_create_params", "tts_voice_ref"],
+    "sparktts_tts": ["audiolab_tts", "sparktts_create_params"],
     "styletts2_tts": ["audiolab_tts", "styletts2_tts_params", "tts_voice_ref", "styletts2_clone_params"],
     "vibevoice_tts": ["audiolab_tts", "vibevoice_tts_params", "tts_voice_ref", "tts_streaming"],
     "zipvoice_tts": ["audiolab_tts", "zipvoice_tts_params", "tts_voice_ref"],
@@ -486,20 +486,19 @@ function audioLabBuildEngineCard(engine) {
     cardHeader.appendChild(nameSpan);
     card.appendChild(cardHeader);
 
-    const firstModel = engine.models && engine.models.length > 0 ? engine.models[0] : null;
-    if (firstModel) {
-        const meta = createDiv(null, 'audiolab-engine-meta');
-        const parts = [];
-        if (firstModel.estimated_vram) parts.push(firstModel.estimated_vram + ' VRAM');
-        if (firstModel.license) parts.push(firstModel.license);
-        if (firstModel.estimated_size) parts.push(firstModel.estimated_size);
-        meta.innerText = parts.join(' | ');
+    let models = engine.models || [];
+    if (models.length) {
+        let meta = createDiv(null, 'audiolab-engine-meta');
+        let desc = createDiv(null, 'audiolab-engine-desc');
+        if (models.length == 1) {
+            meta.innerText = audioLabModelDetails(models[0]);
+            desc.innerText = models[0].description || '';
+        }
+        else {
+            meta.innerText = translate('Models') + ' (' + models.length + ')';
+            desc.innerText = models.map(m => m.name).join(' · ');
+        }
         card.appendChild(meta);
-    }
-
-    if (firstModel && firstModel.description) {
-        const desc = createDiv(null, 'audiolab-engine-desc');
-        desc.innerText = firstModel.description;
         card.appendChild(desc);
     }
 
@@ -543,6 +542,15 @@ function audioLabBuildEngineCard(engine) {
     return card;
 }
 
+/** Describe the file and runtime separately. A CPU-only entry has no VRAM estimate. */
+function audioLabModelDetails(model) {
+    let memory = model.estimated_vram;
+    if (memory && !memory.startsWith('CPU')) {
+        memory = 'VRAM ' + memory;
+    }
+    return [model.estimated_size, memory, model.license].filter(Boolean).join(' | ');
+}
+
 function audioLabShowInstallModal(engine) {
     // Disabled engines have no install path; the card shouldn't offer one, but guard anyway so a stale
     // render can't open a modal whose buttons the server would refuse.
@@ -555,7 +563,6 @@ function audioLabShowInstallModal(engine) {
     if (existingModal) existingModal.remove();
 
     const models = engine.models || [];
-    const firstModel = models.length > 0 ? models[0] : {};
     const runtimeNoteHtml = `<p style="color:var(--text-soft);margin-top:0.5em">⚙ ${translate('Runs on the HartsyInference C# engine. Install or repair selected models from Hartsy.ai. Generation uses local files only.')}</p>`;
 
     let modelsListHtml = '';
@@ -565,15 +572,12 @@ function audioLabShowInstallModal(engine) {
             const sourceLink = modelUrl
                 ? `<a href="${escapeHtml(modelUrl)}" target="_blank" rel="noopener" style="font-size:0.85em">${escapeHtml(m.name)}</a>`
                 : escapeHtml(m.name);
-            const details = [];
-            if (m.estimated_size) details.push(m.estimated_size);
-            if (m.estimated_vram) details.push(m.estimated_vram + ' VRAM');
-            if (m.license) details.push(m.license);
+            let description = m.description ? `<div>${escapeHtml(m.description)}</div>` : '';
             const actionCells = `<td class="audiolab-model-status" data-model-status></td>
                    <td class="audiolab-model-action" style="text-align:right" data-model-action></td>`;
             return `<tr data-model-id="${escapeHtml(m.id)}">
                 <td style="padding:3px 8px 3px 0">${sourceLink}</td>
-                <td style="padding:3px 8px 3px 0;color:var(--text-soft);font-size:0.85em">${escapeHtml(details.join(' | '))}</td>
+                <td style="padding:3px 8px 3px 0;color:var(--text-soft);font-size:0.85em">${escapeHtml(audioLabModelDetails(m))}${description}</td>
                 ${actionCells}
             </tr>`;
         }).join('');
@@ -584,7 +588,6 @@ function audioLabShowInstallModal(engine) {
     const bodyHtml = `
         <div class="modal-body">
             <p><b>${escapeHtml(engine.name)}</b></p>
-            <p>${escapeHtml(firstModel.description || '')}</p>
             <p style="color:var(--text-soft);margin-top:0.5em">${heading}</p>
             ${modelsListHtml}
             ${runtimeNoteHtml}

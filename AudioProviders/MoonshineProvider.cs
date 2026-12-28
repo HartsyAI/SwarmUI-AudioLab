@@ -26,8 +26,8 @@ public sealed class MoonshineProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "base", Name = "Moonshine Base", Description = "Fast transcription, good accuracy", CacheRepo = "UsefulSensors/moonshine-base", License = "MIT", EstimatedSize = "~248MB", EstimatedVram = "~1GB (or CPU)", EngineConfig = new() { ["model_name"] = "moonshine/base" } },
-        new() { Id = "tiny", Name = "Moonshine Tiny", Description = "Fastest transcription, lighter accuracy, CPU-capable", CacheRepo = "UsefulSensors/moonshine-tiny", License = "MIT", EstimatedSize = "~110MB", EstimatedVram = "CPU only", EngineConfig = new() { ["model_name"] = "moonshine/tiny" } }
+        new() { Id = "base", Name = "Moonshine Base", Description = "English speech recognition for recordings. Runs on CPU or GPU.", CacheRepo = "UsefulSensors/moonshine-base", License = "MIT", EstimatedSize = "~248MB", EstimatedVram = "~1GB (or CPU)", EngineConfig = new() { ["model_name"] = "moonshine/base" } },
+        new() { Id = "tiny", Name = "Moonshine Tiny", Description = "Compact English speech recognition for recordings. Runs on CPU.", CacheRepo = "UsefulSensors/moonshine-tiny", License = "MIT", EstimatedSize = "~110MB", EstimatedVram = "CPU only", EngineConfig = new() { ["model_name"] = "moonshine/tiny" } }
     ];
 
     #endregion

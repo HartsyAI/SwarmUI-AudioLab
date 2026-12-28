@@ -70,6 +70,10 @@ public class HartsyRepacksTests
     public void WhisperStreaming_InstallsTheWhisperBaseCard_IntoWhispersFolder()
     {
         Assert.Equal(HartsyRepacks.CardFor("whisper_stt", "base"), HartsyRepacks.CardFor("whisperstreaming_stt", "base"));
+        AudioModelDefinition original = AudioProviderRegistry.GetById("whisper_stt").Models.Single(m => m.Id == "base");
+        AudioModelDefinition streaming = Assert.Single(AudioProviderRegistry.GetById("whisperstreaming_stt").Models);
+        Assert.Equal(original.License, streaming.License);
+        Assert.Equal(original.EstimatedSize, streaming.EstimatedSize);
         Assert.Equal("whisper_stt", HartsyRepacks.FolderOwner("whisperstreaming_stt"));
         Assert.Equal("kokoro_tts", HartsyRepacks.FolderOwner("kokoro_tts"));
     }

@@ -26,7 +26,7 @@ public sealed class RealtimeSTTProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "default", Name = "RealtimeSTT Default", Description = "Real-time streaming transcription with wake word detection", License = "MIT", EstimatedSize = "~1GB", EstimatedVram = "~2GB" }
+        new() { Id = "default", Name = "RealtimeSTT Default", Description = "Unavailable in AudioLab. Use Whisper Streaming for stabilized transcription." }
     ];
 
     #endregion

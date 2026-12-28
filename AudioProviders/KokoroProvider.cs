@@ -34,7 +34,7 @@ public sealed class KokoroProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "default", Name = "Kokoro Default", Description = "82M param model, 96x real-time on GPU, CPU-capable", CacheRepo = "hexgrad/Kokoro-82M", License = "Apache 2.0", EstimatedSize = "~372MB", EstimatedVram = "~1GB (or CPU)" }
+        new() { Id = "default", Name = "Kokoro Default", Description = "Compact 82M speech model with built-in voices. Runs on CPU or GPU without a reference clip.", CacheRepo = "hexgrad/Kokoro-82M", License = "Apache 2.0", EstimatedSize = "~372MB", EstimatedVram = "~1GB (or CPU)" }
     ];
 
     #endregion
