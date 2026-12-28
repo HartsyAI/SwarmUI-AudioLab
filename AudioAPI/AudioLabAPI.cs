@@ -623,17 +623,23 @@ public static class AudioLabAPI
                 args["__model_id"] = chosen.Id;
             }
             JObject result = await AudioEngineBridge.TranscribeScoreAsync(provider.Id, args, default);
-            if (input["unload_after"]?.Value<bool>() == true)
-            {
-                // The engine can only free all pipelines together. Leave them alone if another request needs them.
-                AudioEngineBridge.FreeMemory();
-            }
+            ReleaseAfterScore(input, result, AudioEngineBridge.IdleRelease);
             return result;
         }
         catch (Exception ex)
         {
             Logs.Error($"[AudioLab] Score transcription failed: {ex}");
             return AudioLab.CreateErrorResponse(ex.Message, "transcribe_failed");
+        }
+    }
+
+    /// <summary>A refused score request may never have loaded its model. The release affects every
+    /// idle audio pipeline, so only attempt it after a successful transcription.</summary>
+    internal static void ReleaseAfterScore(JObject input, JObject result, IdleModelReleaser idle)
+    {
+        if (result["success"]?.Value<bool>() == true && input["unload_after"]?.Value<bool>() == true)
+        {
+            AudioEngineBridge.FreeMemory(idle);
         }
     }
 

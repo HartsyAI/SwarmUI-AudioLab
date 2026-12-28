@@ -13,6 +13,7 @@ using HartsyInference.Core.Exceptions;
 using HartsyInference.Core.Memory.Vram;
 using HartsyInference.Engine;
 using HartsyInference.Engine.Dispatch;
+using HartsyInference.Engine.Planning.Memory;
 using HartsyInference.Engine.Requests;
 using HartsyInference.Engine.Services;
 
@@ -220,15 +221,18 @@ public static class AudioEngineBridge
                 if (_engine is null)
                 {
                     AlignModelsRoot();
-                    string device = ResolveDeviceLoudly(DeviceSelector());
-                    VramPolicy policy = VramPolicySelector();
+                    string selector = EffectiveSetting(_requestedDevice, Environment.GetEnvironmentVariable("AUDIOLAB_DEVICE"));
+                    string device = ResolveDeviceLoudly(selector);
+                    string mode = EffectiveSetting(_requestedVramMode, Environment.GetEnvironmentVariable("AUDIOLAB_VRAM_MODE"));
+                    VramPolicy policy = VramPolicySelector(mode);
                     PlacementConfig placement = SplitPlacement(device);
                     string primary = placement?.ShardDevices[0] ?? device;
                     _engine = new InferenceEngine(primary, new EngineOptions { VramPolicy = policy, Placement = placement });
                     _builtDevice = device;
-                    _builtVramMode = _requestedVramMode;
+                    _builtSelector = selector;
+                    _builtVramMode = mode;
                     Logs.Init($"[AudioLab] HartsyInference engine created for device '{device}' "
-                        + $"(backend: {_engine.BackendDescription}, VRAM mode: {_requestedVramMode ?? "Auto"}).");
+                        + $"(backend: {_engine.BackendDescription}, VRAM mode: {mode}).");
                 }
                 return _engine;
             }
@@ -325,6 +329,10 @@ public static class AudioEngineBridge
         }
         catch (OutOfVramException ex)
         {
+            if (ex.RetryCannotHelp && !cancel.IsCancellationRequested)
+            {
+                return AudioIo.Error($"AudioLab could not fit '{providerId}' in GPU memory. SwarmUI models were left in place. {ex.Message}");
+            }
             return cancel.IsCancellationRequested ? AudioIo.Cancelled() : AudioIo.Error(
                 $"AudioLab could not fit '{providerId}' in GPU memory. SwarmUI models were left in place. "
                 + $"Wait for memory to become available or choose a smaller audio model. {ex.Message}");
@@ -350,14 +358,13 @@ public static class AudioEngineBridge
             case AudioEngineService.Speech:
             {
                 await using IAsyncDisposable conversion = HartsyInstaller.TrackConversion(providerId, AudioIo.Str(args, "__model_id"));
-                await MaybeKeepResidentAsync(AudioEngineService.Speech, spec, cancel).ConfigureAwait(false);
-                return Audio(await Engine.Speech.SynthesizeAsync(spec, AudioEngineRequests.Speech(args), cancel).ConfigureAwait(false));
+                PreparedSpeech speech = await PrepareSpeechAsync(spec, args, cancel).ConfigureAwait(false);
+                return Audio(await speech.SynthesizeAsync(Engine.Speech, cancel).ConfigureAwait(false));
             }
             case AudioEngineService.Transcribe:
             {
-                await MaybeKeepResidentAsync(AudioEngineService.Transcribe, spec, cancel).ConfigureAwait(false);
-                TranscriptResult transcript = await Engine.Transcribe
-                    .RunAsync(spec, AudioEngineRequests.Transcribe(args), cancel).ConfigureAwait(false);
+                PreparedTranscription request = PrepareTranscription(spec, args);
+                TranscriptResult transcript = await request.RunAsync(Engine.Transcribe, cancel).ConfigureAwait(false);
                 return AudioIo.TranscriptionResult(transcript.Text, transcript.Language, transcript.Words, transcript.Duration);
             }
             case AudioEngineService.Music:
@@ -433,8 +440,9 @@ public static class AudioEngineBridge
             using IDisposable localOnly = DownloadPermission.LocalOnly();
             using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
             ModelSpec spec = BuildSpec(providerId, binding, args);
+            AudioRequest request = TranscriptionRequest(args);
             return AudioIo.ScoreTranscript(await Engine.Transcribe
-                .RunScoreAsync(spec, AudioEngineRequests.Transcribe(args), cancel).ConfigureAwait(false));
+                .RunScoreAsync(spec, request, cancel).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -547,8 +555,8 @@ public static class AudioEngineBridge
         using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
         await using IAsyncDisposable conversion = HartsyInstaller.TrackConversion(providerId, AudioIo.Str(args, "__model_id"));
         ModelSpec spec = BuildSpec(providerId, binding, args);
-        await MaybeKeepResidentAsync(AudioEngineService.Speech, spec, cancel).ConfigureAwait(false);
-        await foreach (AudioChunk chunk in Engine.Speech.SynthesizeStreamAsync(spec, AudioEngineRequests.Speech(args), onTurns, cancel).ConfigureAwait(false))
+        PreparedSpeech speech = await PrepareSpeechAsync(spec, args, cancel).ConfigureAwait(false);
+        await foreach (AudioChunk chunk in speech.StreamAsync(Engine.Speech, onTurns, cancel).ConfigureAwait(false))
         {
             yield return chunk;
         }
@@ -556,14 +564,15 @@ public static class AudioEngineBridge
 
     /// <summary>Builds the music request with its length capped at what the model can render, so a request past the limit is shortened
     /// here, with a note for the user, instead of reaching the engine's refusal. One place for generation, score planning and the
-    /// budget question; <paramref name="args"/> is left alone, because the out-of-memory retry runs the dispatch a second time.</summary>
+    /// budget question. These calls share the music retention policy. Standalone transcription budgets
+    /// do not apply to music requests, including covers.</summary>
     internal static MusicRequest LimitedMusicRequest(string providerId, AudioEngineBinding binding,
         IReadOnlyDictionary<string, object> args, out MusicDuration duration)
     {
         MusicRequest request = AudioEngineRequests.Music(args);
         string name = AudioProviderRegistry.GetById(providerId)?.Name ?? binding.EngineId;
         duration = MusicDurationLimit.Apply(binding.EngineId, name, request.Duration, MusicDurationLimit.CeilingFor(providerId));
-        return request with { Duration = duration.Seconds };
+        return request with { Duration = duration.Seconds, Memory = _residency.Music };
     }
 
     /// <summary>Builds the Engine model token for a request: <c>engineId</c> or <c>engineId:variant</c>, where the
@@ -826,10 +835,284 @@ public static class AudioEngineBridge
 
     #region Resident TTS/STT leases ("Keep selected TTS/STT resident")
 
-    /// <summary>Whether the backend setting asks AudioLab to keep the last-used TTS and STT models resident
-    /// through the engine's memory-pressure eviction, via <see cref="ISpeechService.OpenSynthesizerAsync"/> /
-    /// <see cref="ITranscribeService.OpenTranscriberAsync"/>. Off by default (see <see cref="RequestKeepResident"/>).</summary>
-    private static bool _keepResident;
+    // These settings apply to subsequent requests, including direct API calls. Publish one immutable
+    // snapshot so in-flight requests keep the settings they started with.
+    private static readonly ResidencySettings _residency = new();
+
+    internal sealed class ResidencySettings
+    {
+        private sealed record Snapshot(bool KeepResident, MemoryPolicy Transcription, MemoryPolicy Music, MemoryPolicy Speech,
+            bool Configured, string TranscriptionError, string SpeechError, string MusicError = null);
+        private volatile Snapshot _active = new(false, null, null, null, false, null, null);
+        private readonly object _gate = new();
+        private const string PinConflict = "Turn off Keep Tts Stt Resident or set both transcription VRAM settings to 0. A transcriber lease cannot enforce a per-request budget.";
+        private const string SpeechPinConflict = "Turn off Keep Tts Stt Resident or Unload Tts After Run. A pinned speech model cannot be unloaded after synthesis.";
+
+        internal bool KeepResident => _active.KeepResident;
+        internal MemoryPolicy Music
+        {
+            get
+            {
+                Snapshot active = _active;
+                if (active.MusicError is not null)
+                {
+                    throw new InvalidOperationException($"Cannot apply Unload Music After Run with invalid AudioLab settings. {active.MusicError}");
+                }
+                return active.Music;
+            }
+        }
+
+        // The residency semaphore protects the pin fields, but lease disposal must happen after
+        // releasing it. Track the whole operation so unload also waits for a discarded in-flight pin.
+        private int _speechPinChanges;
+        private TaskCompletionSource _speechPinsReady;
+
+        internal IDisposable BeginSpeechPinChange()
+        {
+            lock (_gate)
+            {
+                if (_speechPinChanges++ == 0)
+                {
+                    _speechPinsReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
+            }
+            return new SpeechPinChange(this);
+        }
+
+        private sealed class SpeechPinChange(ResidencySettings owner) : IDisposable
+        {
+            private int _ended;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _ended, 1) != 0) return;
+                lock (owner._gate)
+                {
+                    if (--owner._speechPinChanges == 0)
+                    {
+                        owner._speechPinsReady.SetResult();
+                        owner._speechPinsReady = null;
+                    }
+                }
+            }
+        }
+
+        internal AudioRequest TranscriptionRequest(IReadOnlyDictionary<string, object> args) => TranscriptionRequest(args, out _);
+
+        internal AudioRequest TranscriptionRequest(IReadOnlyDictionary<string, object> args, out bool pin)
+        {
+            Snapshot active = _active;
+            if (active.TranscriptionError is not null)
+            {
+                throw new InvalidOperationException($"Invalid AudioLab transcription memory settings. {active.TranscriptionError}");
+            }
+            pin = active.KeepResident && active.Transcription is null;
+            AudioRequest request = AudioEngineRequests.Transcribe(args);
+            return active.Transcription is null ? request : request with { Memory = active.Transcription };
+        }
+
+        internal SpeechRequest Speech(IReadOnlyDictionary<string, object> args, out bool pin)
+        {
+            Snapshot active = _active;
+            if (active.SpeechError is not null)
+            {
+                throw new InvalidOperationException($"Invalid AudioLab speech memory settings. {active.SpeechError}");
+            }
+            pin = active.KeepResident && active.Speech is null;
+            return AudioEngineRequests.Speech(args) with { Memory = active.Speech };
+        }
+
+        internal async ValueTask<(SpeechRequest Request, bool Pin)> SpeechAsync(IReadOnlyDictionary<string, object> args, CancellationToken cancel)
+        {
+            SpeechRequest request = Speech(args, out bool pin);
+            if (request.Memory?.Retention == "unload")
+            {
+                Task ready;
+                lock (_gate)
+                {
+                    ready = _speechPinsReady?.Task ?? Task.CompletedTask;
+                }
+                await ready.WaitAsync(cancel).ConfigureAwait(false);
+            }
+            return (request, pin);
+        }
+
+        // A device rejected before the first successful configuration must not let direct calls
+        // silently omit the backend's requested budget or release policy.
+        internal void RejectInitialSettings(string transcriptionError, string speechError, string musicError)
+        {
+            lock (_gate)
+            {
+                if (_active.Configured) return;
+                _active = _active with
+                {
+                    TranscriptionError = transcriptionError ?? _active.TranscriptionError,
+                    SpeechError = speechError ?? _active.SpeechError,
+                    MusicError = musicError ?? _active.MusicError,
+                };
+            }
+        }
+
+        internal void Configure(bool keepResident, int limitMiB, int reserveMiB, bool unloadMusicAfterRun = false,
+            bool unloadTtsAfterRun = false)
+        {
+            lock (_gate)
+            {
+                bool automatic = limitMiB == 0 && reserveMiB == 0;
+                string transcriptionError = limitMiB < 0 || reserveMiB < 0
+                    ? "Transcription VRAM limit and reserve must be nonnegative MiB. Use 0 for Auto."
+                    : keepResident && !automatic ? PinConflict : null;
+                string error = transcriptionError ?? (keepResident && unloadTtsAfterRun ? SpeechPinConflict : null);
+                if (error is not null)
+                {
+                    RejectInitialSettings(transcriptionError, unloadTtsAfterRun ? error : null, unloadMusicAfterRun ? error : null);
+                    throw new ArgumentException(error);
+                }
+                MemoryPolicy memory = automatic ? null : new MemoryPolicy
+                {
+                    VramLimit = limitMiB == 0 ? null : FormattableString.Invariant($"{limitMiB}MiB"),
+                    VramReserve = reserveMiB == 0 ? null : FormattableString.Invariant($"{reserveMiB}MiB"),
+                };
+                MemoryPolicy music = unloadMusicAfterRun ? new MemoryPolicy { Retention = "unload" } : null;
+                MemoryPolicy speech = unloadTtsAfterRun ? new MemoryPolicy { Retention = "unload" } : null;
+                _active = new Snapshot(keepResident, memory, music, speech, true, null, null);
+            }
+        }
+
+        internal void RequestKeepResident(bool enabled)
+        {
+            lock (_gate)
+            {
+                if (enabled && _active.Transcription is not null)
+                {
+                    throw new ArgumentException(PinConflict);
+                }
+                if (enabled && _active.Speech is not null)
+                {
+                    throw new ArgumentException(SpeechPinConflict);
+                }
+                _active = _active with { KeepResident = enabled };
+            }
+        }
+    }
+
+    internal static AudioRequest TranscriptionRequest(IReadOnlyDictionary<string, object> args) =>
+        _residency.TranscriptionRequest(args);
+
+    internal static PreparedTranscription PrepareTranscription(ModelSpec spec, IReadOnlyDictionary<string, object> args)
+    {
+        AudioRequest request = _residency.TranscriptionRequest(args, out bool pin);
+        return new PreparedTranscription(spec, request, pin);
+    }
+
+    /// <summary>Let batch admission populate the runner's weight inventory before opening an optional lease.
+    /// A refused transcription leaves the previous pin intact. Budgeted requests never open a lease.</summary>
+    internal sealed record PreparedTranscription(ModelSpec Spec, AudioRequest Request, bool Pin)
+    {
+        internal async Task<TranscriptResult> RunAsync(ITranscribeService transcriber, CancellationToken cancel)
+        {
+            TranscriptResult result = await transcriber.RunAsync(Spec, Request, cancel).ConfigureAwait(false);
+            if (Pin && !cancel.IsCancellationRequested)
+            {
+                await MaybeKeepResidentAsync(AudioEngineService.Transcribe, Spec, cancel, transcriber: transcriber).ConfigureAwait(false);
+            }
+            return result;
+        }
+    }
+
+    /// <summary>Snapshot retention once for buffered and streamed TTS. An unload request never opens a lease,
+    /// even when another backend changes the shared pin preference before generation.</summary>
+    internal static async Task<PreparedSpeech> PrepareSpeechAsync(ModelSpec spec, IReadOnlyDictionary<string, object> args, CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        (SpeechRequest request, bool pin) = await _residency.SpeechAsync(args, cancel).ConfigureAwait(false);
+        return new PreparedSpeech(spec, request, pin ? SpeechPinSpec(spec, request.Voice) : null);
+    }
+
+    /// <summary>A lease only admits the weights. Let the engine admit and run the full request
+    /// before replacing a successful model's pin.</summary>
+    internal sealed record PreparedSpeech(ModelSpec Spec, SpeechRequest Request, ModelSpec Pin)
+    {
+        internal async Task<AudioResult> SynthesizeAsync(ISpeechService speech, CancellationToken cancel)
+        {
+            AudioResult result = await speech.SynthesizeAsync(Spec, Request, cancel).ConfigureAwait(false);
+            await RetainAsync(speech, cancel).ConfigureAwait(false);
+            return result;
+        }
+
+        internal async IAsyncEnumerable<AudioChunk> StreamAsync(ISpeechService speech, Action<IReadOnlyList<SpeechTurn>> onTurns,
+            [EnumeratorCancellation] CancellationToken cancel)
+        {
+            bool emitted = false;
+            await foreach (AudioChunk chunk in speech.SynthesizeStreamAsync(Spec, Request, onTurns, cancel).ConfigureAwait(false))
+            {
+                emitted = true;
+                yield return chunk;
+            }
+            // A lease also takes the engine's generation lock. Wait until the iterator has released
+            // it, and leave the previous pin alone on refusal, early disposal or an empty stream.
+            if (emitted) await RetainAsync(speech, cancel).ConfigureAwait(false);
+        }
+
+        private Task RetainAsync(ISpeechService speech, CancellationToken cancel) =>
+            Pin is null || cancel.IsCancellationRequested ? Task.CompletedTask
+                : MaybeKeepResidentAsync(AudioEngineService.Speech, Pin, cancel, speech);
+    }
+
+    /// <summary>Piper selects its weights by voice. The lease takes only a model spec, so carry
+    /// the voice in its variant and use the same selector as the pin's identity.</summary>
+    internal static ModelSpec SpeechPinSpec(ModelSpec spec, string voice)
+    {
+        if (string.IsNullOrWhiteSpace(voice) || voice.Equals("default", StringComparison.OrdinalIgnoreCase)
+            || spec?.Requested is not string token || !(token == "piper" || token.StartsWith("piper:", StringComparison.Ordinal)))
+        {
+            return spec;
+        }
+        // Opening "piper:piper" would pin the default voice, while the speech request
+        // names a file. Leave that lookup to synthesis and preserve any previous pin.
+        if (voice.Equals("piper", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        return spec with { Requested = $"piper:{voice}", Variant = voice };
+    }
+
+    /// <summary>Validate only the device the engine will actually use. An explicit CUDA probe can
+    /// provision native dependencies even when the saved card was overridden with CPU.</summary>
+    internal static string ValidateDevice(string requested, string environment, Action<string> validate,
+        bool budgetTranscription, bool unloadMusic, bool unloadSpeech, ResidencySettings residency = null)
+    {
+        string device = EffectiveSetting(requested, environment);
+        try
+        {
+            foreach (string selector in SplitPlacement(device)?.ShardDevices ?? [device])
+            {
+                validate(selector);
+            }
+            return device;
+        }
+        catch
+        {
+            const string error = "The audio backend device failed validation. Apply a valid device and memory configuration.";
+            (residency ?? _residency).RejectInitialSettings(budgetTranscription ? error : null,
+                unloadSpeech ? error : null, unloadMusic ? error : null);
+            throw;
+        }
+    }
+
+    internal static void ConfigureResidency(bool keepResident, int limitMiB, int reserveMiB, bool unloadMusicAfterRun = false,
+        bool unloadTtsAfterRun = false)
+    {
+        void Publish() => _residency.Configure(keepResident, limitMiB, reserveMiB, unloadMusicAfterRun, unloadTtsAfterRun);
+        if (keepResident)
+        {
+            Publish();
+        }
+        else
+        {
+            ClearResidencyPins(Publish);
+        }
+    }
 
     /// <summary>Serializes opening/replacing the two pins — <see cref="ProcessAsync"/>/<see cref="ProcessStreamAsync"/>
     /// calls can race from concurrent requests, and a lease open is not itself atomic with the "is this already
@@ -847,38 +1130,23 @@ public static class AudioEngineBridge
 
     /// <summary>Turns the "keep resident" setting on or off. Disabling it drops whatever is currently pinned
     /// immediately (so the next memory-pressure sweep can evict it again); enabling it only takes effect on the
-    /// next TTS/STT call, which is when a spec is next available to pin. Called from
-    /// <c>DynamicAudioBackend.Init</c>, the same place <c>RequestDevice</c>/<c>RequestVramMode</c> apply their
-    /// settings — see that method for why a settings change here means restarting this backend, not a live
-    /// setter.</summary>
+    /// next TTS/STT call, which is when a spec is next available to pin. A pin toggle alone cannot
+    /// replace the transcription budget or clear a backend configuration error.</summary>
     public static void RequestKeepResident(bool enabled)
     {
-        _keepResident = enabled;
+        _residency.RequestKeepResident(enabled);
         if (!enabled)
         {
             ClearResidencyPins();
         }
     }
 
-    /// <summary>Pins <paramref name="spec"/>'s model resident (replacing whichever one of the same kind was
-    /// pinned before) when the setting is on; a no-op otherwise. Called before the matching
-    /// <c>Engine.Speech</c>/<c>Engine.Transcribe</c> service call in <see cref="ProcessAsync"/> and
-    /// <see cref="ProcessStreamAsync"/>, so the model about to run is itself protected from memory-pressure
-    /// eviction, not just whatever ran last.
-    ///
-    /// <para>The lease is held only as a pin — nothing calls <c>ISynthesizerLease.Synthesize</c>/
-    /// <c>ITranscriberLease.Transcribe</c> through it. Generation keeps going through the normal
-    /// <c>SynthesizeAsync</c>/<c>SynthesizeStreamAsync</c>/<c>RunAsync</c> service path, which alpha.223
-    /// documents as working alongside an open lease on the same model; routing the actual audio through the
-    /// lease instead would lose <c>SynthesizeStreamAsync</c>'s incremental chunks (the lease's <c>Synthesize</c>
-    /// returns one <c>float[]</c>) and would need this class to hold <c>DeviceGate</c> itself, which the service
-    /// path already does internally.</para>
-    ///
-    /// <para>Failure (eg a card too small to hold two models at once) only logs — the generation that is about
-    /// to run through the normal service path is not affected by a pin that didn't take.</para></summary>
-    private static async Task MaybeKeepResidentAsync(AudioEngineService service, ModelSpec spec, CancellationToken cancel)
+    /// <summary>Keep a lease solely as a pin after successful speech synthesis or transcription.
+    /// All work runs through the engine services.</summary>
+    private static async Task MaybeKeepResidentAsync(AudioEngineService service, ModelSpec spec, CancellationToken cancel,
+        ISpeechService speech = null, ITranscribeService transcriber = null)
     {
-        if (!_keepResident || spec is null)
+        if (!_residency.KeepResident || spec is null)
         {
             return;
         }
@@ -887,11 +1155,12 @@ public static class AudioEngineBridge
         {
             if (service == AudioEngineService.Speech)
             {
+                using IDisposable change = _residency.BeginSpeechPinChange();
                 bool stored = await OpenResidentPinCoreAsync(
-                    _residencyLock, () => _keepResident, key,
+                    _residencyLock, () => _residency.KeepResident && !cancel.IsCancellationRequested, key,
                     () => (_pinnedSynth, _pinnedSynthKey),
                     (lease, k) => { _pinnedSynth = lease; _pinnedSynthKey = k; },
-                    ct => Engine.Speech.OpenSynthesizerAsync(spec, ct),
+                    ct => speech.OpenSynthesizerAsync(spec, ct),
                     lease => lease.Dispose(),
                     cancel).ConfigureAwait(false);
                 if (stored)
@@ -902,10 +1171,10 @@ public static class AudioEngineBridge
             else if (service == AudioEngineService.Transcribe)
             {
                 bool stored = await OpenResidentPinCoreAsync(
-                    _residencyLock, () => _keepResident, key,
+                    _residencyLock, () => _residency.KeepResident && !cancel.IsCancellationRequested, key,
                     () => (_pinnedTranscriber, _pinnedTranscriberKey),
                     (lease, k) => { _pinnedTranscriber = lease; _pinnedTranscriberKey = k; },
-                    ct => Engine.Transcribe.OpenTranscriberAsync(spec, ct),
+                    ct => transcriber.OpenTranscriberAsync(spec, ct),
                     lease => lease.Dispose(),
                     cancel).ConfigureAwait(false);
                 if (stored)
@@ -916,13 +1185,10 @@ public static class AudioEngineBridge
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            throw;
+            // An optional pin cannot turn completed speech or transcription into a failed request.
         }
         catch (Exception ex)
         {
-            // Not fatal to the caller's generation, which runs through the normal service path regardless —
-            // see the method doc. Most likely cause: not enough VRAM/RAM to hold two models of this kind at
-            // once (eg switching between two large STT models with keep-resident on).
             Logs.Warning($"[AudioLab] Could not keep '{key}' resident: {ex.Message}");
         }
     }
@@ -942,7 +1208,7 @@ public static class AudioEngineBridge
     /// instead of stored — otherwise a request that started before <see cref="RequestKeepResident"/>(false)
     /// but finishes its (possibly long) open after it would resurrect exactly the pin that call was trying to
     /// drop, with nothing left to ever clear it again (<see cref="MaybeKeepResidentAsync"/>'s own top-of-method
-    /// guard short-circuits every later call once <c>_keepResident</c> is false).</para>
+    /// guard short-circuits every later call once residency is off).</para>
     ///
     /// <para>Disposal (of a superseded previous pin, or of a lease discarded by the recheck above) happens
     /// <b>after</b> releasing <paramref name="gate"/>, never while holding it: <c>ISynthesizerLease</c>/
@@ -1013,10 +1279,15 @@ public static class AudioEngineBridge
     /// them is two short, separate critical sections rather than one combined one) so this can never race
     /// <see cref="OpenResidentPinCoreAsync{TLease}"/> on the same gate — see that method's doc for why that
     /// race was the actual bug an earlier version of this had.</summary>
-    private static void ClearResidencyPins()
+    private static void ClearResidencyPins(Action publishSettings = null)
     {
-        ClearResidentPinCore<ISynthesizerLease>(_residencyLock, () => (_pinnedSynth, _pinnedSynthKey),
-            (lease, k) => { _pinnedSynth = lease; _pinnedSynthKey = k; }, lease => lease.Dispose());
+        using (_residency.BeginSpeechPinChange())
+        {
+            // Publish only once an unload request can observe the pending release.
+            publishSettings?.Invoke();
+            ClearResidentPinCore<ISynthesizerLease>(_residencyLock, () => (_pinnedSynth, _pinnedSynthKey),
+                (lease, k) => { _pinnedSynth = lease; _pinnedSynthKey = k; }, lease => lease.Dispose());
+        }
         ClearResidentPinCore<ITranscriberLease>(_residencyLock, () => (_pinnedTranscriber, _pinnedTranscriberKey),
             (lease, k) => { _pinnedTranscriber = lease; _pinnedTranscriberKey = k; }, lease => lease.Dispose());
     }
@@ -1324,6 +1595,9 @@ public static class AudioEngineBridge
     /// <summary>Device <see cref="_engine"/> was actually constructed with, or null while it doesn't exist yet.</summary>
     private static string _builtDevice;
 
+    /// <summary>Keep the original selector alongside the probed device. Reapplying Auto needs no new probe.</summary>
+    private static string _builtSelector;
+
     /// <summary>Asks for audio work to run on <paramref name="device"/> (an engine selector such as
     /// <c>auto</c>, <c>cuda:1</c> or <c>cpu</c>). Returns null when the request is honoured, or the device the
     /// engine was already built with when it is too late to change. The engine is a process-wide singleton
@@ -1333,7 +1607,8 @@ public static class AudioEngineBridge
     {
         lock (_engineLock)
         {
-            if (_builtDevice is not null && !string.Equals(_builtDevice, device, StringComparison.OrdinalIgnoreCase))
+            string selector = EffectiveSetting(device, Environment.GetEnvironmentVariable("AUDIOLAB_DEVICE"));
+            if (_builtDevice is not null && !MatchesDevice(selector, _builtSelector, _builtDevice))
             {
                 return _builtDevice;
             }
@@ -1360,18 +1635,26 @@ public static class AudioEngineBridge
             return selector;
         }
         string resolved = BackendFactory.ResolveProbed("auto");
-        if (resolved == "cuda")
+        string message = AutoDeviceMessage(resolved, BackendFactory.CudaProbeFailureReason, BackendFactory.VulkanProbeFailureReason);
+        if (resolved == "cpu")
         {
-            Logs.Init("[AudioLab] Device 'auto' resolved to CUDA; a test matmul on the GPU matched the CPU.");
+            // Make the slower CPU fallback visible outside the startup log.
+            Logs.Info(message);
         }
         else
         {
-            // Info, not Debug: a box that quietly runs audio on the CPU when it has a GPU in it is the single
-            // most expensive misconfiguration here, and it is invisible from the outside.
-            Logs.Info($"[AudioLab] Device 'auto' resolved to CPU: {BackendFactory.CudaProbeFailureReason ?? "no GPU was usable"}");
+            Logs.Init(message);
         }
         return resolved;
     }
+
+    internal static string AutoDeviceMessage(string resolved, string cudaFailure, string vulkanFailure) => resolved switch
+    {
+        "cuda" => "[AudioLab] Device 'auto' resolved to CUDA. The GPU test matched the CPU result.",
+        "vulkan" => "[AudioLab] Device 'auto' resolved to Vulkan. The GPU test matched the CPU result.",
+        "cpu" => $"[AudioLab] Device 'auto' resolved to CPU. CUDA failed ({cudaFailure ?? "unavailable"}). Vulkan failed ({vulkanFailure ?? "unavailable"}).",
+        _ => $"[AudioLab] Device 'auto' resolved to {resolved}.",
+    };
 
     /// <summary>Parse an explicit CUDA pair without touching the driver. The engine chooses the layer
     /// split. Models without sharding support continue to use the first device.</summary>
@@ -1390,17 +1673,20 @@ public static class AudioEngineBridge
         return new PlacementConfig { ShardDevices = pair };
     }
 
-    /// <summary>The configured compute device for audio work, or <c>auto</c>. Comes from the audio backend's
-    /// Device setting; the AUDIOLAB_DEVICE environment variable overrides it for headless/debug runs.</summary>
-    private static string DeviceSelector()
+    /// <summary>Headless overrides take precedence both at first use and on a later card restart.</summary>
+    internal static string EffectiveSetting(string requested, string environment)
     {
-        string env = Environment.GetEnvironmentVariable("AUDIOLAB_DEVICE");
-        if (!string.IsNullOrWhiteSpace(env))
+        if (!string.IsNullOrWhiteSpace(environment))
         {
-            return env.Trim();
+            return environment.Trim();
         }
-        return string.IsNullOrWhiteSpace(_requestedDevice) ? "auto" : _requestedDevice;
+        return string.IsNullOrWhiteSpace(requested) ? "Auto" : requested.Trim();
     }
+
+    /// <summary>Accept a repeat of the original choice or the concrete device it selected.</summary>
+    internal static bool MatchesDevice(string requested, string selector, string resolved) =>
+        string.Equals(requested, selector, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(requested, resolved, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>VRAM mode the engine was actually built with, or null while it doesn't exist yet.</summary>
     private static string _builtVramMode;
@@ -1418,21 +1704,19 @@ public static class AudioEngineBridge
     {
         lock (_engineLock)
         {
-            string normalized = string.IsNullOrWhiteSpace(mode) ? null : mode.Trim();
+            string normalized = EffectiveSetting(mode, Environment.GetEnvironmentVariable("AUDIOLAB_VRAM_MODE"));
             if (_builtVramMode is not null && !string.Equals(_builtVramMode, normalized, StringComparison.OrdinalIgnoreCase))
             {
                 return _builtVramMode;
             }
-            _requestedVramMode = normalized;
+            _requestedVramMode = mode;
             return null;
         }
     }
 
     /// <summary>The VRAM policy for the engine, or null to inherit the environment. AUDIOLAB_VRAM_MODE overrides the backend setting for headless/debug runs, mirroring AUDIOLAB_DEVICE.</summary>
-    private static VramPolicy VramPolicySelector()
+    private static VramPolicy VramPolicySelector(string mode)
     {
-        string env = Environment.GetEnvironmentVariable("AUDIOLAB_VRAM_MODE");
-        string mode = !string.IsNullOrWhiteSpace(env) ? env.Trim() : _requestedVramMode;
         if (string.IsNullOrWhiteSpace(mode) || mode.Equals("auto", StringComparison.OrdinalIgnoreCase))
         {
             return null;

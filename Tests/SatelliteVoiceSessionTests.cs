@@ -373,21 +373,37 @@ public class SatelliteVoiceSessionTests
     [Fact]
     public async Task ABusySession_IsNotEndedByTheIdleTimer()
     {
-        var options = new SatelliteSessionOptions
+        long now = 0;
+        int polls = 0;
+        long Clock()
         {
-            IdleTimeout = TimeSpan.FromMilliseconds(60),
-            IdleCheckInterval = TimeSpan.FromMilliseconds(10),
-            PumpInterval = TimeSpan.FromMilliseconds(5),
-        };
-        var (manager, _, _, factory) = Build(options);
-        manager.TryStart("sat-1");
-        await WaitUntilAsync(() => factory.Session.Started, "the session to start");
-        factory.Session.Raise(new SatelliteSessionEvent(SatelliteSessionEventKind.Speaking));
+            long time = Interlocked.Read(ref now);
+            if (time > 0)
+            {
+                Interlocked.Increment(ref polls);
+            }
+            return time;
+        }
 
-        await Task.Delay(250);
+        var (manager, _, _, factory) = Build(Opts(idleMs: 60, nowMs: Clock));
+        Assert.True(manager.TryStart("sat-1"));
+        try
+        {
+            await WaitUntilAsync(() => factory.Session.Started, "the session to start");
+            factory.Session.Raise(new SatelliteSessionEvent(SatelliteSessionEventKind.Speaking));
 
-        Assert.Equal(1, manager.ActiveCount);
-        await manager.StopAllAsync();
+            // A slow test runner must not expire the session before Speaking. With no audio
+            // frames only the idle loop reads the clock now. Its second poll proves it checked
+            // the first deadline while the call was busy.
+            Interlocked.Add(ref now, 250);
+            await WaitUntilAsync(() => Volatile.Read(ref polls) >= 2 || manager.ActiveCount == 0,
+                "the idle timer to check the busy session");
+            Assert.Equal(1, manager.ActiveCount);
+        }
+        finally
+        {
+            await manager.StopAllAsync();
+        }
     }
 
     [Fact]

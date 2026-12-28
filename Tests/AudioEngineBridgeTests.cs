@@ -14,6 +14,43 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 public class AudioEngineBridgeTests
 {
     [Theory]
+    [InlineData("cuda", "CUDA")]
+    [InlineData("vulkan", "Vulkan")]
+    [InlineData("cpu", "CPU")]
+    public void AutoDeviceMessageNamesTheResolvedBackend(string resolved, string display)
+    {
+        string message = AudioEngineBridge.AutoDeviceMessage(resolved, "no CUDA device", "no Vulkan device");
+        Assert.Contains($"resolved to {display}.", message);
+        Assert.Equal(resolved == "cpu", message.Contains("no CUDA device"));
+        Assert.Equal(resolved == "cpu", message.Contains("no Vulkan device"));
+    }
+
+    [Theory]
+    [InlineData("auto", null, "auto", "cuda", true)]
+    [InlineData(" AUTO ", null, "auto", "vulkan", true)]
+    [InlineData(null, " ", "auto", "cpu", true)]
+    [InlineData("cuda", null, "auto", "cuda", true)]
+    [InlineData("auto", null, "cuda:1", "cuda:1", false)]
+    [InlineData("cuda:1", " cuda:0 ", "cuda:0", "cuda:0", true)]
+    [InlineData("auto", "cuda:1", "auto", "cuda", false)]
+    [InlineData("cuda:0,cuda:1", null, "cuda:1,cuda:0", "cuda:1,cuda:0", false)]
+    public void CardRestartComparesEffectiveDeviceWithSelectorAndResolvedDevice(
+        string requested, string environment, string selector, string resolved, bool matches)
+    {
+        string effective = AudioEngineBridge.EffectiveSetting(requested, environment);
+        Assert.Equal(matches, AudioEngineBridge.MatchesDevice(effective, selector, resolved));
+    }
+
+    [Theory]
+    [InlineData(null, null, "Auto")]
+    [InlineData(" Balanced ", " ", "Balanced")]
+    [InlineData("Auto", " Aggressive ", "Aggressive")]
+    public void VramModeUsesTheSameOverridesAtStartupAndOnRestart(string requested, string environment, string expected)
+    {
+        Assert.Equal(expected, AudioEngineBridge.EffectiveSetting(requested, environment));
+    }
+
+    [Theory]
     [InlineData("auto")]
     [InlineData("cpu")]
     [InlineData("cuda:0")]
