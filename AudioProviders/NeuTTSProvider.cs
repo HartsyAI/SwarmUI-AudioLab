@@ -27,7 +27,7 @@ public sealed class NeuTTSProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "air", Name = "NeuTTS Air", Description = "On-device TTS with instant voice cloning, 0.5B params", CacheRepo = "neuphonic/neutts-air", License = "Apache 2.0", EstimatedSize = "~4GB", EstimatedVram = "~2GB (or CPU)", EngineConfig = new() { ["model_name"] = "neuphonic/neutts-air" } }
+        new() { Id = "air", Name = "NeuTTS Air", Description = "Compact 24 kHz speech synthesis. For voice cloning, pair a clean reference clip with its transcript.", CacheRepo = "neuphonic/neutts-air", License = "Apache 2.0", EstimatedSize = "~4GB", EstimatedVram = "~2GB (or CPU)", EngineConfig = new() { ["model_name"] = "neuphonic/neutts-air" } }
     ];
 
     #endregion

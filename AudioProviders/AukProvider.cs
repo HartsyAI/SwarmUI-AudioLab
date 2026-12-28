@@ -30,8 +30,8 @@ public sealed class AukProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "flash", Name = "AuK-Flash", Description = "Distilled 4-step zero-shot voice cloning and instruction TTS (no CFG; steps and CFG are ignored). Needs the Qwen2.5-Omni-3B text encoder (~7.5GB, Qwen Research License). 24kHz.", CacheRepo = "tencent/AuK-Flash", License = LicenseText, EstimatedSize = "~12.3GB including shared encoder and VAE", EstimatedVram = "~10GB", EngineConfig = new() { ["model_name"] = "tencent/AuK-Flash" } },
-        new() { Id = "base", Name = "AuK", Description = "Full-quality zero-shot voice cloning and instruction TTS (default 32 steps, CFG 2.0). Needs the Qwen2.5-Omni-3B text encoder (~7.5GB, Qwen Research License). 24kHz.", CacheRepo = "tencent/AuK", License = LicenseText, EstimatedSize = "~12.3GB including shared encoder and VAE", EstimatedVram = "~10GB", EngineConfig = new() { ["model_name"] = "tencent/AuK" } }
+        new() { Id = "flash", Name = "AuK-Flash", Description = "Four-step speech synthesis at 24 kHz with fixed sampling. Use a voice reference or a voice instruction and target duration. Includes the Qwen encoder and VAE.", CacheRepo = "tencent/AuK-Flash", License = LicenseText, EstimatedSize = "~12.3GB including shared encoder and VAE", EstimatedVram = "~10GB", EngineConfig = new() { ["model_name"] = "tencent/AuK-Flash" } },
+        new() { Id = "base", Name = "AuK", Description = "Guided speech synthesis at 24 kHz with adjustable sampling. Use a voice reference or a voice instruction and target duration. Includes the Qwen encoder and VAE.", CacheRepo = "tencent/AuK", License = LicenseText, EstimatedSize = "~12.3GB including shared encoder and VAE", EstimatedVram = "~10GB", EngineConfig = new() { ["model_name"] = "tencent/AuK" } }
     ];
 
     #endregion

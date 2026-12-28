@@ -25,6 +25,6 @@ public sealed class WhisperStreamingProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "base", Name = "Whisper Streaming (base)", Description = "Whisper base via the LocalAgreement-2 streaming stabilizer, 16 kHz", CacheRepo = "openai/whisper-base", License = "MIT", EstimatedSize = "~150MB", EstimatedVram = "~1GB (or CPU)", BackedByArtifact = "whisper_stt/base" }
+        new() { Id = "base", Name = "Whisper Streaming (base)", Description = "Shares the multilingual Whisper Base download. Uses LocalAgreement-2 to stabilize text at 16 kHz.", CacheRepo = "openai/whisper-base", License = "Apache 2.0", EstimatedSize = "~292MB", EstimatedVram = "~1GB (or CPU)", BackedByArtifact = "whisper_stt/base" }
     ];
 }

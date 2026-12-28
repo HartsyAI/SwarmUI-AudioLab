@@ -25,25 +25,22 @@ public sealed class HeartLibProvider : IAudioProviderSource
 
     #region Models
 
-    // Each base checkpoint is offered at three precisions (like GGUF quant rows for text models): bf16 (full,
-    // default), Q8 (~1.4Ã— faster + ~half the VRAM, near-lossless), and Q4 (smallest/fastest, some quality loss).
-    // Quant is NOT a separate download â€” it's a one-time on-device conversion of the base bf16 weights to a local
-    // GGUF cache on first generation; the `quant` EngineConfig key + the `-q8`/`-q4` id suffix carry the choice.
+    // Q8 and Q4 share the full download and build a local GGUF cache on first use.
     private static AudioModelDefinition[] Models =>
     [
-        .. Variants("3b-hny",  "Happy New Year", "HeartMuLa/HeartMuLa-oss-3B-happy-new-year", "latest and best HeartMuLa model, with the best lyrics controllability and music quality"),
-        .. Variants("3b-base", "Base",           "HeartMuLa/HeartMuLa-oss-3B",                 "original HeartMuLa release, solid music generation quality"),
-        .. Variants("3b-rl",   "RL-Tuned",       "HeartMuLa/HeartMuLa-RL-oss-3B-20260123",     "RL-optimized variant, improved output quality via DPO training"),
+        .. Variants("3b-hny",  "Happy New Year", "HeartMuLa/HeartMuLa-oss-3B-happy-new-year", "Happy New Year release tuned for vocal and song structure"),
+        .. Variants("3b-base", "Base",           "HeartMuLa/HeartMuLa-oss-3B",                 "original HeartMuLa release"),
+        .. Variants("3b-rl",   "RL-Tuned",       "HeartMuLa/HeartMuLa-RL-oss-3B-20260123",     "reinforcement learning variant tuned for song and lyric alignment"),
     ];
 
     private static IEnumerable<AudioModelDefinition> Variants(string baseId, string label, string repo, string blurb)
     {
         yield return Make(baseId, $"HeartMuLa 3B ({label})", repo, null,
-            $"4B params, {blurb}. Full bf16 precision. ~12GB VRAM (lazy load) or ~16GB (full load).", "~22.4GB", "~12GB (lazy load)");
-        yield return Make($"{baseId}-q8", $"HeartMuLa 3B ({label}) Q8 (faster, Â½ VRAM)", repo, "q8_0",
-            $"4B params, {blurb}. Q8 quantized: ~1.4Ã— faster + ~half the VRAM, near-lossless. Converted once to a local cache on first use.", "~22.4GB download / ~4.5GB cache", "~7GB", $"heartlib_music/{baseId}");
+            $"HeartMuLa {blurb}. Use style tags and lyrics. Runs in BF16 from the FP32 package. Full loading can use about 16GB VRAM.", "~22.4GB", "~12GB (lazy load)");
+        yield return Make($"{baseId}-q8", $"HeartMuLa 3B ({label}) Q8", repo, "q8_0",
+            $"HeartMuLa {blurb}. Use style tags and lyrics. Creates a local Q8 cache from the shared download on first use.", "~22.4GB download / ~4.5GB cache", "~7GB", $"heartlib_music/{baseId}");
         yield return Make($"{baseId}-q4", $"HeartMuLa 3B ({label}) Q4 (smallest)", repo, "q4_k",
-            $"4B params, {blurb}. Q4 quantized: smallest + fastest, some quality loss. Converted once to a local cache on first use.", "~22.4GB download / ~2.5GB cache", "~4GB", $"heartlib_music/{baseId}");
+            $"HeartMuLa {blurb}. Use style tags and lyrics. Creates a smaller local Q4 cache on first use, with possible quality loss.", "~22.4GB download / ~2.5GB cache", "~4GB", $"heartlib_music/{baseId}");
     }
 
     private static AudioModelDefinition Make(string id, string name, string repo, string quant, string description, string size, string vram, string backedBy = null)

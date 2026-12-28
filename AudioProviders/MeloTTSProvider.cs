@@ -26,6 +26,6 @@ public sealed class MeloTTSProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "english-v3", Name = "MeloTTS English v3", Description = "VITS multilingual TTS, 44.1 kHz", CacheRepo = "myshell-ai/MeloTTS-English-v3", License = "MIT", EstimatedSize = "~740MB", EstimatedVram = "~1GB (or CPU)" }
+        new() { Id = "english-v3", Name = "MeloTTS English v3", Description = "English V3 speech with built-in speaker choices at 44.1 kHz. No reference clip needed.", CacheRepo = "myshell-ai/MeloTTS-English-v3", License = "MIT", EstimatedSize = "~740MB", EstimatedVram = "~1GB (or CPU)" }
     ];
 }

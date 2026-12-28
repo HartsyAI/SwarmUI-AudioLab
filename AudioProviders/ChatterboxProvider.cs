@@ -29,7 +29,7 @@ public sealed class ChatterboxProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "default", Name = "Chatterbox TTS", Description = "High-quality voice synthesis with expressive controls (Exaggeration, CFG Weight)", License = "MIT", EstimatedSize = "~3.2GB", EstimatedVram = "~4GB" }
+        new() { Id = "default", Name = "Chatterbox TTS", Description = "English speech with adjustable expression. Use the default voice or supply a short voice reference.", License = "MIT", EstimatedSize = "~3.2GB", EstimatedVram = "~4GB" }
     ];
 
     #endregion

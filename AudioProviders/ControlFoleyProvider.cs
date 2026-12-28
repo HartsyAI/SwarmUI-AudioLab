@@ -27,7 +27,7 @@ public sealed class ControlFoleyProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "large-44k", Name = "ControlFoley", Description = "2.8B flow-matching DiT with DFN5B CLIP, VAE and BigVGAN v2 for text-to-audio up to ~8s at 44.1 kHz. Choose optional video or reference audio encoders to use those inputs.", CacheRepo = "YJX-Xiaomi/ControlFoley", License = "CC-BY-NC-4.0", EstimatedSize = "~11.4GB including VAE, CLIP and vocoder", EstimatedVram = "~12GB" },
+        new() { Id = "large-44k", Name = "ControlFoley", Description = "Sound effects up to about 8 seconds at 44.1 kHz. Text needs only the base package. Add the video (~833MB) or reference audio (~732MB) encoders for those inputs.", CacheRepo = "YJX-Xiaomi/ControlFoley", License = "CC BY-NC 4.0 (model), Apple ML Research License (DFN5B), MIT (BigVGAN)", EstimatedSize = "~11.3GB base / ~12.9GB with both options", EstimatedVram = "~12GB" },
     ];
 
     #endregion

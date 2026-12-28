@@ -34,7 +34,7 @@ public sealed class CosyVoiceProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "2-0.5b", Name = "CosyVoice2 0.5B", Description = "Streaming TTS with ultra-low latency, multilingual", CacheRepo = "FunAudioLLM/CosyVoice2-0.5B", License = "Apache 2.0", EstimatedSize = "~4.2GB", EstimatedVram = "~8GB", EngineConfig = new() { ["model_name"] = "FunAudioLLM/CosyVoice2-0.5B" } }
+        new() { Id = "2-0.5b", Name = "CosyVoice2 0.5B", Description = "Multilingual speech with streaming support. Supply a voice reference up to 20 seconds long and its exact transcript.", CacheRepo = "FunAudioLLM/CosyVoice2-0.5B", License = "Apache 2.0", EstimatedSize = "~4.2GB", EstimatedVram = "~8GB", EngineConfig = new() { ["model_name"] = "FunAudioLLM/CosyVoice2-0.5B" } }
     ];
 
     #endregion

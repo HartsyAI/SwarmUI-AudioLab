@@ -37,20 +37,20 @@ public sealed class FishAudioDrama3Provider : IAudioProviderSource
         {
             Id = "native",
             Name = "Fish Audio Drama 3",
-            Description = "The official release: FP8 experts, loaded as Q8_0. Directable with [bracket cues], multi-speaker, voice cloning from references with their transcripts, and revision of a take sent back as history. Larger than most cards: the routed experts are offloaded to the CPU when it does not fit.",
+            Description = "FP8 experts loaded as Q8_0, with CPU offload on smaller GPUs. Use bracket cues for delivery. Include an exact transcript for each voice reference.",
             CacheRepo = "fishaudio/drama-3",
-            License = "Fish Audio Community License v1.0 (commercial use below USD 500k annual revenue)",
-            EstimatedSize = "~38GB",
+            License = "Fish Audio Community License v1.0 (limited commercial use below USD 500k annual revenue, hosted services require separate permission)",
+            EstimatedSize = "~41.5GB",
             EstimatedVram = "~40GB (experts offload on smaller GPUs)",
         },
         new()
         {
             Id = "int4",
             Name = "Fish Audio Drama 3 (int4)",
-            Description = "The GPTQ 4-bit release, loaded losslessly as Q4_0: about half the memory of the default build.",
+            Description = "INT4 experts loaded as Q4_0, with CPU offload on smaller GPUs. Use bracket cues for delivery. Include an exact transcript for each voice reference.",
             CacheRepo = "fishaudio/drama-3-int4",
-            License = "Fish Audio Community License v1.0 (commercial use below USD 500k annual revenue)",
-            EstimatedSize = "~21GB",
+            License = "Fish Audio Community License v1.0 (limited commercial use below USD 500k annual revenue, hosted services require separate permission)",
+            EstimatedSize = "~24GB",
             EstimatedVram = "~22GB (experts offload on smaller GPUs)",
         },
     ];

@@ -30,6 +30,8 @@ public sealed class DeFormerProvider : IAudioProviderSource
         Description = $"Offline 12-stem separation at 44.1 kHz. FP32 safetensors from Meta DeFormer. CC BY-NC 4.0.",
         License = "CC-BY-NC-4.0",
         EstimatedSize = bytes,
+        // Sampled whole-card usage on a 4090, including the 1,510 MiB resident baseline.
+        EstimatedVram = id == "deformer_s" ? "~2.7 GiB (4 s test, total GPU use)" : "~3.5 GiB (4 s test, total GPU use)",
         EngineConfig = new() { ["model_name"] = id },
     };
 }

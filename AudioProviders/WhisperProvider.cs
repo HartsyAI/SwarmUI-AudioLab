@@ -27,13 +27,13 @@ public sealed class WhisperProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        Checkpoint("tiny", "Tiny", "Fastest model, lowest accuracy (39M params)", "~153MB", "~1GB"),
-        Checkpoint("base", "Base", "Good balance of speed and accuracy (74M params)", "~292MB", "~1GB"),
-        Checkpoint("small", "Small", "Better accuracy, moderate speed (244M params)", "~969MB", "~2GB"),
-        Checkpoint("medium", "Medium", "High accuracy, slower (769M params)", "~3.1GB", "~5GB"),
-        Checkpoint("large-v2", "Large V2", "Best accuracy for many languages (1.5B params)", "~6.2GB", "~10GB"),
-        Checkpoint("large-v3", "Large V3", "Latest large model, improved accuracy (1.5B params)", "~3.1GB", "~10GB"),
-        Checkpoint("turbo", "Turbo", "Distilled large-v3, ~8x faster with near-large accuracy (809M params)", "~1.6GB", "~6GB", "MIT"),
+        Checkpoint("tiny", "Tiny", "Compact multilingual transcription (39M parameters)", "~153MB", "~1GB"),
+        Checkpoint("base", "Base", "Multilingual transcription (74M parameters). Shared with Whisper Streaming.", "~292MB", "~1GB"),
+        Checkpoint("small", "Small", "Multilingual transcription (244M parameters)", "~969MB", "~2GB"),
+        Checkpoint("medium", "Medium", "Multilingual transcription (769M parameters)", "~3.1GB", "~5GB"),
+        Checkpoint("large-v2", "Large V2", "Multilingual transcription and translation (1.5B parameters, FP32)", "~6.2GB", "~10GB"),
+        Checkpoint("large-v3", "Large V3", "Multilingual transcription and translation (1.5B parameters, FP16)", "~3.1GB", "~10GB"),
+        Checkpoint("turbo", "Turbo", "Multilingual transcription with a shortened large-v3 decoder. Choose large-v3 for translation.", "~1.6GB", "~6GB", "MIT"),
         Checkpoint("tiny.en", "Tiny.en", "English only, fastest transcription", "~152MB", "~1GB"),
         Checkpoint("base.en", "Base.en", "English only, light on memory", "~292MB", "~1GB"),
         Checkpoint("small.en", "Small.en", "English only, Voice Agent default", "~968MB", "~2GB"),

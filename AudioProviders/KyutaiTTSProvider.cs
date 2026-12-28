@@ -38,7 +38,7 @@ public sealed class KyutaiTTSProvider : IAudioProviderSource
             Description = "1.6B parameters, English and French. Streams speech using a precomputed voice embedding.",
             CacheRepo = "kyutai/tts-1.6b-en_fr",
             License = "CC-BY 4.0",
-            EstimatedSize = "~4GB",
+            EstimatedSize = "~4.1GB",
             EstimatedVram = "~8 GB"
         }
     ];

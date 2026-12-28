@@ -10,8 +10,7 @@ public static class AudioUnsupportedReasons
     private static readonly Dictionary<string, string> _reasons = new(StringComparer.OrdinalIgnoreCase)
     {
         ["realtimestt_stt"] =
-            "RealtimeSTT needs a streaming/chunked transcription loop; the engine's Whisper currently exposes only "
-            + "whole-clip transcription. Use the Whisper provider in the meantime.",
+            "Use Whisper Streaming for stabilized transcription.",
     };
 
     /// <summary>A full user-facing message for an unsupported local provider, naming the specific blocker when known.</summary>

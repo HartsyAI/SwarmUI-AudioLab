@@ -19,7 +19,6 @@ public sealed class SparkTTSProvider : IAudioProviderSource
         .WithModelClass("sparktts_tts", "Spark-TTS")
         .AddFeatureFlag("audiolab_tts")
         .AddFeatureFlag("sparktts_create_params")
-        .AddFeatureFlag("tts_voice_ref")
         .AddModels(Models)
         .WithFileBackedModels()
         .WithEngineGroup("main")
@@ -27,6 +26,6 @@ public sealed class SparkTTSProvider : IAudioProviderSource
 
     private static AudioModelDefinition[] Models =>
     [
-        new() { Id = "0.5B", Name = "Spark-TTS 0.5B", Description = "Qwen2.5-0.5B LM + BiCodec, 16 kHz, voice cloning", CacheRepo = "SparkAudio/Spark-TTS-0.5B", License = "CC-BY-NC-SA-4.0", EstimatedSize = "~2.7GB", EstimatedVram = "~4GB" }
+        new() { Id = "0.5B", Name = "Spark-TTS 0.5B", Description = "Text-to-speech at 16 kHz using voice creation mode. This engine does not clone from reference audio.", CacheRepo = "SparkAudio/Spark-TTS-0.5B", License = "CC-BY-NC-SA-4.0", EstimatedSize = "~2.7GB", EstimatedVram = "~4GB" }
     ];
 }

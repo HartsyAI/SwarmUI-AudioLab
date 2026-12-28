@@ -1710,7 +1710,8 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 {
                     // These clone a voice and have none of their own; say which parameter takes the clip.
                     throw new SwarmReadableErrorException($"[AudioLab] {provider.Name} speaks in the voice of a clip you provide. "
-                        + "Add a 3-10 second recording in 'Reference Audio', and its transcript in 'Reference Text'.");
+                        + "Add a short recording in 'Reference Audio'."
+                        + (provider.Id == "cosyvoice_tts" ? " Include its transcript in 'Reference Text'." : ""));
                 }
                 if (input.TryGet(AudioLabParams.ReferenceText, out string sharedRefText) && !string.IsNullOrEmpty(sharedRefText))
                     args["ref_text"] = sharedRefText;

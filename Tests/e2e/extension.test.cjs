@@ -376,6 +376,8 @@ test('Generate works independently and a voice call survives tab changes', async
 
     for (let [arch, required, excluded] of [
         ['breeze_tts', ['breeze_tts_params', 'tts_voice_ref'], ['controlfoley_sfx_params']],
+        ['pockettts_tts', ['pockettts_tts_params'], ['tts_voice_ref']],
+        ['sparktts_tts', ['sparktts_create_params'], ['tts_voice_ref']],
         ['fishaudio_tts', ['tts_voice_ref'], ['breeze_tts_params']],
         ['indextts_tts', ['tts_voice_ref'], ['indextts2_tts_params']],
         ['controlfoley_sfx', ['controlfoley_sfx_params'], ['tts_voice_ref']],
@@ -604,8 +606,8 @@ test('Install uses the selected Hartsy model and exposes local-only, repair and 
             opened({readyState: 1, addEventListener() {}, send: msg => { window.cancelled = msg; }});
         };
         audioLabShowInstallModal({id: 'whisper_stt', name: 'Whisper', available: true, models: [
-            {id: 'tiny', name: 'Tiny', hartsy_url: 'https://hartsy.ai/card', source_url: 'https://other.invalid'},
-            {id: 'base', name: 'Base', managed: true},
+            {id: 'tiny', name: 'Tiny', description: 'Compact model', estimated_vram: 'CPU only', hartsy_url: 'https://hartsy.ai/card', source_url: 'https://other.invalid'},
+            {id: 'base', name: 'Base', managed: true, description: 'Shared with streaming', license: 'Apache 2.0', estimated_size: '~292MB', estimated_vram: '~1GB'},
             {id: 'large', name: 'Large', install_issue: 'Local only', source_url: 'https://other.invalid'},
             {id: 'local', name: 'Manual', installed: true}
         ]});
@@ -615,6 +617,12 @@ test('Install uses the selected Hartsy model and exposes local-only, repair and 
     assert.equal(await modal.locator('tr[data-model-id="large"] button').count(), 0);
     assert.equal(await modal.locator('tr[data-model-id="local"] button').count(), 0);
     let incomplete = modal.locator('tr[data-model-id="base"]');
+    assert.match(await incomplete.innerText(), /~292MB \| VRAM ~1GB \| Apache 2\.0/);
+    assert.match(await incomplete.innerText(), /Shared with streaming/);
+    assert.doesNotMatch(await incomplete.innerText(), /Compact model/);
+    let tiny = modal.locator('tr[data-model-id="tiny"]');
+    assert.match(await tiny.innerText(), /Compact model/);
+    assert.doesNotMatch(await tiny.innerText(), /VRAM/);
     assert.equal(await incomplete.locator('[data-model-status]').innerText(), 'Incomplete');
     assert.deepEqual(await incomplete.locator('button').allInnerTexts(), ['Remove', 'Repair']);
     await modal.locator('tr[data-model-id="tiny"] button').click();

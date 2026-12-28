@@ -30,7 +30,7 @@ public sealed class KyutaiSTTProvider : IAudioProviderSource
         {
             Id = "1b-en-fr",
             Name = "Kyutai STT 1B (English + French)",
-            Description = "1B params, bilingual English/French transcription with semantic voice activity detection. 0.5s latency.",
+            Description = "English and French speech recognition with semantic voice activity detection. Supply a recording.",
             CacheRepo = "kyutai/stt-1b-en_fr-trfs",
             License = "CC-BY 4.0",
             EstimatedSize = "~2.7GB",
@@ -41,7 +41,7 @@ public sealed class KyutaiSTTProvider : IAudioProviderSource
         {
             Id = "2.6b-en",
             Name = "Kyutai STT 2.6B (English)",
-            Description = "2.6B params, high-accuracy English-only transcription with auto punctuation and capitalization.",
+            Description = "English speech recognition with punctuation and capitalization. Supply a recording.",
             CacheRepo = "kyutai/stt-2.6b-en-trfs",
             License = "CC-BY 4.0",
             EstimatedSize = "~5.9GB",
