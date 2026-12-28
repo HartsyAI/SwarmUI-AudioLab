@@ -85,6 +85,8 @@ Review the installer, then run it on the computer running your browser. Git and 
 The installer downloads a pinned [AudioLab](https://github.com/HartsyAI/AudioLab) source revision, builds it and starts it
 independently. Run the same installer to reopen it. If Send was waiting, choose **Retry** once the DAW is ready.
 
+Upgrading an older desktop? Stop it first and use the [side-by-side upgrade instructions](https://github.com/HartsyAI/AudioLab#upgrade-an-earlier-installation). The installer reuses a running desktop and leaves existing checkouts intact.
+
 Select **Send to AudioLab** on an audio result in Generate or History. Choose or create a project in the new tab,
 choose a track, check the source and confirm. The file is placed at the start of the timeline.
 
@@ -703,6 +705,8 @@ Per SwarmUI's extension standards, here is every outbound connection AudioLab ma
 | Connection | When | Avoidable |
 | --- | --- | --- |
 | **hartsy.ai**, **storage.hartsy.ai** | Explicit model install or repair | Yes, use local files |
+| **raw.githubusercontent.com** | Download the selected AudioLab installer in the browser and verify its integrity | Yes, skip the installer |
+| **127.0.0.1:5280** | Open the independent desktop or send a selected audio file to it in the browser | Yes, skip Open and Send |
 | **Webhook URLs you configure** | One JSON POST per wake detection | Yes, leave the webhook list empty, which is the default |
 
 No telemetry, no analytics, no update pings, no ads.
