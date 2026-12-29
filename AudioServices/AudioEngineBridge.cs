@@ -1,3 +1,4 @@
+using DispatchModelSpec = HartsyInference.Engine.Dispatch.ModelSpec;
 using HartsyInference.Core.Backends;
 using HartsyInference.Core.Configuration;
 using System.IO;
@@ -248,7 +249,7 @@ public static class AudioEngineBridge
         {
             using IDisposable localOnly = DownloadPermission.LocalOnly();
             using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
-            ModelSpec spec = BuildSpec(providerId, _bindings[providerId], WithDuplexModel(providerId, args));
+            DispatchModelSpec spec = BuildSpec(providerId, _bindings[providerId], WithDuplexModel(providerId, args));
             IDuplexSpeechSession session = await Engine.Speech.OpenDuplexAsync(spec, request, cancel).ConfigureAwait(false);
             DuplexVoiceSession voice;
             try
@@ -352,7 +353,7 @@ public static class AudioEngineBridge
         {
             args = WithDuplexModel(providerId, args);
         }
-        ModelSpec spec = BuildSpec(providerId, binding, args);
+        DispatchModelSpec spec = BuildSpec(providerId, binding, args);
         switch (binding.Service)
         {
             case AudioEngineService.Speech:
@@ -439,7 +440,7 @@ public static class AudioEngineBridge
         {
             using IDisposable localOnly = DownloadPermission.LocalOnly();
             using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
-            ModelSpec spec = BuildSpec(providerId, binding, args);
+            DispatchModelSpec spec = BuildSpec(providerId, binding, args);
             AudioRequest request = TranscriptionRequest(args);
             return AudioIo.ScoreTranscript(await Engine.Transcribe
                 .RunScoreAsync(spec, request, cancel).ConfigureAwait(false));
@@ -458,7 +459,7 @@ public static class AudioEngineBridge
     /// <summary>Shared path for the symbolic music calls, mirroring <see cref="ProcessAsync"/>'s error handling.
     /// A provider that does not plan a score surfaces the Engine's own NotSupportedException as a plain error.</summary>
     private static async Task<JObject> SymbolicAsync(string providerId, IReadOnlyDictionary<string, object> args,
-        CancellationToken cancel, Func<ModelSpec, MusicRequest, CancellationToken, Task<ScorePlanResult>> run)
+        CancellationToken cancel, Func<DispatchModelSpec, MusicRequest, CancellationToken, Task<ScorePlanResult>> run)
     {
         if (!_bindings.TryGetValue(providerId ?? "", out AudioEngineBinding binding))
         {
@@ -472,7 +473,7 @@ public static class AudioEngineBridge
         {
             using IDisposable localOnly = DownloadPermission.LocalOnly();
             using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
-            ModelSpec spec = BuildSpec(providerId, binding, args);
+            DispatchModelSpec spec = BuildSpec(providerId, binding, args);
             MusicRequest request = LimitedMusicRequest(providerId, binding, args, out MusicDuration duration);
             JObject plan = AudioIo.ScorePlan(await run(spec, request, cancel).ConfigureAwait(false));
             duration.AddTo(plan);
@@ -554,7 +555,7 @@ public static class AudioEngineBridge
         // Held until the caller stops enumerating, so a stream that is still speaking counts as in use.
         using IDisposable idleHold = await IdleRelease.BeginAsync(cancel).ConfigureAwait(false);
         await using IAsyncDisposable conversion = HartsyInstaller.TrackConversion(providerId, AudioIo.Str(args, "__model_id"));
-        ModelSpec spec = BuildSpec(providerId, binding, args);
+        DispatchModelSpec spec = BuildSpec(providerId, binding, args);
         PreparedSpeech speech = await PrepareSpeechAsync(spec, args, cancel).ConfigureAwait(false);
         await foreach (AudioChunk chunk in speech.StreamAsync(Engine.Speech, onTurns, cancel).ConfigureAwait(false))
         {
@@ -580,11 +581,11 @@ public static class AudioEngineBridge
     /// checkpoints the resolved local path is attached too, because AudioLab installs them under
     /// <c>{Models}/audio/{category}/{ModelPrefix}</c> ("AceStep", "RVC", …) while the Engine's own convention is
     /// its lowercase family id — on a case-sensitive filesystem those differ, so the path must be explicit.</summary>
-    internal static ModelSpec BuildSpec(string providerId, AudioEngineBinding binding, IReadOnlyDictionary<string, object> args)
+    internal static DispatchModelSpec BuildSpec(string providerId, AudioEngineBinding binding, IReadOnlyDictionary<string, object> args)
     {
         string modelId = AudioIo.Str(args, "__model_id");
         string token = string.IsNullOrEmpty(modelId) ? binding.EngineId : $"{binding.EngineId}:{modelId}";
-        return new ModelSpec
+        return new DispatchModelSpec
         {
             Requested = token,
             // ModelPrefetch uses this to choose a catalog, even during offline install verification.
@@ -654,7 +655,7 @@ public static class AudioEngineBridge
         AudioEngineBinding binding = _bindings[providerId];
         if (binding.ManagesOwnWeights)
         {
-            ModelSpec spec = BuildSpec(providerId, binding, new Dictionary<string, object> { ["__model_id"] = modelId });
+            DispatchModelSpec spec = BuildSpec(providerId, binding, new Dictionary<string, object> { ["__model_id"] = modelId });
             ModelPrefetchResult result = await Engine.ModelPrefetch.PrefetchAsync(spec, null, cancel).ConfigureAwait(false);
             if (result.Supported)
             {
@@ -689,7 +690,7 @@ public static class AudioEngineBridge
                 await onProgress("Converting the weights once (this can take several minutes); later starts take about 30 seconds...").ConfigureAwait(false);
             }
             using IDisposable localOnly = DownloadPermission.LocalOnly();
-            ModelSpec spec = BuildSpec(providerId, binding, WithDuplexModel(providerId, new Dictionary<string, object> { ["__model_id"] = modelId ?? "" }));
+            DispatchModelSpec spec = BuildSpec(providerId, binding, WithDuplexModel(providerId, new Dictionary<string, object> { ["__model_id"] = modelId ?? "" }));
             await DuplexRunGate.RunAsync(async () =>
             {
                 using (await IdleRelease.BeginAsync(cancel).ConfigureAwait(false))
@@ -999,7 +1000,7 @@ public static class AudioEngineBridge
     internal static AudioRequest TranscriptionRequest(IReadOnlyDictionary<string, object> args) =>
         _residency.TranscriptionRequest(args);
 
-    internal static PreparedTranscription PrepareTranscription(ModelSpec spec, IReadOnlyDictionary<string, object> args)
+    internal static PreparedTranscription PrepareTranscription(DispatchModelSpec spec, IReadOnlyDictionary<string, object> args)
     {
         AudioRequest request = _residency.TranscriptionRequest(args, out bool pin);
         return new PreparedTranscription(spec, request, pin);
@@ -1007,7 +1008,7 @@ public static class AudioEngineBridge
 
     /// <summary>Let batch admission populate the runner's weight inventory before opening an optional lease.
     /// A refused transcription leaves the previous pin intact. Budgeted requests never open a lease.</summary>
-    internal sealed record PreparedTranscription(ModelSpec Spec, AudioRequest Request, bool Pin)
+    internal sealed record PreparedTranscription(DispatchModelSpec Spec, AudioRequest Request, bool Pin)
     {
         internal async Task<TranscriptResult> RunAsync(ITranscribeService transcriber, CancellationToken cancel)
         {
@@ -1022,7 +1023,7 @@ public static class AudioEngineBridge
 
     /// <summary>Snapshot retention once for buffered and streamed TTS. An unload request never opens a lease,
     /// even when another backend changes the shared pin preference before generation.</summary>
-    internal static async Task<PreparedSpeech> PrepareSpeechAsync(ModelSpec spec, IReadOnlyDictionary<string, object> args, CancellationToken cancel)
+    internal static async Task<PreparedSpeech> PrepareSpeechAsync(DispatchModelSpec spec, IReadOnlyDictionary<string, object> args, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
         (SpeechRequest request, bool pin) = await _residency.SpeechAsync(args, cancel).ConfigureAwait(false);
@@ -1031,7 +1032,7 @@ public static class AudioEngineBridge
 
     /// <summary>A lease only admits the weights. Let the engine admit and run the full request
     /// before replacing a successful model's pin.</summary>
-    internal sealed record PreparedSpeech(ModelSpec Spec, SpeechRequest Request, ModelSpec Pin)
+    internal sealed record PreparedSpeech(DispatchModelSpec Spec, SpeechRequest Request, DispatchModelSpec Pin)
     {
         internal async Task<AudioResult> SynthesizeAsync(ISpeechService speech, CancellationToken cancel)
         {
@@ -1061,7 +1062,7 @@ public static class AudioEngineBridge
 
     /// <summary>Piper selects its weights by voice. The lease takes only a model spec, so carry
     /// the voice in its variant and use the same selector as the pin's identity.</summary>
-    internal static ModelSpec SpeechPinSpec(ModelSpec spec, string voice)
+    internal static DispatchModelSpec SpeechPinSpec(DispatchModelSpec spec, string voice)
     {
         if (string.IsNullOrWhiteSpace(voice) || voice.Equals("default", StringComparison.OrdinalIgnoreCase)
             || spec?.Requested is not string token || !(token == "piper" || token.StartsWith("piper:", StringComparison.Ordinal)))
@@ -1143,7 +1144,7 @@ public static class AudioEngineBridge
 
     /// <summary>Keep a lease solely as a pin after successful speech synthesis or transcription.
     /// All work runs through the engine services.</summary>
-    private static async Task MaybeKeepResidentAsync(AudioEngineService service, ModelSpec spec, CancellationToken cancel,
+    private static async Task MaybeKeepResidentAsync(AudioEngineService service, DispatchModelSpec spec, CancellationToken cancel,
         ISpeechService speech = null, ITranscribeService transcriber = null)
     {
         if (!_residency.KeepResident || spec is null)

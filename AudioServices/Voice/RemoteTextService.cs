@@ -1,3 +1,4 @@
+using DispatchModelSpec = HartsyInference.Engine.Dispatch.ModelSpec;
 using System.IO;
 using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
@@ -91,7 +92,7 @@ internal sealed class RemoteTextService : ITextService
     /// <c>Dispose</c> (a TCP abort) would otherwise surface there as a logged error for what was actually a
     /// clean finish. Cancellation skips that and disposes the socket immediately -- abandoning the turn is the
     /// point there -- which LLMAssistant's own route reads as the client closing and cancels its turn on.</summary>
-    public async IAsyncEnumerable<TextChunk> StreamAsync(ModelSpec spec, TextRequest request, [EnumeratorCancellation] CancellationToken cancel = default)
+    public async IAsyncEnumerable<TextChunk> StreamAsync(DispatchModelSpec spec, TextRequest request, [EnumeratorCancellation] CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         using ClientWebSocket socket = new();
@@ -264,7 +265,7 @@ internal sealed class RemoteTextService : ITextService
     /// <summary>Accumulates <see cref="StreamAsync"/>. <see cref="TextResult.PromptTokens"/>/
     /// <see cref="TextResult.CompletionTokens"/> are the same local <see cref="CountTokens"/> heuristic the wire
     /// protocol gives no real counts for.</summary>
-    public async Task<TextResult> GenerateAsync(ModelSpec spec, TextRequest request, CancellationToken cancel = default)
+    public async Task<TextResult> GenerateAsync(DispatchModelSpec spec, TextRequest request, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         StringBuilder full = new();
@@ -292,7 +293,7 @@ internal sealed class RemoteTextService : ITextService
 
     /// <summary>Local heuristic -- ceil(chars/4) -- never a blocking loopback call. The remote end owns the real
     /// tokenizer and nothing here can reach it without a round trip this method's contract forbids.</summary>
-    public int CountTokens(ModelSpec spec, string text) => string.IsNullOrEmpty(text) ? 0 : (text.Length + 3) / 4;
+    public int CountTokens(DispatchModelSpec spec, string text) => string.IsNullOrEmpty(text) ? 0 : (text.Length + 3) / 4;
 
     /// <summary>Nothing is resident on this side to unload; always false.</summary>
     public bool Unload(string device = null) => false;

@@ -1,3 +1,4 @@
+using DispatchModelSpec = HartsyInference.Engine.Dispatch.ModelSpec;
 using Hartsy.Extensions.AudioLab.AudioAPI;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using HartsyInference.Core.Exceptions;
@@ -70,7 +71,7 @@ public sealed class TranscriptionMemoryTests : IDisposable
         internal Exception Refusal;
         internal AudioRequest LastRequest;
 
-        public Task<TranscriptResult> RunAsync(ModelSpec spec, AudioRequest request, CancellationToken cancel = default)
+        public Task<TranscriptResult> RunAsync(DispatchModelSpec spec, AudioRequest request, CancellationToken cancel = default)
         {
             Calls.Add($"run {spec.Requested}");
             LastRequest = request;
@@ -78,7 +79,7 @@ public sealed class TranscriptionMemoryTests : IDisposable
                 : Task.FromException<TranscriptResult>(Refusal);
         }
 
-        public Task<ITranscriberLease> OpenTranscriberAsync(ModelSpec spec, CancellationToken cancel = default)
+        public Task<ITranscriberLease> OpenTranscriberAsync(DispatchModelSpec spec, CancellationToken cancel = default)
         {
             Calls.Add($"pin {spec.Requested}");
             Lease pin = new();
@@ -86,12 +87,12 @@ public sealed class TranscriptionMemoryTests : IDisposable
             return Task.FromResult<ITranscriberLease>(pin);
         }
 
-        public Task<ScoreTranscriptResult> RunScoreAsync(ModelSpec spec, AudioRequest request, CancellationToken cancel = default) =>
+        public Task<ScoreTranscriptResult> RunScoreAsync(DispatchModelSpec spec, AudioRequest request, CancellationToken cancel = default) =>
             throw new NotSupportedException();
     }
 
     private static AudioEngineBridge.PreparedTranscription PrepareStt(string model) =>
-        AudioEngineBridge.PrepareTranscription(new ModelSpec { Requested = model, Modality = Modality.Transcribe }, Arguments());
+        AudioEngineBridge.PrepareTranscription(new DispatchModelSpec { Requested = model, Modality = Modality.Transcribe }, Arguments());
 
     [Fact]
     public async Task BatchAdmissionPrecedesPinAndARefusalPreservesThePreviousLease()
@@ -143,9 +144,9 @@ public sealed class TranscriptionMemoryTests : IDisposable
     [InlineData("PiPeR")]
     public void FamilyNameAsVoiceDoesNotPinTheDefaultVoice(string voice)
     {
-        ModelSpec spec = new() { Requested = "piper:en_US-joe-medium", Modality = Modality.Speech };
+        DispatchModelSpec spec = new() { Requested = "piper:en_US-joe-medium", Modality = Modality.Speech };
         Assert.Null(AudioEngineBridge.SpeechPinSpec(spec, voice));
-        ModelSpec other = new() { Requested = "kokoro", Modality = Modality.Speech };
+        DispatchModelSpec other = new() { Requested = "kokoro", Modality = Modality.Speech };
         Assert.Same(other, AudioEngineBridge.SpeechPinSpec(other, voice));
     }
 
@@ -155,16 +156,16 @@ public sealed class TranscriptionMemoryTests : IDisposable
         AudioEngineBinding binding = new("piper", AudioEngineService.Speech, true);
         Dictionary<string, object> args = SpeechArguments();
         args["voice"] = "en_US-joe-medium";
-        ModelSpec bare = AudioEngineBridge.BuildSpec("piper_tts", binding, args);
-        ModelSpec joe = AudioEngineBridge.SpeechPinSpec(bare, AudioEngineRequests.Speech(args).Voice);
+        DispatchModelSpec bare = AudioEngineBridge.BuildSpec("piper_tts", binding, args);
+        DispatchModelSpec joe = AudioEngineBridge.SpeechPinSpec(bare, AudioEngineRequests.Speech(args).Voice);
         Assert.Equal("en_US-joe-medium", joe.Variant);
         Assert.Equal("piper:en_US-joe-medium", joe.Requested);
         Assert.Equal("piper", bare.Requested);
 
         args["__model_id"] = "en_US-joe-medium";
         args["voice"] = "en_US-lessac-medium";
-        ModelSpec selected = AudioEngineBridge.BuildSpec("piper_tts", binding, args);
-        ModelSpec lessac = AudioEngineBridge.SpeechPinSpec(selected, AudioEngineRequests.Speech(args).Voice);
+        DispatchModelSpec selected = AudioEngineBridge.BuildSpec("piper_tts", binding, args);
+        DispatchModelSpec lessac = AudioEngineBridge.SpeechPinSpec(selected, AudioEngineRequests.Speech(args).Voice);
         Assert.Equal("en_US-lessac-medium", lessac.Variant);
         Assert.Equal("piper:en_US-lessac-medium", lessac.Requested);
         Assert.NotEqual(joe.Requested, lessac.Requested);
@@ -174,14 +175,14 @@ public sealed class TranscriptionMemoryTests : IDisposable
             Assert.Same(bare, AudioEngineBridge.SpeechPinSpec(bare, placeholder));
             Assert.Same(selected, AudioEngineBridge.SpeechPinSpec(selected, placeholder));
         }
-        ModelSpec kokoro = new() { Requested = "kokoro", Modality = Modality.Speech };
+        DispatchModelSpec kokoro = new() { Requested = "kokoro", Modality = Modality.Speech };
         Assert.Same(kokoro, AudioEngineBridge.SpeechPinSpec(kokoro, "alba"));
     }
 
     [Fact]
     public async Task BufferedAndStreamingSpeechUseTheSameTrustedRetentionSnapshot()
     {
-        ModelSpec spec = new() { Requested = "pockettts", Modality = Modality.Speech };
+        DispatchModelSpec spec = new() { Requested = "pockettts", Modality = Modality.Speech };
         async Task<SpeechRequest> Prepare() => (await AudioEngineBridge.PrepareSpeechAsync(spec, SpeechArguments(), default)).Request;
         AudioEngineBridge.ConfigureResidency(false, 4096, 512, unloadMusicAfterRun: true);
         Assert.Null((await Prepare()).Memory);
