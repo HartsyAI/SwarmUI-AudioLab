@@ -1,7 +1,7 @@
+using Hartsy.ModelSpec;
 using System.IO;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
-using Newtonsoft.Json.Linq;
 using SwarmUI.Utils;
 
 namespace Hartsy.Extensions.AudioLab.AudioModels;
@@ -47,17 +47,17 @@ public static class AudioArtifactIdentity
         // JS parameter-gating map is keyed on class id, and several families override it per variant.
         AudioCard card = row is null ? null : AudioCard.For(providerId, modelId);
         string classId = row?.ModelClassId ?? provider.ModelClassId;
-        JObject identity = new()
+        Dictionary<string, string> identity = new()
         {
-            ["modelspec.sai_model_spec"] = "1.0.1",
-            ["modelspec.architecture"] = classId,
-            ["modelspec.implementation"] = "https://github.com/HartsyAI/HartsyInference",
-            ["modelspec.title"] = row?.Name ?? $"{provider.Name} {modelId}",
-            ["modelspec.author"] = card?.Author ?? ResolveAuthor(row, provider),
-            ["modelspec.description"] = row?.Description ?? "",
-            ["modelspec.license"] = string.IsNullOrEmpty(row?.License) ? "Open Source" : row.License,
-            ["modelspec.usage_hint"] = card?.Details(row) ?? $"Audio processing via {provider.Name}",
-            ["modelspec.tags"] = $"audiolab,{provider.Category.ToString().ToLowerInvariant()},{provider.EngineGroup}",
+            [MetadataKeys.Version] = "1.0.1",
+            [MetadataKeys.Architecture] = classId,
+            [MetadataKeys.Implementation] = "https://github.com/HartsyAI/HartsyInference",
+            [MetadataKeys.Title] = row?.Name ?? $"{provider.Name} {modelId}",
+            [MetadataKeys.Author] = card?.Author ?? ResolveAuthor(row, provider),
+            [MetadataKeys.Description] = row?.Description ?? "",
+            [MetadataKeys.License] = string.IsNullOrEmpty(row?.License) ? "Open Source" : row.License,
+            [MetadataKeys.UsageHint] = card?.Details(row) ?? $"Audio processing via {provider.Name}",
+            [MetadataKeys.Tags] = $"audiolab,{provider.Category.ToString().ToLowerInvariant()},{provider.EngineGroup}",
             [AudioArtifactIndex.ArtifactSchemaKey] = "1",
             [AudioArtifactIndex.ProviderKey] = providerId,
             [AudioArtifactIndex.ModelKey] = modelId ?? "",
@@ -69,7 +69,21 @@ public static class AudioArtifactIdentity
         string sidecarPath = Path.ChangeExtension(primaryPath, ".swarm.json");
         try
         {
-            File.WriteAllText(sidecarPath, identity.ToString());
+            // These two fields would override the primary identity or the class resolution on a restamp.
+            identity[MetadataKeys.AliasOf] = null;
+            identity[MetadataKeys.Resolution] = null;
+            ModelSpecDocument previous = ModelSpecDocument.Parse(File.Exists(sidecarPath) ? File.ReadAllText(sidecarPath) : "{}");
+            ModelSpecDocument updated = previous.Patch(identity).Document ?? throw new InvalidDataException("Invalid audio identity.");
+            string pending = $"{sidecarPath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(pending, updated.ToJson());
+                File.Move(pending, sidecarPath, true);
+            }
+            finally
+            {
+                File.Delete(pending);
+            }
             // Core caches model metadata keyed on the WEIGHTS file's write time, so a sidecar appearing beside
             // an unchanged file would be read for identity but never for title/author/license. The model's
             // metadata really did just change, so say so. Core offers no way to invalidate one cache entry —

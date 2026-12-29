@@ -1,3 +1,4 @@
+using DispatchModelSpec = HartsyInference.Engine.Dispatch.ModelSpec;
 using System.Runtime.CompilerServices;
 using Hartsy.Extensions.AudioLab.AudioServices;
 using HartsyInference.Audio.Streaming;
@@ -29,10 +30,10 @@ public sealed class SpeechResidencyTests : IDisposable
         public bool Streaming;
         public bool OpenedDuringStream;
 
-        public Task<AudioResult> SynthesizeAsync(ModelSpec spec, SpeechRequest request, CancellationToken cancel = default) =>
+        public Task<AudioResult> SynthesizeAsync(DispatchModelSpec spec, SpeechRequest request, CancellationToken cancel = default) =>
             Refusal is null ? Task.FromResult(new AudioResult { Data = [1] }) : Task.FromException<AudioResult>(Refusal);
 
-        public async IAsyncEnumerable<AudioChunk> SynthesizeStreamAsync(ModelSpec spec, SpeechRequest request,
+        public async IAsyncEnumerable<AudioChunk> SynthesizeStreamAsync(DispatchModelSpec spec, SpeechRequest request,
             [EnumeratorCancellation] CancellationToken cancel = default)
         {
             Streaming = true;
@@ -50,7 +51,7 @@ public sealed class SpeechResidencyTests : IDisposable
             }
         }
 
-        public Task<ISynthesizerLease> OpenSynthesizerAsync(ModelSpec spec, CancellationToken cancel = default)
+        public Task<ISynthesizerLease> OpenSynthesizerAsync(DispatchModelSpec spec, CancellationToken cancel = default)
         {
             OpenedDuringStream |= Streaming;
             Lease lease = new(spec.Requested);
@@ -65,7 +66,7 @@ public sealed class SpeechResidencyTests : IDisposable
     public void Dispose() => AudioEngineBridge.ConfigureResidency(false, 0, 0);
 
     private static Task<AudioEngineBridge.PreparedSpeech> Prepare(string model, string voice = "default") =>
-        AudioEngineBridge.PrepareSpeechAsync(new ModelSpec { Requested = model, Modality = Modality.Speech },
+        AudioEngineBridge.PrepareSpeechAsync(new DispatchModelSpec { Requested = model, Modality = Modality.Speech },
             new Dictionary<string, object> { ["text"] = "Ready.", ["voice"] = voice }, CancellationToken.None);
 
     private async Task<Lease> PinPreviousAsync()

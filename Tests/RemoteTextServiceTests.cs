@@ -1,3 +1,4 @@
+using DispatchModelSpec = HartsyInference.Engine.Dispatch.ModelSpec;
 using System.Net.WebSockets;
 using Hartsy.Extensions.AudioLab.AudioServices.Voice;
 using Hartsy.Extensions.AudioLab.Tests.Support;
@@ -15,7 +16,7 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 /// socket -- no SwarmUI core, no LLMAssistant, no engine.</summary>
 public class RemoteTextServiceTests
 {
-    private static ModelSpec Spec() => new() { Requested = "ignored-by-remote-text-service", Modality = Modality.Text };
+    private static DispatchModelSpec Spec() => new() { Requested = "ignored-by-remote-text-service", Modality = Modality.Text };
 
     private static TextRequest SimpleRequest() => new() { Messages = [new TextMessage { Role = TextRole.User, Content = "Hello" }] };
 

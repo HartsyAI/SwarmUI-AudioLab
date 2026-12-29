@@ -269,6 +269,35 @@ public class AudioFileBackedTests
     }
 
     [Fact]
+    public void RestampPreservesOpaqueMetadataAndRejectsBrokenSidecars()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            AudioProviderDefinition provider = AudioProviderRegistry.All.First(p => p.FileBacked && p.Models.Any());
+            string weights = Path.Combine(root, "sample.bin");
+            File.WriteAllText(weights, "weights");
+            string path = Path.ChangeExtension(weights, ".swarm.json");
+            File.WriteAllText(path, """{"vendor":{"array":[null,3]},"modelspec.future":true,"modelspec.resolution":"wrong","hartsy.alias_of":"old"}""");
+            AudioArtifactIdentity.WriteSidecar(weights, provider.Id, provider.Models.First().Id, "test");
+            JObject data = JObject.Parse(File.ReadAllText(path));
+            Assert.Equal(provider.Id, (string)data["hartsy.provider_id"]);
+            Assert.Equal(3, (int)data["vendor"]["array"][1]);
+            Assert.True((bool)data["modelspec.future"]);
+            Assert.Null(data["hartsy.alias_of"]);
+            Assert.Null(data["modelspec.resolution"]);
+            File.WriteAllText(path, "{broken");
+            AudioArtifactIdentity.WriteSidecar(weights, provider.Id, provider.Models.First().Id, "test");
+            Assert.Equal("{broken", File.ReadAllText(path));
+            Assert.Equal("weights", File.ReadAllText(weights));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void AdoptPlacedInstalls_StampsAnEngineFetchedInstall_ThatHasNoRegistrySpec()
     {
         string repoDir = Directory.CreateTempSubdirectory().FullName;

@@ -1,3 +1,4 @@
+using Hartsy.ModelSpec;
 using System.IO;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
@@ -26,21 +27,21 @@ public sealed record AudioArtifact(string DisplayName, string ProviderId, string
 public static class AudioArtifactIndex
 {
     /// <summary>Metadata key carrying the identity-block version.</summary>
-    public const string ArtifactSchemaKey = "hartsy.artifact_schema";
+    public const string ArtifactSchemaKey = MetadataKeys.ArtifactSchema;
     /// <summary>Metadata key carrying the engine's model-family id.</summary>
-    public const string EngineKey = "hartsy.engine_id";
+    public const string EngineKey = MetadataKeys.EngineId;
     /// <summary>Metadata key carrying AudioLab's provider id.</summary>
-    public const string ProviderKey = "hartsy.provider_id";
+    public const string ProviderKey = MetadataKeys.ProviderId;
     /// <summary>Metadata key carrying the catalog model/variant id.</summary>
-    public const string ModelKey = "hartsy.model_id";
+    public const string ModelKey = MetadataKeys.ModelId;
     /// <summary>Metadata key naming which piece of a multi-file model this artifact is.</summary>
-    public const string ComponentKey = "hartsy.component";
+    public const string ComponentKey = MetadataKeys.Component;
     /// <summary>Metadata value of <see cref="ComponentKey"/> that marks the one selectable entrypoint.</summary>
     public const string PrimaryComponent = "main";
     /// <summary>Metadata key recording that an artifact is a copy of another family's weights. Informational
     /// only — the catalog's <see cref="AudioModelDefinition.BackedByArtifact"/> is what admits a shared row,
     /// because it also covers rows whose backing family ships no file of their own.</summary>
-    public const string AliasKey = "hartsy.alias_of";
+    public const string AliasKey = MetadataKeys.AliasOf;
 
     private static readonly object _lock = new();
     private static Dictionary<string, AudioArtifact> _byDisplayName = [];
@@ -138,7 +139,7 @@ public static class AudioArtifactIndex
             foreach ((AudioProviderDefinition provider, AudioModelDefinition row) in ResolveCatalogRows(providers, providerId, modelId))
             {
                 if (model.ModelClass is null && provider.Id == providerId && provider.FileBacked
-                    && meta.TryGetValue("modelspec.architecture", out string declared)
+                    && meta.TryGetValue(MetadataKeys.Architecture, out string declared)
                     && !string.IsNullOrWhiteSpace(declared))
                 {
                     // A cached scan can predate audio class registration. Only recover a class that
@@ -234,7 +235,7 @@ public static class AudioArtifactIndex
         T2IModelHandler.ModelMetadataStore store = model.Metadata;
         if (store?.ModelClassType is not null)
         {
-            found["modelspec.architecture"] = store.ModelClassType;
+            found[MetadataKeys.Architecture] = store.ModelClassType;
         }
         // SwarmUI keeps only the fields it models on ModelMetadataStore, so the hartsy.* block is read back
         // from the file header (or its .swarm.json sidecar) rather than from the cached store.

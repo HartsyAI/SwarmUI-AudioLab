@@ -1,3 +1,4 @@
+using DispatchModelSpec = HartsyInference.Engine.Dispatch.ModelSpec;
 using Hartsy.Extensions.AudioLab.AudioProviders;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
 using Hartsy.Extensions.AudioLab.AudioServices;
@@ -93,7 +94,7 @@ public class AudioEngineBridgeTests
     public void InstallVerificationUsesTheCorrectCatalog(AudioEngineService service, string id, Modality modality)
     {
         AudioEngineBinding binding = new(id, service, true);
-        ModelSpec spec = AudioEngineBridge.BuildSpec(id, binding, new Dictionary<string, object> { ["__model_id"] = "variant" });
+        DispatchModelSpec spec = AudioEngineBridge.BuildSpec(id, binding, new Dictionary<string, object> { ["__model_id"] = "variant" });
         Assert.Equal(modality, spec.Modality);
         Assert.Equal(id + ":variant", spec.Requested);
     }
