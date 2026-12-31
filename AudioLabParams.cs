@@ -507,7 +507,7 @@ public static class AudioLabParams
     public static T2IRegisteredParam<string> Instrumental;
     /// <summary>Song length for a model that otherwise chooses it itself. Feature flag: <c>music_length_param</c>.</summary>
     public static T2IRegisteredParam<double> SongLength;
-    /// <summary>Style/genre tags for the music providers core gives no Text2Audio Style (ACE Music V1 Flash). Feature flag: <c>music_style_params</c>.</summary>
+    /// <summary>Style/genre tags for the music providers core gives no Text2Audio Style (ACE Music V1 Flash and GroovaMusic). Feature flag: <c>music_style_params</c>.</summary>
     public static T2IRegisteredParam<string> MusicStyle;
     /// <summary>Noise schedule shift factor for ACE-Step. Feature flag: <c>acestep_music_params</c>.</summary>
     public static T2IRegisteredParam<double> ACEShift;

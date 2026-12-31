@@ -6,13 +6,13 @@ using Xunit;
 namespace Hartsy.Extensions.AudioLab.Tests;
 
 /// <summary>The Hartsy card table (<see cref="HartsyRepacks"/>) against the real provider catalog: every local model
-/// has a card or is listed as waiting for one, and no row names a model that does not exist.</summary>
+/// has a card, awaits one or uses a manual package, and no row names a model that does not exist.</summary>
 public class HartsyRepacksTests
 {
     private static List<(AudioProviderDefinition Provider, AudioModelDefinition Model)> LocalModels()
     {
         return [.. AudioProviderRegistry.All
-            .Where(p => !p.NotImplemented)
+            .Where(p => !p.NotImplemented || HartsyRepacks.LocalOnly.ContainsKey(p.Id))
             .SelectMany(p => p.Models.Select(m => (p, m)))];
     }
 
@@ -26,16 +26,17 @@ public class HartsyRepacksTests
             string key = $"{provider.Id}/{model.Id}";
             bool hasCard = HartsyRepacks.CardFor(provider.Id, model.Id) is not null;
             bool pending = HartsyRepacks.PendingUpload.Contains(key);
-            if (!hasCard && !pending)
+            bool manual = HartsyRepacks.LocalOnly.GetValueOrDefault(provider.Id) == model.Id;
+            if (!hasCard && !pending && !manual)
             {
                 uncovered.Add(key);
             }
-            if (hasCard && pending)
+            if ((hasCard && pending) || (manual && (hasCard || pending)))
             {
                 both.Add(key);
             }
         }
-        Assert.True(uncovered.Count == 0, $"No Hartsy card and not pending: {string.Join(", ", uncovered)}");
+        Assert.True(uncovered.Count == 0, $"No distribution policy: {string.Join(", ", uncovered)}");
         Assert.True(both.Count == 0, $"Conflicting distribution policies: {string.Join(", ", both)}");
     }
 
@@ -43,7 +44,8 @@ public class HartsyRepacksTests
     public void EveryCardRowAndPendingRow_NamesARealModel()
     {
         HashSet<string> real = [.. LocalModels().Select(x => $"{x.Provider.Id}/{x.Model.Id}")];
-        string[] stale = [.. HartsyRepacks.All().Select(r => $"{r.ProviderId}/{r.ModelId}").Concat(HartsyRepacks.PendingUpload).Where(k => !real.Contains(k))];
+        string[] stale = [.. HartsyRepacks.All().Select(r => $"{r.ProviderId}/{r.ModelId}").Concat(HartsyRepacks.PendingUpload)
+            .Concat(HartsyRepacks.LocalOnly.Select(pair => $"{pair.Key}/{pair.Value}")).Where(k => !real.Contains(k))];
         Assert.True(stale.Length == 0, $"Rows for models the catalog does not have: {string.Join(", ", stale)}");
     }
 

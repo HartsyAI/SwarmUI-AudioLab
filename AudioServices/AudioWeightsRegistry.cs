@@ -51,6 +51,11 @@ public static class AudioWeightsRegistry
     /// <summary>The primary checkpoint is first in each file set.</summary>
     private static readonly Dictionary<string, Dictionary<string, DownloadSpec[]>> _registry = new()
     {
+        ["groovamusic_music"] = new()
+        {
+            ["groovamusic"] = [new("groova/model.safetensors", ""), new("msvae/model.safetensors", ""),
+                new("groova/config.json", ""), new("groova/tokenizer.json", ""), new("groova/tokenizer_config.json", "")],
+        },
         ["deformer_fx"] = new()
         {
             ["deformer_s"] = [new("deformer_s.safetensors",

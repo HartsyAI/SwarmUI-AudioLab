@@ -569,6 +569,21 @@ public class DynamicAudioBackend : AbstractT2IBackend
         ReRegisterModelsAfterRefresh();
     }
 
+    /// <summary>Manual packages have no installer to register them. Discover them on model refresh.</summary>
+    internal void DiscoverLocalPackages()
+    {
+        foreach ((string providerId, string modelId) in HartsyRepacks.LocalOnly)
+        {
+            AudioProviderDefinition provider = AudioProviderRegistry.GetById(providerId);
+            if (provider is { NotImplemented: false } && !_providers.ContainsKey(providerId)
+                && AudioEngineBridge.WeightsPresent(providerId, modelId)
+                && _providers.TryAdd(providerId, new() { Definition = provider, IsEnabled = true }))
+            {
+                RebuildFeatureFlags();
+            }
+        }
+    }
+
     /// <summary>Re-scans disk and rebuilds the entries of every file-backed provider, so a model that was just
     /// installed appears and one whose files were deleted goes away.
     ///
@@ -577,6 +592,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// the disk scan it reads has already completed.</para></summary>
     private void RefreshFileBackedModels()
     {
+        DiscoverLocalPackages();
         List<AudioProviderDefinition> fileBacked = [];
         foreach (AudioProviderMetadata meta in _providers.Values)
         {
@@ -1369,7 +1385,15 @@ public class DynamicAudioBackend : AbstractT2IBackend
     /// <summary>Returns the set of currently installed engine IDs.</summary>
     public IReadOnlySet<string> GetInstalledEngineIds()
     {
-        return InstalledEnginesSnapshot();
+        HashSet<string> installed = InstalledEnginesSnapshot();
+        foreach ((string providerId, string modelId) in HartsyRepacks.LocalOnly)
+        {
+            if (_providers.ContainsKey(providerId) && AudioArtifactIndex.IsInstalled(providerId, modelId))
+            {
+                installed.Add(providerId);
+            }
+        }
+        return installed;
     }
 
     /// <summary>A point-in-time copy, so callers can iterate without racing an install.</summary>
@@ -2152,6 +2176,7 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 CopyIfSet(input, AudioLabParams.Yue2ScorePenaltyWindow, args, "yue2_abc_penalty_window");
                 break;
 
+            case "groovamusic_music":
             case "acemusicflash_music":
             {
                 // Prompt = lyrics, as for the other song models. The description is Music Style in the Generate tab (core grants its
@@ -2163,13 +2188,14 @@ public class DynamicAudioBackend : AbstractT2IBackend
                 }
                 if (string.IsNullOrWhiteSpace(style))
                 {
-                    throw new SwarmReadableErrorException("[AudioLab] ACE Music V1 Flash needs a description of the song in 'Music Style'. "
+                    throw new SwarmReadableErrorException($"[AudioLab] {provider.Name} needs a description of the song in 'Music Style'. "
                         + "The prompt holds the lyrics; leave it empty for an instrumental.");
                 }
                 string lyrics = input.Get(T2IParamTypes.Prompt, "");
                 args["genre"] = style;
                 args["prompt"] = string.IsNullOrWhiteSpace(lyrics) ? "[Instrumental]" : lyrics;
                 args["seed"] = input.Get(T2IParamTypes.Seed, -1L);
+                if (provider.Id == "groovamusic_music") break;
                 if (input.TryGet(AudioLabParams.AceFlashWriteScore, out bool afScore) && afScore) args["yue2_cot"] = "full";
                 if (input.TryGet(AudioLabParams.AceFlashWholeSong, out bool afWhole) && afWhole) args["whole_song"] = true;
                 break;

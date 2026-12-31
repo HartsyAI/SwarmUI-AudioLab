@@ -129,6 +129,7 @@ public static class AudioEngineBridge
         ["yue_music"] = new AudioEngineBinding("yue", AudioEngineService.Music, false),
         ["yue2_music"] = new AudioEngineBinding("yue2", AudioEngineService.Music, true),
         ["acemusicflash_music"] = new AudioEngineBinding("acemusicflash", AudioEngineService.Music, true),
+        ["groovamusic_music"] = new AudioEngineBinding("groovamusic", AudioEngineService.Music, false),
         ["heartlib_music"] = new AudioEngineBinding("heartmula", AudioEngineService.Music, true),
         ["stableaudio_music"] = new AudioEngineBinding("stableaudio", AudioEngineService.Music, true),
         ["controlfoley_sfx"] = new AudioEngineBinding("controlfoley", AudioEngineService.Music, true),
@@ -272,7 +273,8 @@ public static class AudioEngineBridge
 
     /// <summary>Whether the named provider is runnable in-process.</summary>
     public static bool IsProviderSupported(string providerId)
-        => providerId is not null && _bindings.ContainsKey(providerId);
+        => providerId is not null && _bindings.ContainsKey(providerId)
+            && (!HartsyRepacks.LocalOnly.ContainsKey(providerId) || AudioProviderRegistry.GetById(providerId) is { NotImplemented: false });
 
     /// <summary>Whether the engine uses its shared cache for this provider.</summary>
     public static bool ProviderManagesOwnWeights(string providerId)
@@ -303,7 +305,7 @@ public static class AudioEngineBridge
     /// parses (<c>success</c> and the result, or <c>error</c>).</summary>
     public static Task<JObject> ProcessAsync(string providerId, IReadOnlyDictionary<string, object> args, CancellationToken cancel)
     {
-        if (!_bindings.TryGetValue(providerId ?? "", out AudioEngineBinding binding))
+        if (!IsProviderSupported(providerId) || !_bindings.TryGetValue(providerId, out AudioEngineBinding binding))
         {
             return Task.FromResult(AudioIo.Error(AudioUnsupportedReasons.Message(providerId, providerId)));
         }
@@ -584,6 +586,10 @@ public static class AudioEngineBridge
     internal static DispatchModelSpec BuildSpec(string providerId, AudioEngineBinding binding, IReadOnlyDictionary<string, object> args)
     {
         string modelId = AudioIo.Str(args, "__model_id");
+        if (HartsyRepacks.LocalOnly.ContainsKey(providerId) && !WeightsPresent(providerId, modelId))
+        {
+            throw new FileNotFoundException(HartsyRepacks.InstallIssue(providerId, modelId));
+        }
         string token = string.IsNullOrEmpty(modelId) ? binding.EngineId : $"{binding.EngineId}:{modelId}";
         return new DispatchModelSpec
         {
@@ -1453,6 +1459,13 @@ public static class AudioEngineBridge
             AudioProviderDefinition registryProvider = AudioProviderRegistry.GetById(providerId);
             if (registryProvider is not null)
             {
+                // A local package resolves companions relative to its primary. Don't mix two differently cased folders.
+                if (HartsyRepacks.LocalOnly.ContainsKey(providerId))
+                {
+                    string directory = AudioWeights.WeightsDirectory(registryProvider);
+                    return specs.Select(spec => Path.Combine(directory, spec.FileName))
+                        .All(path => File.Exists(path) && AudioWeights.WeightFileSize(path) > 0);
+                }
                 // Any spelling of the folder counts: a Hartsy repack's links land in the engine's lowercase one.
                 return specs.All(spec => AudioWeights.FindPlacedFile(registryProvider, spec) is not null);
             }
