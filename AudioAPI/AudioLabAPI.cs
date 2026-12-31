@@ -863,6 +863,11 @@ public static class AudioLabAPI
                 return AudioLab.CreateErrorResponse($"Unknown provider: {provider_id}", "unknown_provider");
             }
 
+            if (HartsyRepacks.LocalOnly.ContainsKey(provider.Id))
+            {
+                return AudioLab.CreateErrorResponse("Local files are managed outside AudioLab.", "local_only");
+            }
+
             DynamicAudioBackend backend = Program.Backends.RunningBackendsOfType<DynamicAudioBackend>().FirstOrDefault();
             if (backend == null)
             {

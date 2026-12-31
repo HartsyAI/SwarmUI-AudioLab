@@ -256,13 +256,21 @@ use `whisperwordtimestamps`. Only multilingual checkpoints take language and tra
 | Whisper Streaming | 1 | ~1GB (or CPU) | MIT | per model |
 | Whisper STT | 11 | CPU or GPU | MIT | per model |
 
-#### Audio Generation (9 engines, 32 models)
+#### Audio Generation (10 engines, 33 models)
+
+**GroovaMusic Producer** runs locally with a HartsyInference build that includes the GroovaMusic recipe.
+The [original release](https://huggingface.co/inclusionAI/GroovaMusic) is for noncommercial academic
+research only. Place your copy under `audio/music/GroovaMusic/` in your models folder, keeping the
+`groova/` and `msvae/` directories together. Refresh models and choose GroovaMusic Producer.
+Enter a description in **Music Style** and lyrics in the main prompt. A blank prompt requests an
+instrumental. **Song Length** defaults to 30 seconds when disabled. Output is 48 kHz stereo.
 
 | Engine | Models | VRAM | License | Weights |
 | --- | --- | --- | --- | --- |
 | ACE Music V1 Flash | 1 | ~5GB (INT8) | ACE Music v1 Flash Community License | per model |
 | ACE-Step Music | 9 | ~12GB, ~6GB | Apache 2.0 | per model |
 | AudioGen SFX | 1 | ~4GB | CC-BY-NC-4.0 | per model |
+| GroovaMusic Producer | 1 | Device dependent | GroovaMusic Academic Research License | local only |
 | HeartLib Music | 9 | ~12GB (lazy load) to ~7GB | Apache-2.0 | per model |
 | MiniMax Music 3 | 3 | ~10GB to ~22GB | CC-BY-NC-4.0 | per model |
 | MusicGen | 3 | ~10GB to ~6GB | CC-BY-NC-4.0 | per model |

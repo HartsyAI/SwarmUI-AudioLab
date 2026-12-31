@@ -213,6 +213,11 @@ public static class AudioArtifactIndex
             Logs.Debug($"[AudioLab] Artifact names provider '{providerId}', which this build does not have; not admitted.");
             return;
         }
+        // A sidecar may survive removal of a required local companion.
+        if (HartsyRepacks.LocalOnly.ContainsKey(providerId) && (provider.NotImplemented || !AudioEngineBridge.WeightsPresent(providerId, modelId)))
+        {
+            return;
+        }
         foreach (AudioModelDefinition row in provider.Models)
         {
             // A family whose variants all share one artifact (HeartMuLa's quant rows) has no per-variant id to match.

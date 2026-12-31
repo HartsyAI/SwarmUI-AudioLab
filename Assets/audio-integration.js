@@ -12,6 +12,7 @@ let audioLabModelFlags = {
     "acestep_music_turbo": ["audiolab_audiogen", "acestep_music_params", "acestep_lm_params", "acestep_task_params", "music_instrumental_param"],
     "audiogen_sfx": ["audiolab_audiogen", "audiocraft_sampling"],
     "controlfoley_sfx": ["audiolab_audiogen", "controlfoley_sfx_params"],
+    "groovamusic_music": ["audiolab_audiogen", "music_style_params", "music_length_param"],
     "heartlib_music": ["audiolab_audiogen", "heartlib_music_params"],
     "minimax-music-3": ["audiolab_audiogen", "minimax_music3_params"],
     "musicgen_music": ["audiolab_audiogen", "audiocraft_sampling"],

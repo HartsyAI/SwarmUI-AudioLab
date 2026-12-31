@@ -285,6 +285,12 @@ public static class HartsyRepacks
     {
     };
 
+    /// <summary>Models registered from a manually placed package, without a download or removal receipt.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> LocalOnly = new Dictionary<string, string>
+    {
+        ["groovamusic_music"] = "groovamusic",
+    };
+
     static HartsyRepacks()
     {
         _cards["whisperstreaming_stt"] = WhisperStreamingProvider.Checkpoints
@@ -354,6 +360,7 @@ public static class HartsyRepacks
     /// its own pronunciation files, so only check those after placement.</summary>
     public static string InstallIssue(string providerId, string modelId) => providerId switch
     {
+        "groovamusic_music" => "Place the original inclusionAI/GroovaMusic folder under audio/music/GroovaMusic and refresh models.",
         _ when CardFor(providerId, modelId) is null => "No verified Hartsy package for this model.",
         "kokoro_tts" or "fishspeech_tts" or "breeze_tts" or "auk_tts" or "controlfoley_sfx" or "fishaudio_drama3_tts" => null,
         _ => LocalRequirement(providerId, AudioConfiguration.ModelRoot, modelId),

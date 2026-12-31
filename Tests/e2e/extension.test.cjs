@@ -381,6 +381,7 @@ test('Generate works independently and a voice call survives tab changes', async
         ['fishaudio_tts', ['tts_voice_ref'], ['breeze_tts_params']],
         ['indextts_tts', ['tts_voice_ref'], ['indextts2_tts_params']],
         ['controlfoley_sfx', ['controlfoley_sfx_params'], ['tts_voice_ref']],
+        ['groovamusic_music', ['music_style_params', 'music_length_param'], ['acemusicflash_music_params', 'audiolab_duration']],
         ['acemusicflash_music', ['music_style_params', 'music_length_param'], ['audiolab_duration']],
         ['acestep_music_turbo', ['acestep_music_params'], ['acestep_cfg_params', 'audiolab_duration']],
         ['whisper_stt', ['audiolab_stt'], ['audiolab_output']],

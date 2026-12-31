@@ -53,15 +53,16 @@ public class AudioFileBackedTests
     }
 
     [Fact]
-    public void FileBacked_CoversCardedProviders()
+    public void FileBacked_CoversCardedAndManualProviders()
     {
         HashSet<string> carded = [.. HartsyRepacks.All().Select(r => r.ProviderId)];
         HashSet<string> fileBacked = [.. AudioProviderRegistry.All
             .Where(p => p.FileBacked)
             .Select(p => p.Id)];
+        carded.UnionWith(HartsyRepacks.LocalOnly.Keys);
         Assert.True(carded.SetEquals(fileBacked),
-            $"Carded but not file-backed: {string.Join(", ", carded.Except(fileBacked))}. " +
-            $"File-backed without a card: {string.Join(", ", fileBacked.Except(carded))}.");
+            $"Packaged but not file-backed: {string.Join(", ", carded.Except(fileBacked))}. " +
+            $"File-backed without a package: {string.Join(", ", fileBacked.Except(carded))}.");
     }
 
     [Fact]

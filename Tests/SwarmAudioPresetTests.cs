@@ -17,6 +17,33 @@ public class SwarmAudioPresetTests
         AudioLabParams.RegisterAll();
     }
 
+    [Theory]
+    [InlineData("", "[Instrumental]")]
+    [InlineData("[verse] Night", "[verse] Night")]
+    public void GroovaMusicUsesStyleLyricsSeedAndOptionalLength(string prompt, string expected)
+    {
+        AudioProviderDefinition provider = GroovaMusicProvider.Instance.GetProvider();
+        AudioModelDefinition model = Assert.Single(provider.Models);
+        T2IParamInput input = new(null);
+        input.Set(AudioLabParams.MusicStyle, "acoustic");
+        input.Set(T2IParamTypes.Prompt, prompt);
+        input.Set(T2IParamTypes.Seed, 123L);
+        MusicRequest request = AudioEngineRequests.Music(DynamicAudioBackend.BuildEngineArgs(input, provider, model));
+        Assert.Equal("acoustic", request.Genre);
+        Assert.Equal(expected, request.Prompt);
+        Assert.Equal(123, request.Seed);
+        Assert.Null(request.Duration);
+        Assert.Null(request.CfgScale);
+        Assert.Null(request.InferSteps);
+        input.Set(AudioLabParams.SongLength, 12d);
+        input.Set(T2IParamTypes.Text2AudioStyle, "jazz");
+        input.Set(AudioLabParams.AceFlashWholeSong, true);
+        request = AudioEngineRequests.Music(DynamicAudioBackend.BuildEngineArgs(input, provider, model));
+        Assert.Equal("jazz", request.Genre);
+        Assert.Equal(12d, request.Duration);
+        Assert.False(request.WholeSong);
+    }
+
     [Fact]
     public void YuEPassesOptionalStyleAudioAlongsideLyrics()
     {

@@ -56,8 +56,8 @@
 
   <Import Project="LocalHartsy.props" Condition="'$(UseLocalHartsy)' == 'true'" />
   <ItemGroup Condition="'$(UseLocalHartsy)' == 'true'">
-    <!-- CUDA PTX kernels + Vulkan SPIR-V from engine source (the NuGet copies these via its targets). -->
-    <Content Include="$(HartsyRepo)/src/HartsyInference.Cuda/Ptx/*.ptx" Link="Ptx/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Use the verified CUDA kernels that shipped with this local engine build. -->
+    <Content Include="$(HartsyLocalBin)/Ptx/*.ptx" Link="Ptx/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(HartsyRepo)/src/HartsyInference.Vulkan/Spv/*.spv" Link="Spv/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(HartsyRepo)/src/HartsyInference.Vulkan/Spv')" />
   </ItemGroup>
 
