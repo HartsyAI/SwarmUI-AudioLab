@@ -1,3 +1,4 @@
+using Hartsy.Extensions.AudioLab.AudioAPI;
 using Hartsy.Extensions.AudioLab.AudioBackends;
 using Hartsy.Extensions.AudioLab.AudioModels;
 using Hartsy.Extensions.AudioLab.AudioProviderTypes;
@@ -10,6 +11,16 @@ namespace Hartsy.Extensions.AudioLab.Tests;
 
 public class GroovaMusicProviderTests
 {
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, "groovamusic")]
+    public async Task ManualPackageCannotBeUninstalledByAudioLab(bool delete, string model)
+    {
+        var result = await AudioLabAPI.AudioLabUninstallEngine(null, "groovamusic_music", delete, model);
+        Assert.Equal("local_only", result["error_code"]!.ToString());
+    }
+
     [Fact]
     public void OnlyACompleteLocalPackageWithAnEngineRecipeCanBeSelected()
     {
