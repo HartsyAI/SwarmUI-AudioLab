@@ -71,6 +71,16 @@ public class GroovaMusicProviderTests
             Assert.Equal(supported, AudioArtifactIndex.IsInstalled(id, family));
             Assert.Equal(supported, backend.GetInstalledEngineIds().Contains(id));
             Assert.Equal(supported, AudioModelFactory.ProjectScannedModels(provider).ContainsKey(provider.GetFullModelName(family)));
+            if (supported)
+            {
+                string sidecar = Path.ChangeExtension(primary, ".swarm.json");
+                string identity = File.ReadAllText(sidecar);
+                T2IModel alias = AudioModelFactory.ProjectScannedModels(provider)[provider.GetFullModelName(family)];
+                Assert.Null(alias.RawFilePath);
+                Assert.Null(alias.GetOrGenerateTensorHashSha256());
+                Assert.Equal(primary, AudioArtifactIndex.Admitted[alias.Name].ArtifactPath);
+                Assert.Equal(identity, File.ReadAllText(sidecar));
+            }
             Assert.Equal("{}", File.ReadAllText(primary));
             Assert.False(File.Exists(Path.ChangeExtension(decoder, ".swarm.json")));
             File.Delete(decoder);

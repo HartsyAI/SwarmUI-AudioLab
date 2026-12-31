@@ -494,7 +494,8 @@ public class AudioFileBackedTests
                 Assert.Contains("minimax_music3.webp", (string)data["preview_image"]);
                 Assert.Equal("same-file", (string)data["hash"]);
                 Assert.Equal(1234, model.Metadata.TimeCreated);
-                Assert.Equal(scanned.RawFilePath, model.RawFilePath);
+                Assert.Null(model.RawFilePath);
+                Assert.Equal(scanned.RawFilePath, AudioArtifactIndex.Admitted[model.Name].ArtifactPath);
             }
             Assert.Equal("Old base title", scanned.Metadata.Title);
             scanned.PreviewImage = "data:image/png;base64,AA==";

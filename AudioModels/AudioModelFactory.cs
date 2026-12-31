@@ -15,7 +15,8 @@ public static class AudioModelFactory
     public static T2IModel Create(AudioModelDefinition model, AudioProviderDefinition provider)
         => Create(model, provider, null);
 
-    // Aliases share the scanned file, never its mutable display metadata. Core serializes
+    // Keep the writable path on AudioArtifact, not the virtual selector alias. Otherwise Swarm's
+    // automatic hash save can replace the identity sidecar and rewrite the entire checkpoint. Core serializes
     // Metadata.Title and Description from different objects. Populate both from the same row.
     private static T2IModel Create(AudioModelDefinition model, AudioProviderDefinition provider, T2IModel scanned)
     {
@@ -30,7 +31,7 @@ public static class AudioModelFactory
         T2IModelClass modelClass = ResolveModelClass(model.ModelClassId, model.ModelClassName, provider);
         HashSet<string> allTags = ["audiolab", provider.Category.ToString().ToLowerInvariant(), provider.EngineGroup];
         allTags.UnionWith(source?.Tags ?? []);
-        return new T2IModel(scanned?.Handler, scanned?.OriginatingFolderPath, scanned?.RawFilePath, fullName)
+        return new T2IModel(scanned?.Handler, scanned?.OriginatingFolderPath, null, fullName)
         {
             Title = model.Name,
             Description = model.Description,
